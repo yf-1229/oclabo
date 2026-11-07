@@ -1,0 +1,437 @@
+import AddIcon from "@mui/icons-material/Add";
+import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import type {
+  Event as CalendarEvent,
+  Message as ChatMessage,
+  Minute,
+} from "../shared/domain";
+import { api } from "./api";
+import { Empty, PageHeader } from "./PageHeader";
+import { Segmented } from "./Segmented";
+
+type Tab = "messages" | "minutes";
+
+const today = () => new Date().toISOString().slice(0, 10);
+const formatDateTime = (value: string) => value.replace("T", " ");
+
+export function LogsPage({ version }: { version: number }) {
+  const [tab, setTab] = useState<Tab>("messages");
+  return (
+    <Box>
+      <PageHeader
+        title="ログ"
+        description="LINE の会話履歴と議事録をまとめて閲覧します"
+        action={
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: "messages", label: "会話ログ" },
+              { value: "minutes", label: "議事録" },
+            ]}
+          />
+        }
+      />
+      {tab === "messages" ? <MessagesPanel version={version} /> : <MinutesPanel version={version} />}
+    </Box>
+  );
+}
+
+function MessagesPanel({ version }: { version: number }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [senders, setSenders] = useState<string[]>([]);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [sender, setSender] = useState("");
+  const [q, setQ] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    if (sender) params.set("sender", sender);
+    if (q) params.set("q", q);
+    try {
+      const [messageData, senderData] = await Promise.all([
+        api<{ messages: ChatMessage[] }>(`/logs/messages?${params}`),
+        api<{ senders: string[] }>("/logs/messages/senders"),
+      ]);
+      setMessages(messageData.messages);
+      setSenders(senderData.senders);
+      setError(null);
+    } catch {
+      setError("会話ログを取得できませんでした");
+    }
+  }, [from, to, sender, q]);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  async function upload(file: File) {
+    setNotice(null);
+    setError(null);
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const result = await api<{ imported: number }>("/logs/messages/import", {
+        method: "POST",
+        body: form,
+      });
+      setNotice(`${result.imported} 件を取り込みました`);
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message === "duplicate_file"
+          ? "同じファイルは取り込み済みです"
+          : "取り込めませんでした。LINE のトーク履歴 (.txt) を選択してください。",
+      );
+    }
+  }
+
+  return (
+    <Box>
+      <Stack direction="row" sx={{ mb: 2, flexWrap: "wrap", gap: 1 }}>
+        <TextField
+          label="開始日"
+          type="date"
+          size="small"
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+        <TextField
+          label="終了日"
+          type="date"
+          size="small"
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+        <TextField
+          select
+          label="送信者"
+          size="small"
+          slotProps={{ select: { displayEmpty: true } }}
+          value={sender}
+          onChange={(event) => setSender(event.target.value)}
+          sx={{ minWidth: 140 }}
+        >
+          <MenuItem value="">すべて</MenuItem>
+          {senders.map((name) => (
+            <MenuItem key={name} value={name}>
+              {name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          label="キーワード"
+          size="small"
+          value={q}
+          onChange={(event) => setQ(event.target.value)}
+        />
+        <Box sx={{ flexGrow: 1 }} />
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".txt,text/plain"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void upload(file);
+            event.target.value = "";
+          }}
+        />
+        <Button variant="contained" onClick={() => fileInput.current?.click()} sx={{ height: 38 }}>
+          LINE履歴を取り込む
+        </Button>
+      </Stack>
+
+      {notice && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          {notice}
+        </Alert>
+      )}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Stack spacing={1}>
+        {messages.map((message) => (
+          <Card key={message.id} sx={{ p: 1.5 }}>
+            <Stack direction="row" sx={{ alignItems: "baseline", flexWrap: "wrap", gap: 1 }}>
+              <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{message.senderName}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {formatDateTime(message.sentAt)}
+              </Typography>
+            </Stack>
+            <Typography
+              variant="body2"
+              sx={{ mt: 0.5, whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.7 }}
+            >
+              {message.body}
+            </Typography>
+          </Card>
+        ))}
+        {messages.length === 0 && <Empty>会話ログはまだありません</Empty>}
+      </Stack>
+    </Box>
+  );
+}
+
+function MinutesPanel({ version }: { version: number }) {
+  const [minutes, setMinutes] = useState<Minute[]>([]);
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [q, setQ] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    try {
+      const [minuteData, eventData] = await Promise.all([
+        api<{ minutes: Minute[] }>(`/logs/minutes?${params}`),
+        api<{ events: CalendarEvent[] }>("/events"),
+      ]);
+      setMinutes(minuteData.minutes);
+      setEvents(eventData.events);
+      setError(null);
+    } catch {
+      setError("議事録を取得できませんでした");
+    }
+  }, [q]);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  async function remove(minute: Minute) {
+    if (!confirm("この議事録を削除しますか?")) return;
+    await api(`/logs/minutes/${minute.id}`, { method: "DELETE" });
+    await load();
+  }
+
+  const eventNames = Object.fromEntries(events.map((event) => [event.id, event.title]));
+
+  return (
+    <Box>
+      <Stack direction="row" spacing={1.5} sx={{ mb: 2, alignItems: "center" }}>
+        <TextField
+          label="キーワード"
+          size="small"
+          value={q}
+          onChange={(event) => setQ(event.target.value)}
+        />
+        <Box sx={{ flexGrow: 1 }} />
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={() => setOpen(true)}
+          sx={{ height: 38 }}
+        >
+          議事録
+        </Button>
+      </Stack>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Stack spacing={1.5}>
+        {minutes.map((minute) => (
+          <Card key={minute.id} sx={{ p: 2 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{minute.title}</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {minute.heldAt}
+                  {minute.eventId ? ` / ${eventNames[minute.eventId] ?? "イベント"}` : ""}
+                </Typography>
+                <Typography
+                  variant="body2"
+                  sx={{ mt: 1, whiteSpace: "pre-wrap", lineHeight: 1.7 }}
+                >
+                  {minute.bodyMarkdown}
+                </Typography>
+              </Box>
+              <Button
+                size="small"
+                onClick={() => void remove(minute)}
+                sx={{ color: "text.secondary", minWidth: 0 }}
+              >
+                <DeleteOutlinedIcon fontSize="small" />
+              </Button>
+            </Stack>
+          </Card>
+        ))}
+        {minutes.length === 0 && <Empty>議事録はまだありません</Empty>}
+      </Stack>
+
+      <MinuteDialog
+        open={open}
+        events={events}
+        onClose={() => setOpen(false)}
+        onSaved={async () => {
+          setOpen(false);
+          await load();
+        }}
+      />
+    </Box>
+  );
+}
+
+function MinuteDialog({
+  open,
+  events,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  events: CalendarEvent[];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [title, setTitle] = useState("");
+  const [heldAt, setHeldAt] = useState(today());
+  const [eventId, setEventId] = useState("");
+  const [body, setBody] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setTitle("");
+      setHeldAt(today());
+      setEventId("");
+      setBody("");
+      setFile(null);
+      setError(null);
+    }
+  }, [open]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      if (file) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("title", title || file.name);
+        form.append("heldAt", heldAt);
+        if (eventId) form.append("eventId", eventId);
+        await api("/logs/minutes", { method: "POST", body: form });
+      } else {
+        await api("/logs/minutes", {
+          method: "POST",
+          body: JSON.stringify({ title, heldAt, eventId: eventId || null, bodyMarkdown: body }),
+        });
+      }
+      await onSaved();
+    } catch {
+      setError("保存できませんでした。本文かファイルを確認してください。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle sx={{ fontWeight: 600 }}>議事録を追加</DialogTitle>
+      <Box component="form" onSubmit={submit}>
+        <DialogContent>
+          <Stack spacing={2}>
+            {error && <Alert severity="error">{error}</Alert>}
+            <TextField
+              label="タイトル"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              required={!file}
+              autoFocus
+              fullWidth
+            />
+            <Stack direction="row" spacing={1.5}>
+              <TextField
+                label="開催日"
+                type="date"
+                value={heldAt}
+                onChange={(event) => setHeldAt(event.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                fullWidth
+              />
+              <TextField
+                select
+                label="イベント"
+                slotProps={{ select: { displayEmpty: true } }}
+                value={eventId}
+                onChange={(event) => setEventId(event.target.value)}
+                fullWidth
+              >
+                <MenuItem value="">なし</MenuItem>
+                {events.map((event) => (
+                  <MenuItem key={event.id} value={event.id}>
+                    {event.title}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Stack>
+            <TextField
+              label="本文 (markdown)"
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              multiline
+              minRows={8}
+              fullWidth
+              disabled={!!file}
+            />
+            <Button component="label" variant="outlined" size="small" sx={{ alignSelf: "flex-start" }}>
+              {file ? file.name : ".md / .txt を選択"}
+              <input
+                type="file"
+                hidden
+                accept=".md,.markdown,.txt"
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              />
+            </Button>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+            キャンセル
+          </Button>
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={busy || (!file && (!title.trim() || !body.trim()))}
+          >
+            保存
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
+  );
+}

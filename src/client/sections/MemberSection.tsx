@@ -1,0 +1,206 @@
+import { Alert, Avatar, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../api";
+
+type Member = {
+  id: string;
+  email: string;
+  name: string;
+  role: "owner" | "facilitator" | "member" | "guest";
+  status: "pending" | "active" | "suspended";
+  emailVerified: boolean;
+  createdAt: string;
+};
+
+/** メンバーの承認・停止。/home に埋め込んで使う (オーナー専用)。 */
+export function MemberSection({ currentUserId }: { currentUserId: string }) {
+  const [members, setMembers] = useState<Member[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ users: Member[] }>("/admin/users");
+      setMembers(data.users);
+      setError(null);
+    } catch {
+      setError("メンバーを取得できませんでした");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function act(id: string, action: "approve" | "suspend") {
+    try {
+      await api(`/admin/users/${id}/${action}`, { method: "POST" });
+      await load();
+    } catch {
+      setError(
+        action === "approve"
+          ? "承認できませんでした。メール確認が済んでいるか確認してください。"
+          : "操作できませんでした",
+      );
+    }
+  }
+
+  const groups = [
+    { title: "承認待ち", members: members.filter((m) => m.emailVerified && m.status === "pending") },
+    { title: "メール未確認", members: members.filter((m) => !m.emailVerified) },
+    { title: "有効", members: members.filter((m) => m.emailVerified && m.status === "active") },
+    { title: "停止中", members: members.filter((m) => m.emailVerified && m.status === "suspended") },
+  ];
+
+  return (
+    <Box>
+      <Stack
+        direction="row"
+        sx={{
+          alignItems: "center",
+          mx: { xs: -2, md: -4 },
+          px: { xs: 2, md: 4 },
+          mb: 1.5,
+          pb: 1,
+          gap: 1,
+          borderBottom: "1px solid",
+          borderColor: "divider",
+        }}
+      >
+        <Typography variant="h6">メンバー</Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <Button onClick={() => void load()} sx={{ color: "text.secondary" }}>
+          更新
+        </Button>
+      </Stack>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+      {loading ? (
+        <Typography color="text.secondary">読み込み中...</Typography>
+      ) : (
+        <Stack spacing={3}>
+          {groups.map((group) => (
+            <Box key={group.title}>
+              <Typography
+                variant="subtitle2"
+                sx={{
+                  mb: 1,
+                  pb: 0.5,
+                  color: "text.secondary",
+                  fontWeight: 600,
+                  borderBottom: "1px solid",
+                  borderColor: "divider",
+                }}
+              >
+                {group.title} ({group.members.length})
+              </Typography>
+              <Stack spacing={1}>
+                {group.members.map((member) => (
+                  <MemberRow
+                    key={member.id}
+                    member={member}
+                    isSelf={member.id === currentUserId}
+                    onApprove={() => void act(member.id, "approve")}
+                    onSuspend={() => void act(member.id, "suspend")}
+                  />
+                ))}
+                {group.members.length === 0 && (
+                  <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
+                    該当するメンバーはいません
+                  </Typography>
+                )}
+              </Stack>
+            </Box>
+          ))}
+        </Stack>
+      )}
+    </Box>
+  );
+}
+
+function MemberRow({
+  member,
+  isSelf,
+  onApprove,
+  onSuspend,
+}: {
+  member: Member;
+  isSelf: boolean;
+  onApprove: () => void;
+  onSuspend: () => void;
+}) {
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 2,
+        flexWrap: "wrap",
+        p: 1.5,
+        bgcolor: "background.paper",
+        border: "1px solid",
+        borderColor: "divider",
+      }}
+    >
+      <Avatar
+        sx={{
+          width: 36,
+          height: 36,
+          bgcolor: "action.hover",
+          color: "primary.main",
+          fontSize: 15,
+          fontWeight: 600,
+        }}
+      >
+        {member.name.slice(0, 1).toUpperCase()}
+      </Avatar>
+
+      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
+            {member.name}
+            {isSelf && " (自分)"}
+          </Typography>
+          {member.role === "owner" && (
+            <Chip size="small" label="オーナー" sx={{ height: 20, fontSize: 11, bgcolor: "action.hover" }} />
+          )}
+        </Stack>
+        <Typography variant="body2" color="text.secondary" noWrap>
+          {member.email}
+        </Typography>
+      </Box>
+
+      {!member.emailVerified ? (
+        <Chip size="small" label="メール未確認" variant="outlined" />
+      ) : member.status === "pending" ? (
+        <Chip size="small" label="承認待ち" sx={{ bgcolor: "rgba(255, 149, 0, 0.12)", color: "warning.main" }} />
+      ) : member.status === "suspended" ? (
+        <Chip size="small" label="停止中" variant="outlined" />
+      ) : (
+        <Chip size="small" label="有効" sx={{ bgcolor: "rgba(52, 199, 89, 0.12)", color: "success.main" }} />
+      )}
+
+      {!isSelf && member.emailVerified && member.status === "pending" && (
+        <Button variant="contained" size="small" onClick={onApprove} sx={{ height: 32 }}>
+          承認
+        </Button>
+      )}
+      {!isSelf && member.status === "active" && member.role !== "owner" && (
+        <Button size="small" onClick={onSuspend} sx={{ height: 32, color: "text.secondary" }}>
+          停止
+        </Button>
+      )}
+      {!isSelf && member.status === "suspended" && (
+        <Button size="small" onClick={onApprove} sx={{ height: 32 }}>
+          再有効化
+        </Button>
+      )}
+    </Box>
+  );
+}

@@ -1,0 +1,182 @@
+import DownloadIcon from "@mui/icons-material/Download";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Checkbox,
+  FormControlLabel,
+  Stack,
+  Typography,
+} from "@mui/material";
+import { useCallback, useEffect, useState } from "react";
+import {
+  EXPORT_LABELS,
+  EXPORT_TYPES,
+  type ExportType,
+  type TallySnapshot,
+} from "../shared/domain";
+import { api } from "./api";
+import { PageHeader } from "./PageHeader";
+
+type TallyState = { configured: boolean; snapshot: TallySnapshot | null };
+
+function submissionCount(payload: unknown): number {
+  if (!payload || typeof payload !== "object") return 0;
+  const record = payload as Record<string, unknown>;
+  if (Array.isArray(record.submissions)) return record.submissions.length;
+  if (Array.isArray(record.data)) return record.data.length;
+  if (Array.isArray(record.questions)) return record.questions.length;
+  return 0;
+}
+
+export function SettingsPage({ version, showExport = true }: { version: number; showExport?: boolean }) {
+  const [tally, setTally] = useState<TallyState>({ configured: false, snapshot: null });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [types, setTypes] = useState<ExportType[]>([...EXPORT_TYPES]);
+
+  const load = useCallback(async () => {
+    try {
+      setTally(await api<TallyState>("/tally"));
+    } catch {
+      setError("設定を取得できませんでした");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  async function refreshTally() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api<{ snapshot: TallySnapshot }>("/tally/refresh", { method: "POST" });
+      setTally({ configured: true, snapshot: result.snapshot });
+    } catch {
+      setError("Tally から取得できませんでした。API キーとフォーム ID を確認してください。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportMarkdown() {
+    setError(null);
+    try {
+      const res = await fetch("/api/export", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ types }),
+      });
+      if (!res.ok) throw new Error("export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `oclabo-${new Date().toISOString().slice(0, 10)}.md`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("エクスポートできませんでした");
+    }
+  }
+
+  return (
+    <Box>
+      <PageHeader
+        title="設定"
+        description={showExport ? "外部連携とデータのエクスポート" : "外部連携"}
+      />
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Stack spacing={2} sx={{ maxWidth: 720 }}>
+        <Card sx={{ p: 2 }}>
+          <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+            <Box>
+              <Typography sx={{ fontSize: 16, fontWeight: 600 }}>Tally</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {tally.configured
+                  ? tally.snapshot
+                    ? `最終取得: ${new Date(tally.snapshot.fetchedAt).toLocaleString("ja-JP")} / ${submissionCount(tally.snapshot.payload)} 件`
+                    : "未取得です"
+                  : "TALLY_API_KEY と TALLY_FORM_ID が未設定です"}
+              </Typography>
+            </Box>
+            <Button
+              startIcon={<RefreshIcon />}
+              onClick={() => void refreshTally()}
+              disabled={busy || !tally.configured}
+            >
+              更新
+            </Button>
+          </Stack>
+          {tally.snapshot && (
+            <Typography
+              component="pre"
+              variant="caption"
+              sx={{
+                mt: 1.5,
+                p: 1.5,
+                bgcolor: "action.hover",
+                border: "1px solid",
+                borderColor: "divider",
+                maxHeight: 240,
+                overflow: "auto",
+                whiteSpace: "pre-wrap",
+                wordBreak: "break-all",
+              }}
+            >
+              {JSON.stringify(tally.snapshot.payload, null, 2)}
+            </Typography>
+          )}
+        </Card>
+
+        {showExport && (
+          <Card sx={{ p: 2 }}>
+            <Typography sx={{ fontSize: 16, fontWeight: 600 }}>Markdown エクスポート</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>
+              対象を選んで時系列の markdown を出力します
+            </Typography>
+            <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5, mb: 2 }}>
+              {EXPORT_TYPES.map((type) => (
+                <FormControlLabel
+                  key={type}
+                  sx={{ ml: 0 }}
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={types.includes(type)}
+                      onChange={(event) =>
+                        setTypes((current) =>
+                          event.target.checked
+                            ? [...current, type]
+                            : current.filter((value) => value !== type),
+                        )
+                      }
+                    />
+                  }
+                  label={<Typography variant="body2">{EXPORT_LABELS[type]}</Typography>}
+                />
+              ))}
+            </Stack>
+            <Button
+              variant="contained"
+              startIcon={<DownloadIcon />}
+              onClick={() => void exportMarkdown()}
+              disabled={types.length === 0}
+            >
+              エクスポート
+            </Button>
+          </Card>
+        )}
+      </Stack>
+    </Box>
+  );
+}

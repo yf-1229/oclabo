@@ -1,0 +1,199 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { getDb } from "./db/client";
+import {
+  attachments,
+  attendance,
+  auditLogs,
+  decisions,
+  events,
+  tasks,
+} from "./db/schema";
+import type { AuditEntityType } from "../shared/domain";
+
+type Db = ReturnType<typeof getDb>;
+type Row = Record<string, unknown>;
+
+export function recordAudit(
+  db: Db,
+  actorId: string,
+  action: string,
+  entityType: AuditEntityType,
+  entityId: string,
+  before: unknown,
+  after: unknown,
+) {
+  return db.insert(auditLogs).values({
+    id: crypto.randomUUID(),
+    actorId,
+    action,
+    entityType,
+    entityId,
+    before: before == null ? null : JSON.stringify(before),
+    after: after == null ? null : JSON.stringify(after),
+    createdAt: new Date(),
+  });
+}
+
+async function removeLogic(db: Db, entityType: AuditEntityType, id: string) {
+  const now = new Date();
+  if (entityType === "task") {
+    await db.update(tasks).set({ deletedAt: now, updatedAt: now }).where(eq(tasks.id, id));
+  } else if (entityType === "decision") {
+    await db.update(decisions).set({ deletedAt: now, updatedAt: now }).where(eq(decisions.id, id));
+  } else if (entityType === "event") {
+    await db.update(events).set({ deletedAt: now, updatedAt: now }).where(eq(events.id, id));
+  } else if (entityType === "attachment") {
+    await db.update(attachments).set({ deletedAt: now }).where(eq(attachments.id, id));
+  }
+}
+
+async function restore(db: Db, entityType: AuditEntityType, row: Row) {
+  const id = String(row.id);
+  const now = new Date();
+  if (entityType === "task") {
+    await db
+      .update(tasks)
+      .set({
+        title: String(row.title),
+        description: (row.description as string | null) ?? null,
+        status: row.status as "todo" | "doing" | "done",
+        priority: row.priority as "high" | "medium" | "low",
+        dueDate: (row.dueDate as string | null) ?? null,
+        assigneeId: (row.assigneeId as string | null) ?? null,
+        position: Number(row.position),
+        updatedAt: now,
+        deletedAt: null,
+      })
+      .where(eq(tasks.id, id));
+  } else if (entityType === "decision") {
+    await db
+      .update(decisions)
+      .set({
+        title: String(row.title),
+        body: String(row.body ?? ""),
+        decidedAt: String(row.decidedAt),
+        pinned: Boolean(row.pinned),
+        updatedAt: now,
+        deletedAt: null,
+      })
+      .where(eq(decisions.id, id));
+  } else if (entityType === "event") {
+    await db
+      .update(events)
+      .set({
+        title: String(row.title),
+        startsAt: String(row.startsAt),
+        endsAt: (row.endsAt as string | null) ?? null,
+        location: (row.location as string | null) ?? null,
+        description: (row.description as string | null) ?? null,
+        updatedAt: now,
+        deletedAt: null,
+      })
+      .where(eq(events.id, id));
+  } else if (entityType === "attachment") {
+    await db
+      .update(attachments)
+      .set({
+        filename: String(row.filename),
+        labels: typeof row.labels === "string" ? row.labels : JSON.stringify(row.labels ?? []),
+        bodyMarkdown: (row.bodyMarkdown as string | null) ?? null,
+        status: (row.status as string | null) ?? "todo",
+        url: (row.url as string | null) ?? null,
+        position: Number(row.position ?? 0),
+        updatedAt: now,
+        deletedAt: null,
+      })
+      .where(eq(attachments.id, id));
+  }
+}
+
+async function restoreAttendance(db: Db, eventId: string, userId: string, row: Row) {
+  const values = {
+    eventId,
+    userId,
+    status: row.status as "yes" | "no" | "maybe",
+    comment: (row.comment as string | null) ?? null,
+    updatedAt: new Date(),
+  };
+  const [existing] = await db
+    .select()
+    .from(attendance)
+    .where(and(eq(attendance.eventId, eventId), eq(attendance.userId, userId)))
+    .limit(1);
+
+  if (existing) {
+    await db
+      .update(attendance)
+      .set(values)
+      .where(and(eq(attendance.eventId, eventId), eq(attendance.userId, userId)));
+  } else {
+    await db.insert(attendance).values(values);
+  }
+}
+
+async function deleteAttendance(db: Db, eventId: string, userId: string) {
+  await db
+    .delete(attendance)
+    .where(and(eq(attendance.eventId, eventId), eq(attendance.userId, userId)));
+}
+
+/** Undo one audit entry by applying its `before` state as a new mutation. */
+export async function rollbackAudit(db: Db, log: typeof auditLogs.$inferSelect) {
+  const before = log.before ? (JSON.parse(log.before) as Row) : null;
+  const after = log.after ? (JSON.parse(log.after) as Row) : null;
+  const type = log.entityType as AuditEntityType;
+
+  if (type === "attendance") {
+    const [eventId, userId] = log.entityId.split(":");
+    if (!eventId || !userId) throw new Error("invalid_entity_id");
+    if (log.action === "create" || (log.action === "rollback" && !before)) {
+      await deleteAttendance(db, eventId, userId);
+      return;
+    }
+    if (!before) throw new Error("missing_before");
+    await restoreAttendance(db, eventId, userId, before);
+    return;
+  }
+
+  if (log.action === "create" || (log.action === "rollback" && !before)) {
+    if (log.action === "create" || after) await removeLogic(db, type, log.entityId);
+    return;
+  }
+  if (log.action === "delete") {
+    if (!before) throw new Error("missing_before");
+    await restore(db, type, before);
+    return;
+  }
+  if (!before) throw new Error("missing_before");
+  if (after && before.deletedAt && !after.deletedAt) {
+    // update that restored a deleted row: re-delete it
+    await removeLogic(db, type, log.entityId);
+    return;
+  }
+  await restore(db, type, before);
+}
+
+/** Read the current row for an auditable entity (used before updates/deletes). */
+export async function currentRow(db: Db, entityType: AuditEntityType, id: string) {
+  if (entityType === "task") {
+    return (await db.select().from(tasks).where(and(eq(tasks.id, id), isNull(tasks.deletedAt))).limit(1))[0];
+  }
+  if (entityType === "decision") {
+    return (
+      await db.select().from(decisions).where(and(eq(decisions.id, id), isNull(decisions.deletedAt))).limit(1)
+    )[0];
+  }
+  if (entityType === "event") {
+    return (await db.select().from(events).where(and(eq(events.id, id), isNull(events.deletedAt))).limit(1))[0];
+  }
+  if (entityType === "attachment") {
+    return (
+      await db
+        .select()
+        .from(attachments)
+        .where(and(eq(attachments.id, id), isNull(attachments.deletedAt)))
+        .limit(1)
+    )[0];
+  }
+  return undefined;
+}

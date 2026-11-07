@@ -1,0 +1,330 @@
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { currentRow, recordAudit } from "../audit";
+import { getDb } from "../db/client";
+import { attachments } from "../db/schema";
+import { extractBody } from "../files/extract";
+import { suggestLabels } from "../files/labels";
+import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
+import { requireUser } from "../middleware";
+import { broadcast } from "../realtime";
+import type { App } from "../types";
+import { fileDocumentInput, fileLinkInput, fileOrderInput, filePatch } from "../validation";
+
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+function parseLabels(value: string): string[] {
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+type Row = typeof attachments.$inferSelect;
+
+function toSummary(row: Row) {
+  return {
+    id: row.id,
+    filename: row.filename,
+    contentType: row.contentType,
+    size: row.size,
+    labels: parseLabels(row.labels),
+    suggestedLabels: parseLabels(row.suggestedLabels),
+    status: row.status,
+    url: row.url,
+    position: row.position,
+    groupId: row.groupId,
+    editable: row.bodyMarkdown !== null,
+    uploadedBy: row.uploadedBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
+function toDetail(row: Row) {
+  return { ...toSummary(row), bodyMarkdown: row.bodyMarkdown };
+}
+
+async function putBody(env: App["Bindings"], r2Key: string, body: string) {
+  await env.FILES.put(r2Key, new TextEncoder().encode(body), {
+    httpMetadata: { contentType: "text/markdown; charset=utf-8" },
+  });
+}
+
+/** 列の末尾に置くための position。 */
+async function nextPosition(db: ReturnType<typeof getDb>, status: string) {
+  const [row] = await db
+    .select({ value: sql<number>`coalesce(max(${attachments.position}), -1)` })
+    .from(attachments)
+    .where(and(eq(attachments.status, status), isNull(attachments.deletedAt)));
+  return Number(row?.value ?? -1) + 1;
+}
+
+export const fileRoutes = new Hono<App>();
+
+fileRoutes.use("*", requireUser);
+
+fileRoutes.get("/", async (c) => {
+  const db = getDb(c.env.DB);
+  const groupId = parseGroupId(c.req.query("groupId"));
+  let group;
+  if (groupId) {
+    if (!(await canAccessGroup(db, c.get("user"), groupId))) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    group = eq(attachments.groupId, groupId);
+  } else if (!seesAllGroups(c.get("user"))) {
+    const ids = await assignedGroupIds(db, c.get("user").id);
+    group = ids.length
+      ? or(inArray(attachments.groupId, ids), isNull(attachments.groupId))
+      : isNull(attachments.groupId);
+  }
+
+  const filters = [isNull(attachments.deletedAt)];
+  if (group) filters.push(group);
+  const rows = await db
+    .select()
+    .from(attachments)
+    .where(and(...filters))
+    .orderBy(asc(attachments.position), desc(attachments.createdAt));
+  return c.json({ attachments: rows.map(toSummary) });
+});
+
+fileRoutes.get("/:id", async (c) => {
+  const db = getDb(c.env.DB);
+  const [row] = await db
+    .select()
+    .from(attachments)
+    .where(and(eq(attachments.id, c.req.param("id")), isNull(attachments.deletedAt)))
+    .limit(1);
+  if (!row) return c.json({ error: "not_found" }, 404);
+  return c.json({ attachment: toDetail(row) });
+});
+
+fileRoutes.post("/", async (c) => {
+  const declared = Number(c.req.header("content-length") ?? 0);
+  if (declared > MAX_FILE_BYTES + 1024 * 1024) return c.json({ error: "file_too_large" }, 413);
+  const form = await c.req.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!(file instanceof File)) return c.json({ error: "file_required" }, 400);
+  if (file.size > MAX_FILE_BYTES) return c.json({ error: "file_too_large" }, 413);
+  if (file.size === 0) return c.json({ error: "empty_file" }, 400);
+
+  const filename = (file.name || "file").replace(/[\\/]/g, "_").slice(0, 255);
+  const contentType = file.type || "application/octet-stream";
+  const id = crypto.randomUUID();
+  const r2Key = `attachments/${id}`;
+  const groupId = parseGroupId(form?.get("groupId"));
+  const db = getDb(c.env.DB);
+  if (!(await canAccessGroup(db, c.get("user"), groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  await c.env.FILES.put(r2Key, file.stream(), {
+    httpMetadata: { contentType },
+  });
+
+  const suggested = await suggestLabels(c.env, filename, contentType);
+  const bodyMarkdown = await extractBody(file);
+  const now = new Date();
+  const [created] = await db
+    .insert(attachments)
+    .values({
+      id,
+      r2Key,
+      filename,
+      contentType,
+      size: file.size,
+      labels: "[]",
+      suggestedLabels: JSON.stringify(suggested),
+      bodyMarkdown,
+      status: "todo",
+      url: null,
+      position: await nextPosition(db, "todo"),
+      groupId,
+      uploadedBy: c.get("user").id,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+
+  await recordAudit(db, c.get("user").id, "create", "attachment", id, null, created);
+  await broadcast(c.env, { entity: "attachment", id, action: "create" });
+  return c.json({ attachment: toSummary(created!) }, 201);
+});
+
+fileRoutes.post("/document", async (c) => {
+  const parsed = fileDocumentInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const id = crypto.randomUUID();
+  const r2Key = `attachments/${id}`;
+  await putBody(c.env, r2Key, parsed.data.bodyMarkdown);
+
+  const now = new Date();
+  const db = getDb(c.env.DB);
+  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const [created] = await db
+    .insert(attachments)
+    .values({
+      id,
+      r2Key,
+      filename: parsed.data.filename,
+      contentType: "text/markdown",
+      size: new TextEncoder().encode(parsed.data.bodyMarkdown).length,
+      labels: "[]",
+      suggestedLabels: "[]",
+      bodyMarkdown: parsed.data.bodyMarkdown,
+      status: "todo",
+      url: null,
+      position: await nextPosition(db, "todo"),
+      groupId: parsed.data.groupId,
+      uploadedBy: c.get("user").id,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+
+  await recordAudit(db, c.get("user").id, "create", "attachment", id, null, created);
+  await broadcast(c.env, { entity: "attachment", id, action: "create" });
+  return c.json({ attachment: toDetail(created!) }, 201);
+});
+
+fileRoutes.post("/link", async (c) => {
+  const parsed = fileLinkInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const now = new Date();
+  const db = getDb(c.env.DB);
+  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const [created] = await db
+    .insert(attachments)
+    .values({
+      id: crypto.randomUUID(),
+      r2Key: "",
+      filename: parsed.data.title,
+      contentType: "text/uri-list",
+      size: 0,
+      labels: "[]",
+      suggestedLabels: "[]",
+      bodyMarkdown: null,
+      status: parsed.data.status,
+      url: parsed.data.url,
+      position: await nextPosition(db, parsed.data.status),
+      groupId: parsed.data.groupId,
+      uploadedBy: c.get("user").id,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+
+  await recordAudit(db, c.get("user").id, "create", "attachment", created!.id, null, created);
+  await broadcast(c.env, { entity: "attachment", id: created!.id, action: "create" });
+  return c.json({ attachment: toDetail(created!) }, 201);
+});
+
+fileRoutes.patch("/order", async (c) => {
+  const parsed = fileOrderInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const db = getDb(c.env.DB);
+  const now = new Date();
+  for (const [index, id] of parsed.data.ids.entries()) {
+    await db
+      .update(attachments)
+      .set({ position: index, status: parsed.data.status, updatedAt: now })
+      .where(and(eq(attachments.id, id), isNull(attachments.deletedAt)));
+  }
+  await broadcast(c.env, { entity: "attachment", id: "order", action: "update" });
+  return c.body(null, 204);
+});
+
+fileRoutes.patch("/:id", async (c) => {
+  const parsed = filePatch.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const before = (await currentRow(db, "attachment", id)) as
+    | (typeof attachments.$inferSelect)
+    | undefined;
+  if (!before) return c.json({ error: "not_found" }, 404);
+  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const patch = parsed.data;
+  const values: Partial<typeof attachments.$inferInsert> = { updatedAt: new Date() };
+  if (patch.filename !== undefined) values.filename = patch.filename;
+  if (patch.status !== undefined) values.status = patch.status;
+  if (patch.url !== undefined) values.url = patch.url;
+  if (patch.labels !== undefined) values.labels = JSON.stringify(patch.labels);
+  if (patch.bodyMarkdown !== undefined) {
+    values.bodyMarkdown = patch.bodyMarkdown;
+    values.size = new TextEncoder().encode(patch.bodyMarkdown).length;
+    const r2Key = String(before.r2Key ?? "");
+    if (r2Key) await putBody(c.env, r2Key, patch.bodyMarkdown);
+  }
+
+  const [updated] = await db
+    .update(attachments)
+    .set(values)
+    .where(and(eq(attachments.id, id), isNull(attachments.deletedAt)))
+    .returning();
+  if (!updated) return c.json({ error: "not_found" }, 404);
+
+  await recordAudit(db, c.get("user").id, "update", "attachment", id, before, updated);
+  await broadcast(c.env, { entity: "attachment", id, action: "update" });
+  return c.json({ attachment: toDetail(updated) });
+});
+
+fileRoutes.get("/:id/download", async (c) => {
+  const db = getDb(c.env.DB);
+  const [row] = await db
+    .select()
+    .from(attachments)
+    .where(and(eq(attachments.id, c.req.param("id")), isNull(attachments.deletedAt)))
+    .limit(1);
+  if (!row || row.url !== null || row.r2Key === "") return c.json({ error: "not_found" }, 404);
+
+  const object = await c.env.FILES.get(row.r2Key);
+  if (!object) return c.json({ error: "not_found" }, 404);
+
+  const markdown = row.contentType.includes("text/markdown");
+  const downloadName =
+    markdown && !/\.(md|markdown)$/i.test(row.filename) ? `${row.filename}.md` : row.filename;
+
+  return new Response(object.body, {
+    headers: {
+      "content-type": row.contentType,
+      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`,
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-store",
+    },
+  });
+});
+
+fileRoutes.delete("/:id", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const before = await currentRow(db, "attachment", id);
+  if (!before) return c.json({ error: "not_found" }, 404);
+  if (!(await canAccessGroup(db, c.get("user"), (before as { groupId?: string | null }).groupId ?? null))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  await db.update(attachments).set({ deletedAt: new Date() }).where(eq(attachments.id, id));
+  await recordAudit(db, c.get("user").id, "delete", "attachment", id, before, null);
+  await broadcast(c.env, { entity: "attachment", id, action: "delete" });
+  return c.body(null, 204);
+});

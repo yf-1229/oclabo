@@ -1,0 +1,200 @@
+import AddIcon from "@mui/icons-material/Add";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { Group } from "../../shared/domain";
+import type { AppRole } from "../../shared/tasks";
+import { api } from "../api";
+import { Empty } from "../PageHeader";
+import { navigate } from "../router";
+
+type GroupRow = Group & { memberCount: number };
+
+/** グループ一覧と作成。/home に埋め込んで使う。 */
+export function GroupSection({ role }: { role: AppRole }) {
+  const [groups, setGroups] = useState<GroupRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ groups: GroupRow[] }>("/groups");
+      setGroups(data.groups);
+      setError(null);
+    } catch {
+      setError("グループを取得できませんでした");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const staff = role === "owner" || role === "facilitator";
+
+  return (
+    <Box>
+      <Stack
+        direction="row"
+        sx={{
+          alignItems: "center",
+          mx: { xs: -2, md: -4 },
+          px: { xs: 2, md: 4 },
+          mb: 1.5,
+          pb: 1,
+          gap: 1,
+          borderBottom: "1px solid",
+          borderColor: "divider",
+        }}
+      >
+        <Typography variant="h6">グループ</Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        {role === "owner" && (
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<AddIcon />}
+            onClick={() => setCreating(true)}
+            sx={{ height: 34 }}
+          >
+            グループ
+          </Button>
+        )}
+      </Stack>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Stack spacing={1}>
+        {groups.map((group) => (
+          <Card
+            key={group.id}
+            onClick={() => navigate(`/groups/${group.id}`)}
+            sx={{
+              p: 2,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: 1.5,
+              "&:hover": { bgcolor: "action.hover" },
+            }}
+          >
+            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+              <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{group.name}</Typography>
+              {group.description && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                  {group.description}
+                </Typography>
+              )}
+              <Typography variant="caption" color="text.secondary">
+                {group.memberCount} 人
+              </Typography>
+            </Box>
+            <ChevronRightIcon sx={{ color: "text.secondary" }} />
+          </Card>
+        ))}
+        {groups.length === 0 && (
+          <Empty>
+            {staff ? "グループがありません。作成してください。" : "割り当てられたグループはありません。"}
+          </Empty>
+        )}
+      </Stack>
+
+      {role === "owner" && (
+        <CreateGroupDialog
+          open={creating}
+          onClose={() => setCreating(false)}
+          onSaved={async () => {
+            setCreating(false);
+            await load();
+          }}
+        />
+      )}
+    </Box>
+  );
+}
+
+function CreateGroupDialog({
+  open,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setName("");
+      setDescription("");
+      setError(null);
+    }
+  }, [open]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    try {
+      await api("/groups", {
+        method: "POST",
+        body: JSON.stringify({ name, description: description || null }),
+      });
+      await onSaved();
+    } catch {
+      setError("作成できませんでした");
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle sx={{ fontWeight: 600 }}>グループを作成</DialogTitle>
+      <Box component="form" onSubmit={submit}>
+        <DialogContent>
+          <Stack spacing={2}>
+            {error && <Alert severity="error">{error}</Alert>}
+            <TextField
+              label="名前"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoFocus
+              required
+              fullWidth
+            />
+            <TextField
+              label="説明"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              fullWidth
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+            キャンセル
+          </Button>
+          <Button type="submit" variant="contained" disabled={!name.trim()}>
+            作成
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
+  );
+}

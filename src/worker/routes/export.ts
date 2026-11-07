@@ -1,0 +1,90 @@
+import { desc, isNull } from "drizzle-orm";
+import { Hono } from "hono";
+import { getDb } from "../db/client";
+import { attendance, decisions, events, messages, minutes, tasks, user } from "../db/schema";
+import { buildMarkdown, type ExportBundle } from "../export";
+import { requireUser } from "../middleware";
+import type { App } from "../types";
+import { exportInput } from "../validation";
+
+export const exportRoutes = new Hono<App>();
+
+exportRoutes.use("*", requireUser);
+
+exportRoutes.post("/", async (c) => {
+  const parsed = exportInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+  const types = parsed.data.types;
+  const members = Object.fromEntries(
+    (await db.select({ id: user.id, name: user.name }).from(user)).map((row) => [row.id, row.name]),
+  );
+
+  const bundle: ExportBundle = {
+    tasks: types.includes("tasks")
+      ? await db
+          .select({
+            title: tasks.title,
+            status: tasks.status,
+            priority: tasks.priority,
+            dueDate: tasks.dueDate,
+            assigneeId: tasks.assigneeId,
+          })
+          .from(tasks)
+          .where(isNull(tasks.deletedAt))
+          .orderBy(desc(tasks.createdAt))
+      : [],
+    decisions: types.includes("decisions")
+      ? await db
+          .select({ title: decisions.title, body: decisions.body, decidedAt: decisions.decidedAt })
+          .from(decisions)
+          .where(isNull(decisions.deletedAt))
+          .orderBy(desc(decisions.decidedAt))
+      : [],
+    events: types.includes("events")
+      ? await db
+          .select({
+            id: events.id,
+            title: events.title,
+            startsAt: events.startsAt,
+            location: events.location,
+          })
+          .from(events)
+          .where(isNull(events.deletedAt))
+          .orderBy(desc(events.startsAt))
+      : [],
+    attendance: types.includes("events") ? await db.select().from(attendance) : [],
+    messages: types.includes("messages")
+      ? await db
+          .select({ senderName: messages.senderName, sentAt: messages.sentAt, body: messages.body })
+          .from(messages)
+          .orderBy(desc(messages.sentAt))
+      : [],
+    minutes: types.includes("minutes")
+      ? await db
+          .select({
+            title: minutes.title,
+            heldAt: minutes.heldAt,
+            bodyMarkdown: minutes.bodyMarkdown,
+          })
+          .from(minutes)
+          .where(isNull(minutes.deletedAt))
+          .orderBy(desc(minutes.heldAt))
+      : [],
+    members,
+  };
+
+  const markdown = buildMarkdown(types, bundle);
+  const filename = `oclabo-${new Date().toISOString().slice(0, 10)}.md`;
+  return new Response(markdown, {
+    headers: {
+      "content-type": "text/markdown; charset=utf-8",
+      "content-disposition": `attachment; filename="${filename}"`,
+      "x-content-type-options": "nosniff",
+    },
+  });
+});
+

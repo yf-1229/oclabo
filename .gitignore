@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.wrangler.bak-*/
+.dev.vars
+.superpowers/
+.preview/
+*.local

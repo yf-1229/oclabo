@@ -1,0 +1,352 @@
+import AddIcon from "@mui/icons-material/Add";
+import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import {
+  Alert,
+  Box,
+  Button,
+  ButtonGroup,
+  Card,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  ATTENDANCE_LABELS,
+  ATTENDANCE_STATUSES,
+  type Attendance,
+  type AttendanceStatus,
+  type Event as CalendarEvent,
+  type MemberSummary,
+} from "../shared/domain";
+import { api } from "./api";
+import { LabelChips, LabelEditor } from "./Labels";
+import { Empty, PageHeader } from "./PageHeader";
+
+type Editing = { mode: "create" } | { mode: "edit"; event: CalendarEvent } | null;
+
+const formatDateTime = (value: string) => value.replace("T", " ");
+
+export function EventsPage({
+  version,
+  userId,
+  groupId,
+}: {
+  version: number;
+  userId: string;
+  groupId?: string | null;
+}) {
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [attendance, setAttendance] = useState<Attendance[]>([]);
+  const [members, setMembers] = useState<MemberSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
+  const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
+
+  const load = useCallback(async () => {
+    try {
+      const [eventData, memberData] = await Promise.all([
+        api<{ events: CalendarEvent[]; attendance: Attendance[] }>(`/events${query}`),
+        api<{ members: MemberSummary[] }>("/members"),
+      ]);
+      setEvents(eventData.events);
+      setAttendance(eventData.attendance);
+      setMembers(memberData.members);
+      setError(null);
+    } catch {
+      setError("イベントを取得できませんでした");
+    }
+  }, [query]);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  async function answer(eventId: string, status: AttendanceStatus) {
+    try {
+      await api(`/events/${eventId}/attendance`, {
+        method: "PUT",
+        body: JSON.stringify({ status, comment: null }),
+      });
+      await load();
+    } catch {
+      setError("回答を保存できませんでした");
+    }
+  }
+
+  async function remove(event: CalendarEvent) {
+    if (!confirm("このイベントを削除しますか?")) return;
+    await api(`/events/${event.id}`, { method: "DELETE" });
+    await load();
+  }
+
+  const names = Object.fromEntries(members.map((member) => [member.id, member.name]));
+
+  return (
+    <Box>
+      <PageHeader
+        title="出欠"
+        description="イベントを作成し、出席・欠席・未定を回答します"
+        action={
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => setEditing({ mode: "create" })}
+            sx={{ height: 38 }}
+          >
+            イベント
+          </Button>
+        }
+      />
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Stack spacing={2}>
+        {events.map((event) => {
+          const answers = attendance.filter((row) => row.eventId === event.id);
+          const mine = answers.find((row) => row.userId === userId);
+          const count = (status: AttendanceStatus) =>
+            answers.filter((row) => row.status === status).length;
+
+          return (
+            <Card
+              key={event.id}
+              title="ダブルクリックで編集"
+              onDoubleClick={(target) => {
+                if ((target.target as HTMLElement).closest("button")) return;
+                setEditing({ mode: "edit", event });
+              }}
+              sx={{ p: 2 }}
+            >
+              <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                  <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{event.title}</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                    {formatDateTime(event.startsAt)}
+                    {event.endsAt ? ` - ${formatDateTime(event.endsAt)}` : ""}
+                    {event.location ? ` @ ${event.location}` : ""}
+                  </Typography>
+                  {event.description && (
+                    <Typography
+                      variant="body2"
+                      sx={{ mt: 1, whiteSpace: "pre-wrap", lineHeight: 1.7 }}
+                    >
+                      {event.description}
+                    </Typography>
+                  )}
+                  {event.labels.length > 0 && (
+                    <Box sx={{ mt: 1 }}>
+                      <LabelChips labels={event.labels} />
+                    </Box>
+                  )}
+
+                  <Stack direction="row" sx={{ mt: 1.5, flexWrap: "wrap", gap: 0.5 }}>
+                    {ATTENDANCE_STATUSES.map((status) => (
+                      <Typography key={status} variant="caption" color="text.secondary">
+                        {ATTENDANCE_LABELS[status]} {count(status)}人
+                      </Typography>
+                    ))}
+                  </Stack>
+
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: "block", mt: 1, lineHeight: 1.8 }}
+                  >
+                    {answers
+                      .map(
+                        (row) =>
+                          `${names[row.userId] ?? "不明"}: ${ATTENDANCE_LABELS[row.status]}`,
+                      )
+                      .join(" / ") || "まだ回答はありません"}
+                  </Typography>
+                </Box>
+
+                <IconButton
+                  size="small"
+                  aria-label="編集"
+                  onClick={() => setEditing({ mode: "edit", event })}
+                >
+                  <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+                <IconButton
+                  size="small"
+                  aria-label="削除"
+                  onClick={() => void remove(event)}
+                  sx={{ color: "text.secondary" }}
+                >
+                  <DeleteOutlinedIcon fontSize="small" />
+                </IconButton>
+              </Stack>
+
+              <ButtonGroup size="small" sx={{ mt: 1.5 }}>
+                {ATTENDANCE_STATUSES.map((status) => (
+                  <Button
+                    key={status}
+                    variant={mine?.status === status ? "contained" : "outlined"}
+                    onClick={() => void answer(event.id, status)}
+                  >
+                    {ATTENDANCE_LABELS[status]}
+                  </Button>
+                ))}
+              </ButtonGroup>
+            </Card>
+          );
+        })}
+        {events.length === 0 && <Empty>イベントはまだありません</Empty>}
+      </Stack>
+
+      <EventDialog
+        editing={editing}
+        groupId={groupId ?? null}
+        onClose={() => setEditing(null)}
+        onSaved={async () => {
+          setEditing(null);
+          await load();
+        }}
+      />
+    </Box>
+  );
+}
+
+function EventDialog({
+  editing,
+  groupId,
+  onClose,
+  onSaved,
+}: {
+  editing: Editing;
+  groupId: string | null;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const current = editing?.mode === "edit" ? editing.event : null;
+  const [title, setTitle] = useState("");
+  const [startsAt, setStartsAt] = useState("");
+  const [endsAt, setEndsAt] = useState("");
+  const [location, setLocation] = useState("");
+  const [description, setDescription] = useState("");
+  const [labels, setLabels] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!editing) return;
+    setTitle(current?.title ?? "");
+    setStartsAt(current?.startsAt.slice(0, 16) ?? "");
+    setEndsAt(current?.endsAt?.slice(0, 16) ?? "");
+    setLocation(current?.location ?? "");
+    setDescription(current?.description ?? "");
+    setLabels(current?.labels ?? []);
+    setError(null);
+  }, [editing, current]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    const payload = JSON.stringify({
+      title,
+      startsAt,
+      endsAt: endsAt || null,
+      location: location || null,
+      description: description || null,
+      labels,
+      ...(current ? {} : { groupId }),
+    });
+    try {
+      if (current) {
+        await api(`/events/${current.id}`, { method: "PATCH", body: payload });
+      } else {
+        await api("/events", { method: "POST", body: payload });
+      }
+      await onSaved();
+    } catch {
+      setError("保存できませんでした。日時を確認してください。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={!!editing} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle sx={{ fontWeight: 600 }}>{current ? "イベントを編集" : "イベントを追加"}</DialogTitle>
+      <Box component="form" onSubmit={submit}>
+        <DialogContent>
+          <Stack spacing={2}>
+            {error && <Alert severity="error">{error}</Alert>}
+            <TextField
+              label="タイトル"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              required
+              autoFocus
+              fullWidth
+            />
+            <Stack direction="row" spacing={1.5}>
+              <TextField
+                label="開始"
+                type="datetime-local"
+                value={startsAt}
+                onChange={(event) => setStartsAt(event.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                required
+                fullWidth
+              />
+              <TextField
+                label="終了"
+                type="datetime-local"
+                value={endsAt}
+                onChange={(event) => setEndsAt(event.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                fullWidth
+              />
+            </Stack>
+            <TextField
+              label="場所"
+              value={location}
+              onChange={(event) => setLocation(event.target.value)}
+              fullWidth
+            />
+            <TextField
+              label="詳細"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              multiline
+              minRows={3}
+              fullWidth
+            />
+            <Box>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                ラベル
+              </Typography>
+              <LabelEditor
+                value={labels}
+                onChange={setLabels}
+                suggestText={() => `${title} ${description} ${location}`}
+              />
+            </Box>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+            キャンセル
+          </Button>
+          <Button type="submit" variant="contained" disabled={busy || !title.trim() || !startsAt}>
+            保存
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
+  );
+}

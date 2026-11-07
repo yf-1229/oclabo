@@ -1,0 +1,259 @@
+import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
+import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import { Alert, Box, Chip, Stack, Tab, Tabs, Typography } from "@mui/material";
+import { useCallback, useEffect, useState } from "react";
+import { PRIORITY_LABELS, TASK_STATUS_LABELS, type SessionUser, type Task } from "../shared/tasks";
+import { api } from "./api";
+import { LabelChips } from "./Labels";
+import { GroupSection } from "./sections/GroupSection";
+import { MemberSection } from "./sections/MemberSection";
+import { NewsSection } from "./sections/NewsSection";
+import { SettingsPage } from "./SettingsPage";
+import { VerticalNav } from "./VerticalNav";
+
+type TabKey = "home" | "groups" | "members" | "settings";
+
+const TABS: Array<{ key: TabKey; label: string; icon: typeof HomeOutlinedIcon; ownerOnly?: boolean }> = [
+  { key: "home", label: "ホーム", icon: HomeOutlinedIcon },
+  { key: "groups", label: "グループ", icon: GroupsOutlinedIcon },
+  { key: "members", label: "メンバー", icon: PeopleOutlinedIcon, ownerOnly: true },
+  { key: "settings", label: "全体設定", icon: SettingsOutlinedIcon, ownerOnly: true },
+];
+
+/** ログイン後のホーム。サイドバーで ホーム(タスク+お知らせ) / グループ / メンバー / 全体設定 を切り替える。 */
+export function HomeHub({ user, version }: { user: SessionUser; version: number }) {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabKey>("home");
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ tasks: Task[] }>("/tasks");
+      setTasks(data.tasks);
+      setError(null);
+    } catch {
+      setError("タスクを取得できませんでした");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  const tabs = TABS.filter((item) => !item.ownerOnly || user.role === "owner");
+
+  return (
+    <Box sx={{ display: { xs: "block", md: "flex" }, gap: 4, alignItems: "flex-start" }}>
+      <Box
+        sx={{
+          display: { xs: "none", md: "block" },
+          width: 220,
+          flexShrink: 0,
+          position: "sticky",
+          top: 80,
+        }}
+      >
+        <VerticalNav items={tabs} value={tab} onChange={setTab} ariaLabel="メインナビゲーション" />
+      </Box>
+
+      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Tabs
+          value={tab}
+          onChange={(_, value: TabKey) => setTab(value)}
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+          sx={{
+            display: { xs: "flex", md: "none" },
+            mx: { xs: -2, md: 0 },
+            mb: 3,
+            borderBottom: "1px solid",
+            borderColor: "divider",
+            "& .MuiTab-root": { alignItems: "center", gap: 0.5 },
+          }}
+        >
+          {tabs.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Tab
+                key={item.key}
+                value={item.key}
+                label={item.label}
+                icon={<Icon sx={{ fontSize: 18 }} />}
+                iconPosition="start"
+              />
+            );
+          })}
+        </Tabs>
+
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+
+        {tab === "home" && <HomeDashboard user={user} tasks={tasks} />}
+        {tab === "groups" && <GroupSection role={user.role} />}
+        {tab === "members" && <MemberSection currentUserId={user.id} />}
+        {tab === "settings" && <SettingsPage version={version} showExport={false} />}
+      </Box>
+    </Box>
+  );
+}
+
+function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const mine = tasks.filter((task) => task.assigneeId === user.id);
+  const myTasks = mine
+    .filter((task) => task.status !== "done")
+    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
+  const overdue = myTasks.filter((task) => !!task.dueDate && task.dueDate < today).length;
+
+  const stats = [
+    { label: "未対応", value: myTasks.filter((task) => task.status === "todo").length },
+    { label: "進行中", value: myTasks.filter((task) => task.status === "doing").length },
+    { label: "期限切れ", value: overdue, dark: overdue > 0 },
+    { label: "完了", value: mine.filter((task) => task.status === "done").length },
+  ];
+
+  return (
+    <Box>
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="h3">ホーム</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          {user.name} さん、{myTasks.length > 0 ? `今日は ${myTasks.length} 件のタスクがあります` : "担当タスクはありません"}
+        </Typography>
+      </Box>
+
+      <Box
+        sx={{
+          ml: { xs: -1, md: -3 },
+          mr: { xs: -1, md: -4 },
+          mb: 4,
+          display: "grid",
+          gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" },
+          gap: "1px",
+          bgcolor: "divider",
+          borderTop: "1px solid",
+          borderBottom: "1px solid",
+          borderColor: "divider",
+        }}
+      >
+        {stats.map((stat) => (
+          <StatTile key={stat.label} label={stat.label} value={stat.value} dark={stat.dark} />
+        ))}
+      </Box>
+
+      <Stack
+        direction="row"
+        sx={{
+          mx: { xs: -2, md: -4 },
+          px: { xs: 2, md: 4 },
+          pb: 1,
+          alignItems: "baseline",
+          justifyContent: "space-between",
+          borderBottom: "1px solid",
+          borderColor: "divider",
+        }}
+      >
+        <Typography variant="h6">自分のタスク</Typography>
+        <Typography variant="caption" color="text.secondary">
+          {myTasks.length} 件
+        </Typography>
+      </Stack>
+
+      <Stack sx={{ mx: { xs: -2, md: -4 }, mb: 5 }}>
+        {myTasks.map((task) => {
+          const isOverdue = !!task.dueDate && task.dueDate < today;
+          return (
+            <Box
+              key={task.id}
+              sx={{
+                px: { xs: 2, md: 4 },
+                py: 2,
+                borderBottom: "1px solid",
+                borderColor: "divider",
+                transition: "background-color 140ms ease",
+                "&:hover": { bgcolor: "action.hover" },
+              }}
+            >
+              <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", columnGap: 1, rowGap: 0.75 }}>
+                <Typography sx={{ fontSize: 14.5, fontWeight: 600, flexGrow: 1, minWidth: 160 }}>
+                  {task.title}
+                </Typography>
+                <Chip size="small" label={TASK_STATUS_LABELS[task.status]} />
+                <Chip size="small" variant="outlined" label={PRIORITY_LABELS[task.priority]} />
+                {task.dueDate && (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={task.dueDate}
+                    sx={{
+                      color: isOverdue ? "error.main" : "text.secondary",
+                      borderColor: isOverdue ? "error.main" : "divider",
+                      fontWeight: isOverdue ? 600 : 500,
+                    }}
+                  />
+                )}
+              </Stack>
+              {task.labels.length > 0 && (
+                <Box sx={{ mt: 1 }}>
+                  <LabelChips labels={task.labels} />
+                </Box>
+              )}
+            </Box>
+          );
+        })}
+        {myTasks.length === 0 && (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ px: { xs: 2, md: 4 }, py: 2, borderBottom: "1px solid", borderColor: "divider" }}
+          >
+            担当タスクはありません
+          </Typography>
+        )}
+      </Stack>
+
+      <NewsSection role={user.role} />
+    </Box>
+  );
+}
+
+function StatTile({ label, value, dark }: { label: string; value: number; dark?: boolean }) {
+  return (
+    <Box
+      sx={{
+        p: 2.25,
+        bgcolor: dark ? "text.primary" : "background.paper",
+        color: dark ? "background.default" : "text.primary",
+      }}
+    >
+      <Typography
+        variant="caption"
+        sx={{
+          color: dark ? "background.default" : "text.secondary",
+          opacity: dark ? 0.62 : 1,
+          fontWeight: 600,
+          letterSpacing: "0.01em",
+        }}
+      >
+        {label}
+      </Typography>
+      <Typography
+        sx={{
+          mt: 1.25,
+          fontSize: 32,
+          fontWeight: 700,
+          letterSpacing: "-0.04em",
+          lineHeight: 1,
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        {value}
+      </Typography>
+    </Box>
+  );
+}

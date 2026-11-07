@@ -1,0 +1,141 @@
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { Hono } from "hono";
+import { currentRow, recordAudit } from "../audit";
+import { getDb } from "../db/client";
+import { decisions } from "../db/schema";
+import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
+import { requireUser } from "../middleware";
+import { broadcast } from "../realtime";
+import type { App } from "../types";
+import { decisionInput, decisionPatch } from "../validation";
+
+export const decisionRoutes = new Hono<App>();
+
+decisionRoutes.use("*", requireUser);
+
+type Row = typeof decisions.$inferSelect;
+
+function parseLabels(value: string): string[] {
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function toDecision(row: Row) {
+  return { ...row, labels: parseLabels(row.labels) };
+}
+
+async function groupCondition(
+  db: ReturnType<typeof getDb>,
+  current: App["Variables"]["user"],
+  groupId: string | null,
+) {
+  if (groupId) {
+    if (!(await canAccessGroup(db, current, groupId))) return null;
+    return eq(decisions.groupId, groupId);
+  }
+  if (seesAllGroups(current)) return undefined;
+  const ids = await assignedGroupIds(db, current.id);
+  return ids.length
+    ? or(inArray(decisions.groupId, ids), isNull(decisions.groupId))
+    : isNull(decisions.groupId);
+}
+
+decisionRoutes.get("/", async (c) => {
+  const db = getDb(c.env.DB);
+  const groupId = parseGroupId(c.req.query("groupId"));
+  const group = await groupCondition(db, c.get("user"), groupId);
+  if (group === null) return c.json({ error: "forbidden" }, 403);
+
+  const filters = [isNull(decisions.deletedAt)];
+  if (group) filters.push(group);
+  const rows = await db
+    .select()
+    .from(decisions)
+    .where(and(...filters))
+    .orderBy(desc(decisions.pinned), desc(decisions.decidedAt));
+  return c.json({ decisions: rows.map(toDecision) });
+});
+
+decisionRoutes.post("/", async (c) => {
+  const parsed = decisionInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const { labels, ...rest } = parsed.data;
+  const now = new Date();
+  const [created] = await db
+    .insert(decisions)
+    .values({
+      id: crypto.randomUUID(),
+      ...rest,
+      labels: JSON.stringify(labels),
+      createdBy: c.get("user").id,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+
+  await recordAudit(db, c.get("user").id, "create", "decision", created!.id, null, created);
+  await broadcast(c.env, { entity: "decision", id: created!.id, action: "create" });
+  return c.json({ decision: toDecision(created!) }, 201);
+});
+
+decisionRoutes.patch("/:id", async (c) => {
+  const parsed = decisionPatch.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const before = (await currentRow(db, "decision", id)) as Row | undefined;
+  if (!before) return c.json({ error: "not_found" }, 404);
+  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const { labels, ...rest } = parsed.data;
+  const [updated] = await db
+    .update(decisions)
+    .set({
+      ...rest,
+      ...(labels !== undefined ? { labels: JSON.stringify(labels) } : {}),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(decisions.id, id), isNull(decisions.deletedAt)))
+    .returning();
+  if (!updated) return c.json({ error: "not_found" }, 404);
+
+  await recordAudit(db, c.get("user").id, "update", "decision", id, before, updated);
+  await broadcast(c.env, { entity: "decision", id, action: "update" });
+  return c.json({ decision: toDecision(updated) });
+});
+
+decisionRoutes.delete("/:id", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const before = (await currentRow(db, "decision", id)) as Row | undefined;
+  if (!before) return c.json({ error: "not_found" }, 404);
+  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  await db
+    .update(decisions)
+    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .where(eq(decisions.id, id));
+
+  await recordAudit(db, c.get("user").id, "delete", "decision", id, before, null);
+  await broadcast(c.env, { entity: "decision", id, action: "delete" });
+  return c.body(null, 204);
+});

@@ -1,0 +1,1 @@
+ALTER TABLE "attachments" ADD COLUMN "position" INTEGER NOT NULL DEFAULT 0;

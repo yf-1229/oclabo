@@ -1,0 +1,15 @@
+BETTER_AUTH_URL=http://localhost:5173
+BETTER_AUTH_SECRET=replace-with-openssl-rand-hex-32
+OWNER_EMAIL=owner@example.com
+# Google Cloud Console で ${BETTER_AUTH_URL}/api/auth/callback/google を登録する
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# 未設定なら確認リンクを dev サーバーのログに出力する
+RESEND_API_KEY=
+EMAIL_FROM=oclabo <noreply@example.com>
+# Tally (未設定なら設定画面で「未設定」と表示)
+TALLY_API_KEY=
+TALLY_FORM_ID=
+# LLM ラベリング (未設定なら提案なし。ファイル名と MIME のみ送信)
+LLM_API_URL=
+LLM_API_KEY=

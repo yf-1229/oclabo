@@ -1,0 +1,77 @@
+# セキュリティインスペクト (2026-11-06)
+
+対象: `src/worker` (Hono + better-auth + Drizzle/D1 + R2 + Durable Object)、`src/client`、
+`migrations/`、`wrangler.jsonc`、`public/_headers`。
+方法: コードレビュー、ローカル開発サーバーに対する実 API テスト、Sentry の未解決 issue 確認。
+Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
+
+## 修正した問題
+
+| # | 重大度 | 問題 | 対応 | 確認 |
+|---|---|---|---|---|
+| 1 | 高 | `requireUser` が `status=active` のみを見ており、メール未確認でも API を使えた | `emailVerified` も必須にした | 未確認セッションは 403 |
+| 2 | 高 | 状態変更 API に CSRF 対策がなかった | `verifyOrigin` で `Origin` をリクエスト host / `BETTER_AUTH_URL` と照合。better-auth の cookie は `HttpOnly; SameSite=Lax` | `Origin: https://evil.example` の POST が 403 |
+| 3 | 高 | WebSocket が認証済みでも Origin 未検証だった | `/api/ws` でセッション + Origin を検証 | 101 は同一 Origin + cookie のみ |
+| 4 | 中 | アップロードが formData 展開後にサイズ判定され、巨大 body でメモリを消費しうる | `content-length` の事前判定 + 25MB / 5MB / 1MB の上限 | 上限超過は 413 |
+| 5 | 中 | 添付ファイルをそのまま返すと HTML/SVG が同一 Origin で実行されうる | 常に `Content-Disposition: attachment`、`X-Content-Type-Options: nosniff`、API は `no-store` | ダウンロードヘッダーを実測 |
+| 6 | 中 | 外部 API の手動更新を任意メンバーが叩けた | Tally 更新は owner のみ。取得 payload は 5MB に制限 | メンバーは 403 |
+| 7 | 中 | 認証の総当たり対策が既定値のみ | better-auth の rate limit を有効化し、sign-in 10/分、sign-up・確認メール再送 5/5分に制限 | 設定をコードで確認 |
+| 8 | 低 | API にクリックジャッキング・MIME sniffing 対策がなかった | `X-Frame-Options: DENY`、CSP、Permissions-Policy 等を API と静的配信の両方に追加 | `public/_headers` が `dist/client` に出力 |
+| 9 | 低 | 添付メタデータのロールバックで labels が二重 JSON エンコードされうる | 文字列はそのまま復元するよう修正 | ラベル更新 → ロールバックで `[]` に戻ることを実測 |
+| 10 | 低 | LINE 取り込みの途中失敗で半端なデータが残る | 失敗時に同一 hash の messages と R2 オブジェクトを削除 | コードレビュー |
+| 11 | 中 | 議事録の `eventId` に存在しない ID を指定すると外部キー違反が 500 になっていた | 保存前にイベントの存在 (未削除) を検証し `400 invalid_event` | 不正 ID は 400、実在 ID は 201 |
+| 12 | 低 | 日付を `YYYY-MM-DD` の形式だけで検証し、`2026-99-99` や `25:00` を受け付けていた | 暦・時刻として妥当か検証 | 不正日時は 400、正常値は 201 |
+
+## もともと満たしていた項目
+
+- すべての業務 API は `requireUser` 配下。owner 専用 (`/api/admin/*`, `/api/history/*`, Tally 更新) は
+  `requireOwner` を併用。
+- 入力はすべて zod の `.strict()` で検証し、`createdBy` や `position` などの上書きを拒否。
+- SQL は Drizzle のパラメータバインドのみ。`q` は LIKE のワイルドカード以外に影響しない。
+- 通知・出欠は本人の行だけを更新。他人の通知既読や出欠は変更できない。
+- 監査ログは owner のみ閲覧。ロールバックは「新しい mutation」として記録し、履歴を消さない。
+- 秘密情報は Worker の secret / `.dev.vars` のみ。LLM にはファイル名と MIME だけを送り、本文は送らない。
+- React は本文をエスケープして描画し、`dangerouslySetInnerHTML` を使っていない。
+- 500 は汎用 JSON を返し、スタックはサーバーログのみ。
+
+## 残存リスク (受容または運用で対応)
+
+1. **チーム内の信頼モデル**: active なメンバーはタスク・決定事項・イベント・ファイルを相互に編集・削除できる。
+   プランが owner 限定としているのはメンバー管理・設定・ロールバックのみ。監査ログで追跡可能。
+   必要なら「作成者または owner のみ削除」に絞る。
+2. **レート制限はアイソレート単位のメモリ**。Cloudflare の複数アイソレートに分散すると実効値が緩む。
+   本格運用では D1 / KV / DO ベースの制限に置き換える。
+3. **mutation と監査ログは同一トランザクションではない**。D1 の障害時に片方だけ残る可能性がある。
+   重要度が上がったら `db.batch` で原子化する。
+4. **LINE 取り込みの重複判定は check-then-insert**。同時アップロードで競合しうる。
+   必要なら hash を主キーにした `imports` テーブルを追加する。
+5. **パスワード再設定・MFA・アカウント削除は未実装**。プランの範囲外。
+6. **Tally / Experiential Labs の API 仕様は未確認**。環境変数で差し替え可能にし、失敗時は機能を落とす。
+7. 依存パッケージの脆弱性スキャン (`npm audit`) はこの環境では未実行。デプロイ前に実行すること。
+
+## 運用チェックリスト
+
+- 本番では `BETTER_AUTH_SECRET` を 32 バイト以上の乱数にする。
+- `OWNER_EMAIL` を実在のオーナーに設定し、メール確認を完了させる。
+- `TALLY_API_KEY` / `TALLY_FORM_ID` / `LLM_API_URL` / `LLM_API_KEY` は secret で渡す。
+- Resend の送信ドメインを認証する。
+- Cloudflare の WAF / Rate limiting を `/api/auth/*` に追加する。
+- `.dev.vars` と `.wrangler/` を配布物に含めない (`.gitignore` 済み)。
+
+## 実 API 検証 (2026-11-06, ローカル)
+
+コード修正後のローカル dev サーバーで以下を実測した。
+
+- 登録 → メール確認 → オーナー承認 → 停止 → 再有効化が通る。
+- 未確認は 403 `email_unverified`、承認待ちは 403 `pending`、停止中は 403 `suspended`。
+- 別 Origin からの POST は 403、同一 Origin は 200。WebSocket は同一 Origin のみ 101。
+- アップロード上限超過 (25MB / 5MB / 1MB) は 413。
+- ダウンロードは `attachment` + `nosniff`。HTML を上げても同一 Origin で実行されない。
+- 存在しない `eventId` の議事録は 400、不正日時は 400。
+- メンバーは Tally 更新・履歴・管理 API で 403。オーナーは自分を停止できない (400)。
+- 通知: 期限超過と担当変更を生成し、本人のみ既読にできる。read-all も本人のみ。
+- ロールバック: task create の取り消しと復元、attachment labels の復元を実測。
+- LLM ラベリングはモックで確認。送信は filename と MIME のみ。返却値は trim・型検証・10 件上限。
+- sign-in の 11 回目で 429 (better-auth rate limit)。
+- Sentry `is:unresolved` (30 日) は 0 件。
+- `npm run typecheck` / `npm test` (17 件) / `npm run build` はすべて成功。

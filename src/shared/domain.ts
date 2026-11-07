@@ -1,0 +1,168 @@
+import type { TaskStatus } from "./tasks";
+
+export const ATTENDANCE_STATUSES = ["yes", "no", "maybe"] as const;
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+
+export const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
+  yes: "出席",
+  no: "欠席",
+  maybe: "未定",
+};
+
+export const AUDIT_ENTITY_TYPES = [
+  "task",
+  "decision",
+  "event",
+  "attendance",
+  "attachment",
+] as const;
+export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
+
+export const EXPORT_TYPES = ["tasks", "decisions", "events", "messages", "minutes"] as const;
+export type ExportType = (typeof EXPORT_TYPES)[number];
+
+export const EXPORT_LABELS: Record<ExportType, string> = {
+  tasks: "タスク",
+  decisions: "決定事項",
+  events: "イベント・出欠",
+  messages: "会話ログ",
+  minutes: "議事録",
+};
+
+export type Decision = {
+  id: string;
+  title: string;
+  body: string;
+  decidedAt: string;
+  pinned: boolean;
+  labels: string[];
+  groupId: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+};
+
+export type Event = {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  location: string | null;
+  description: string | null;
+  labels: string[];
+  groupId: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+};
+
+export type Attendance = {
+  eventId: string;
+  userId: string;
+  status: AttendanceStatus;
+  comment: string | null;
+  updatedAt: string;
+};
+
+export type Message = {
+  id: string;
+  conversationId: string;
+  senderName: string;
+  body: string;
+  sentAt: string;
+  sourceFileKey: string | null;
+  sourceHash: string | null;
+  importedBy: string;
+  createdAt: string;
+};
+
+export type Minute = {
+  id: string;
+  title: string;
+  heldAt: string;
+  eventId: string | null;
+  bodyMarkdown: string;
+  sourceFileKey: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+};
+
+export type Attachment = {
+  id: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  labels: string[];
+  suggestedLabels: string[];
+  status: TaskStatus;
+  url: string | null;
+  position: number;
+  groupId: string | null;
+  editable: boolean;
+  uploadedBy: string;
+  createdAt: string;
+  updatedAt: string | null;
+  deletedAt: string | null;
+};
+
+export type AttachmentDetail = Attachment & { bodyMarkdown: string | null };
+
+export type Notification = {
+  id: string;
+  type: string;
+  payload: Record<string, unknown>;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type AuditLog = {
+  id: string;
+  actorId: string;
+  action: string;
+  entityType: AuditEntityType;
+  entityId: string;
+  before: unknown;
+  after: unknown;
+  createdAt: string;
+};
+
+export type MemberSummary = {
+  id: string;
+  name: string;
+  role: "owner" | "member";
+};
+
+export type Group = {
+  id: string;
+  name: string;
+  description: string | null;
+  position: number;
+};
+
+export type GroupMember = {
+  userId: string;
+  name: string;
+  email: string;
+  role: "member" | "facilitator";
+};
+
+export type News = {
+  id: string;
+  title: string;
+  body: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+};
+
+export type TallySnapshot = {
+  id: string;
+  formId: string;
+  fetchedAt: string;
+  payload: unknown;
+};

@@ -1,0 +1,287 @@
+import AddIcon from "@mui/icons-material/Add";
+import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import PushPinIcon from "@mui/icons-material/PushPin";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { Decision } from "../shared/domain";
+import { api } from "./api";
+import { LabelChips, LabelEditor } from "./Labels";
+import { Empty, PageHeader } from "./PageHeader";
+
+type Editing = { mode: "create" } | { mode: "edit"; decision: Decision } | null;
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+export function DecisionsPage({ version, groupId }: { version: number; groupId?: string | null }) {
+  const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
+  const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ decisions: Decision[] }>(`/decisions${query}`);
+      setDecisions(data.decisions);
+      setError(null);
+    } catch {
+      setError("決定事項を取得できませんでした");
+    }
+  }, [query]);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  async function togglePin(decision: Decision) {
+    await api(`/decisions/${decision.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ pinned: !decision.pinned }),
+    });
+    await load();
+  }
+
+  async function remove(decision: Decision) {
+    if (!confirm("この決定事項を削除しますか?")) return;
+    await api(`/decisions/${decision.id}`, { method: "DELETE" });
+    await load();
+  }
+
+  return (
+    <Box>
+      <PageHeader
+        title="決定事項"
+        description="チームで決めたことを時系列で残します"
+        action={
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => setEditing({ mode: "create" })}
+            sx={{ height: 38 }}
+          >
+            決定事項
+          </Button>
+        }
+      />
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Stack spacing={1.5}>
+        {decisions.map((decision) => (
+          <Card
+            key={decision.id}
+            title="ダブルクリックで編集"
+            onDoubleClick={(event) => {
+              if ((event.target as HTMLElement).closest("button")) return;
+              setEditing({ mode: "edit", decision });
+            }}
+            sx={{ p: 2 }}
+          >
+            <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+                  <Typography sx={{ fontSize: 16, fontWeight: 600 }}>
+                    {decision.title}
+                  </Typography>
+                  {decision.pinned && (
+                    <Chip size="small" label="ピン留め" sx={{ height: 20, fontSize: 11 }} />
+                  )}
+                  <Typography variant="caption" color="text.secondary">
+                    {decision.decidedAt}
+                  </Typography>
+                </Stack>
+                {decision.body && (
+                  <Typography
+                    variant="body2"
+                    sx={{ mt: 1, whiteSpace: "pre-wrap", lineHeight: 1.7 }}
+                  >
+                    {decision.body}
+                  </Typography>
+                )}
+                {decision.labels.length > 0 && (
+                  <Box sx={{ mt: 1 }}>
+                    <LabelChips labels={decision.labels} />
+                  </Box>
+                )}
+              </Box>
+              <IconButton
+                size="small"
+                aria-label="ピン留め"
+                onClick={() => void togglePin(decision)}
+                color={decision.pinned ? "primary" : "default"}
+              >
+                <PushPinIcon fontSize="small" />
+              </IconButton>
+              <IconButton
+                size="small"
+                aria-label="編集"
+                onClick={() => setEditing({ mode: "edit", decision })}
+              >
+                <EditOutlinedIcon fontSize="small" />
+              </IconButton>
+              <IconButton
+                size="small"
+                aria-label="削除"
+                onClick={() => void remove(decision)}
+                sx={{ color: "text.secondary" }}
+              >
+                <DeleteOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Stack>
+          </Card>
+        ))}
+        {decisions.length === 0 && <Empty>決定事項はまだありません</Empty>}
+      </Stack>
+
+      <DecisionDialog
+        editing={editing}
+        groupId={groupId ?? null}
+        onClose={() => setEditing(null)}
+        onSaved={async () => {
+          setEditing(null);
+          await load();
+        }}
+      />
+    </Box>
+  );
+}
+
+function DecisionDialog({
+  editing,
+  groupId,
+  onClose,
+  onSaved,
+}: {
+  editing: Editing;
+  groupId: string | null;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const current = editing?.mode === "edit" ? editing.decision : null;
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [decidedAt, setDecidedAt] = useState(today());
+  const [pinned, setPinned] = useState(false);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!editing) return;
+    setTitle(current?.title ?? "");
+    setBody(current?.body ?? "");
+    setDecidedAt(current?.decidedAt ?? today());
+    setPinned(current?.pinned ?? false);
+    setLabels(current?.labels ?? []);
+    setError(null);
+  }, [editing, current]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    const payload = JSON.stringify({
+      title,
+      body,
+      decidedAt,
+      pinned,
+      labels,
+      ...(current ? {} : { groupId }),
+    });
+    try {
+      if (current) {
+        await api(`/decisions/${current.id}`, { method: "PATCH", body: payload });
+      } else {
+        await api("/decisions", { method: "POST", body: payload });
+      }
+      await onSaved();
+    } catch {
+      setError("保存できませんでした");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={!!editing} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle sx={{ fontWeight: 600 }}>
+        {current ? "決定事項を編集" : "決定事項を追加"}
+      </DialogTitle>
+      <Box component="form" onSubmit={submit}>
+        <DialogContent>
+          <Stack spacing={2}>
+            {error && <Alert severity="error">{error}</Alert>}
+            <TextField
+              label="タイトル"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              required
+              autoFocus
+              fullWidth
+            />
+            <TextField
+              label="決定日"
+              type="date"
+              value={decidedAt}
+              onChange={(event) => setDecidedAt(event.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              fullWidth
+            />
+            <TextField
+              label="内容 (markdown)"
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              multiline
+              minRows={6}
+              fullWidth
+            />
+            <Box>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                ラベル
+              </Typography>
+              <LabelEditor
+                value={labels}
+                onChange={setLabels}
+                suggestText={() => `${title} ${body}`}
+              />
+            </Box>
+            <Button
+              size="small"
+              variant={pinned ? "contained" : "outlined"}
+              onClick={() => setPinned((value) => !value)}
+              sx={{ alignSelf: "flex-start" }}
+            >
+              {pinned ? "ピン留め中" : "ピン留めする"}
+            </Button>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+            キャンセル
+          </Button>
+          <Button type="submit" variant="contained" disabled={busy || !title.trim()}>
+            保存
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
+  );
+}

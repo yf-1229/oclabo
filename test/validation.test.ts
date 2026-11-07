@@ -1,0 +1,122 @@
+import { describe, expect, test } from "vitest";
+import { parseTaskInput, parseTaskPatch } from "../src/worker/tasks/validation";
+import { suggestLabelsByKeyword } from "../src/worker/files/labels";
+
+describe("suggestLabelsByKeyword", () => {
+  test("テキストからキーワードでラベル候補を返す", () => {
+    expect(suggestLabelsByKeyword("次回MTGの議事録を共有")).toEqual(
+      expect.arrayContaining(["会議", "議事録"]),
+    );
+  });
+
+  test("該当が無ければ空配列", () => {
+    expect(suggestLabelsByKeyword("こんにちは")).toEqual([]);
+  });
+});
+
+describe("parseTaskInput", () => {
+  test("title を trim し、priority の既定値は medium、status の既定値は todo", () => {
+    const result = parseTaskInput({ title: "  議事録を共有  " });
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({
+      title: "議事録を共有",
+      priority: "medium",
+      status: "todo",
+      description: null,
+      dueDate: null,
+      assigneeId: null,
+      labels: [],
+      groupId: null,
+    });
+  });
+
+  test("作成時に status を指定できる", () => {
+    const result = parseTaskInput({ title: "x", status: "doing" });
+    expect(result.success).toBe(true);
+    expect(result.data?.status).toBe("doing");
+  });
+
+  test("空の title は拒否する", () => {
+    expect(parseTaskInput({ title: "   " }).success).toBe(false);
+  });
+
+  test("未知のフィールドは拒否する (createdBy の上書き防止)", () => {
+    expect(parseTaskInput({ title: "x", createdBy: "attacker" }).success).toBe(false);
+  });
+
+  test("dueDate は YYYY-MM-DD のみ受け付ける", () => {
+    expect(parseTaskInput({ title: "x", dueDate: "2026-11-30" }).success).toBe(true);
+    expect(parseTaskInput({ title: "x", dueDate: "2026/11/30" }).success).toBe(false);
+  });
+});
+
+describe("parseTaskPatch", () => {
+  test("部分更新と status 変更を受け付ける", () => {
+    const result = parseTaskPatch({ status: "doing" });
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ status: "doing" });
+  });
+
+  test("不正な status は拒否する", () => {
+    expect(parseTaskPatch({ status: "archived" }).success).toBe(false);
+  });
+
+  test("未知のフィールドは拒否する (position の直接変更防止)", () => {
+    expect(parseTaskPatch({ position: 1 }).success).toBe(false);
+  });
+
+  test("空オブジェクトは拒否する", () => {
+    expect(parseTaskPatch({}).success).toBe(false);
+  });
+});
+
+describe("域の入力検証", () => {
+  test("決定事項は日付と真偽値を検証する", async () => {
+    const { decisionInput } = await import("../src/worker/validation");
+    expect(
+      decisionInput.safeParse({ title: "方針", decidedAt: "2026-11-06" }).success,
+    ).toBe(true);
+    expect(
+      decisionInput.safeParse({ title: "方針", decidedAt: "2026/11/06" }).success,
+    ).toBe(false);
+  });
+
+  test("出欠は yes/no/maybe のみ", async () => {
+    const { attendanceInput } = await import("../src/worker/validation");
+    expect(attendanceInput.safeParse({ status: "maybe" }).success).toBe(true);
+    expect(attendanceInput.safeParse({ status: "absent" }).success).toBe(false);
+  });
+
+  test("エクスポート種別は既知のものだけ", async () => {
+    const { exportInput } = await import("../src/worker/validation");
+    expect(exportInput.safeParse({ types: ["tasks", "minutes"] }).success).toBe(true);
+    expect(exportInput.safeParse({ types: ["secrets"] }).success).toBe(false);
+    expect(exportInput.safeParse({ types: [] }).success).toBe(false);
+  });
+
+  test("共有リンクは http(s) のみ受け付ける", async () => {
+    const { fileLinkInput } = await import("../src/worker/validation");
+    expect(fileLinkInput.safeParse({ title: "x", url: "javascript:alert(1)" }).success).toBe(false);
+    expect(fileLinkInput.safeParse({ title: "x", url: "https://example.com" }).success).toBe(true);
+    expect(fileLinkInput.safeParse({ title: "x", url: "not a url" }).success).toBe(false);
+  });
+
+  test("文書本文は 200000 文字まで", async () => {
+    const { fileDocumentInput, filePatch } = await import("../src/worker/validation");
+    expect(
+      fileDocumentInput.safeParse({ filename: "a.md", bodyMarkdown: "a".repeat(200001) }).success,
+    ).toBe(false);
+    expect(fileDocumentInput.safeParse({ filename: "a.md" }).success).toBe(true);
+    expect(filePatch.safeParse({ bodyMarkdown: "ok" }).success).toBe(true);
+    expect(filePatch.safeParse({}).success).toBe(false);
+  });
+
+  test("暦に存在しない日付・時刻は拒否する", async () => {
+    const { decisionInput, eventInput } = await import("../src/worker/validation");
+    expect(decisionInput.safeParse({ title: "x", decidedAt: "2026-02-31" }).success).toBe(false);
+    expect(decisionInput.safeParse({ title: "x", decidedAt: "2026-11-06" }).success).toBe(true);
+    expect(eventInput.safeParse({ title: "x", startsAt: "2026-99-99" }).success).toBe(false);
+    expect(eventInput.safeParse({ title: "x", startsAt: "2026-11-06T25:00" }).success).toBe(false);
+    expect(eventInput.safeParse({ title: "x", startsAt: "2026-11-06T23:59" }).success).toBe(true);
+  });
+});

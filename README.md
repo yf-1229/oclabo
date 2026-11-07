@@ -1,0 +1,115 @@
+# oclabo
+
+OSAKA共創LABO のチーム用データ管理アプリ。Cloudflare Workers + React + D1。
+仕様は [`plan.md`](./plan.md) を参照。
+
+## ローカル開発
+
+前提: Node.js 20.19 以上、npm。
+
+```bash
+cp .dev.vars.example .dev.vars   # BETTER_AUTH_SECRET は openssl rand -hex 32 で置き換える
+npm install
+npm run db:migrate               # ローカル D1 に migrations/ を適用
+npm run dev                      # http://localhost:5173
+```
+
+初回は `.dev.vars` の `OWNER_EMAIL` と同じメールアドレスで Google ログインする。
+オーナーはすぐに利用でき、`/members` から他のメンバーを承認できる。
+
+Google ログインには OAuth クライアントが必要。Google Cloud Console で OAuth クライアント ID を作成し、
+リダイレクト URI に `http://localhost:5173/api/auth/callback/google` を登録して、
+`GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` を `.dev.vars` に設定する。
+
+## コマンド
+
+| コマンド | 用途 |
+| --- | --- |
+| `npm run dev` | Vite + Workers の開発サーバー |
+| `npm run build` | クライアントと Worker をビルド (`dist/`) |
+| `npm run typecheck` | TypeScript の型チェック |
+| `npm test` | Vitest (純粋なロジックのみ) |
+| `npm run db:migrate` | ローカル D1 へ migration 適用 |
+| `npm run types` | `wrangler.jsonc` から `worker-configuration.d.ts` を再生成 |
+| `npm run deploy` | ビルドして本番デプロイ |
+
+## 構成
+
+- `src/worker/` — Hono API、better-auth、Drizzle + D1
+- `src/client/` — React + MUI (SPA)
+- `src/shared/` — クライアントと Worker で共有する型・定数
+- `migrations/` — D1 の SQL migration (wrangler で適用)
+- `test/` — Vitest (DB を使わない純粋関数)
+
+## 登録と承認
+
+1. メールアドレス + パスワード、または Google で登録する。パスワード登録は確認メールのリンクで本人確認が必要。
+2. 初回は `status=pending` で作成され、オーナーが `/members` で承認すると `active` になる。
+3. オーナーはいつでもメンバーを停止・再有効化できる。停止中は API が 403。
+
+`OWNER_EMAIL` のアカウントは初回ログイン時に `owner` / `active` になる。
+セッションは 30 日間保持され、利用のたびに延長される。共有端末ではログアウトすること。
+
+## ロールと画面構成
+
+- ロール: `owner` / `facilitator` / `member` / `guest`。
+  - `owner` はメンバー承認・グループ・設定・ロールバックをすべて操作できる。
+  - `facilitator` は全グループを横断できる (グループ管理はオーナーのみ)。
+  - `member` は割り当てられたグループのみアクセスできる。
+  - `guest` は `/preview` のみ閲覧できる。
+- 経路: `/` 概要 (ログアウト時のみ)、`/login` ログイン、`/home` ホーム、`/groups/:id` グループの中身、
+  `/preview` プレビュー (ログアウト時のみ)。未ログインで `/home` 等にアクセスすると `/login` にリダイレクトする。
+- ログイン後は `/home` をタブで切り替える (ホーム = 自分のタスク + お知らせ / グループ / オーナーは メンバー / 全体設定)。各タブにアイコン付き。
+- PC では画面幅を全体まで使う (Container を maxWidth={false} + 左右 padding。md 以上は 32px)。
+- 全体設定の Markdown エクスポートはグループ設定側にのみ表示 (ホームの全体設定では非表示)。
+- グループの中身は左の縦タブで ボード / 決定事項 / 出欠 / ログ / ファイル (+ オーナー: 履歴 / メンバー / 設定)。
+  モバイルでは上部の横スクロールタブになる。
+- ボードのタスク・ファイル・決定事項・イベントにはラベルを付けられ、`/api/labels/suggest` で自動候補を出せる
+  (`LLM_API_URL` 未設定時はキーワードのフォールバック)。
+- 文書 (Markdown) は Notion 風のブロックエディタで編集し、入力はオートセーブされる。
+
+## 本番デプロイ
+
+```bash
+npx wrangler login
+npx wrangler d1 create oclabo        # 表示された database_id を wrangler.jsonc に反映
+npx wrangler secret put BETTER_AUTH_SECRET
+npx wrangler secret put OWNER_EMAIL
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+npx wrangler secret put RESEND_API_KEY  # 旧アカウントのメール確認を残す場合のみ
+npx wrangler secret put EMAIL_FROM   # 例: oclabo <noreply@oclabo.branchead.com>
+npx wrangler r2 bucket create oclabo-files
+# 任意: Tally / LLM
+npx wrangler secret put TALLY_API_KEY
+npx wrangler secret put TALLY_FORM_ID
+npx wrangler secret put LLM_API_URL
+npx wrangler secret put LLM_API_KEY
+npm run db:migrate:remote
+npm run deploy
+```
+
+`BETTER_AUTH_URL` は `wrangler.jsonc` の `vars` (既定 `https://oclabo.branchead.com`)。
+Google Cloud Console の OAuth クライアントに `${BETTER_AUTH_URL}/api/auth/callback/google` を登録する。
+Resend で送信ドメインを認証しておくこと。カスタムドメインの紐付けは Cloudflare ダッシュボードで行う。
+TeamRoom Durable Object の migration は `wrangler deploy` 時に適用される。
+
+### 任意の外部連携
+
+- Tally: `TALLY_API_KEY` と `TALLY_FORM_ID` を設定すると、`/settings` の「更新」で
+  `https://api.tally.so/forms/{id}/submissions` を取得してスナップショット保存する。
+- LLM ラベリング: `LLM_API_URL` (と必要なら `LLM_API_KEY`) を設定すると、ファイル名と MIME を送り
+  `{ "labels": string[] }` を受け取って候補にする。未設定なら候補なし。
+
+## 実装状況
+
+M0〜M4 を実装済み。セキュリティ確認は [`SECURITY.md`](./SECURITY.md)。
+
+- M0: メール認証、オーナー承認、Kanban
+- M1: 決定事項、audit_logs とロールバック、Durable Object によるリアルタイム同期
+- M2: 出欠、メンバー管理、LINE 履歴 (.txt) 取り込み、議事録 (markdown / .md / .txt)
+- M3: R2 ファイル共有 (25MB)、Tally スナップショット、アプリ内通知
+- M4: LLM ラベル候補 (任意設定)、markdown エクスポート
+
+リアルタイム同期は `GET /api/ws` → TeamRoom Durable Object。書き込みは D1 が正で、
+再接続時は各画面が全量を再取得する。

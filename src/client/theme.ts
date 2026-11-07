@@ -1,0 +1,421 @@
+import { createTheme } from "@mui/material/styles";
+
+const lightPalette = {
+  mode: "light" as const,
+  primary: { main: "#17170F", contrastText: "#FFFFFF" },
+  secondary: { main: "#6E6C60" },
+  error: { main: "#B3453A" },
+  warning: { main: "#B4771E" },
+  success: { main: "#2F7D57" },
+  info: { main: "#17170F" },
+  background: { default: "#F3F2EB", paper: "#FFFFFF" },
+  text: {
+    primary: "#17170F",
+    secondary: "#6E6C60",
+    disabled: "#A6A497",
+  },
+  divider: "#D5D1C0",
+  action: {
+    hover: "rgba(23, 23, 15, 0.06)",
+    selected: "rgba(23, 23, 15, 0.10)",
+    disabledBackground: "rgba(23, 23, 15, 0.08)",
+  },
+};
+
+const darkPalette = {
+  mode: "dark" as const,
+  primary: { main: "#F2F1E6", contrastText: "#17170F" },
+  secondary: { main: "#A3A193" },
+  error: { main: "#E07163" },
+  warning: { main: "#D9A05B" },
+  success: { main: "#63B98C" },
+  info: { main: "#F2F1E6" },
+  background: { default: "#121210", paper: "#1B1B17" },
+  text: {
+    primary: "#F2F1E6",
+    secondary: "rgba(242, 241, 230, 0.62)",
+    disabled: "rgba(242, 241, 230, 0.34)",
+  },
+  divider: "#3A3A31",
+  action: {
+    hover: "rgba(242, 241, 230, 0.08)",
+    selected: "rgba(242, 241, 230, 0.12)",
+    disabledBackground: "rgba(242, 241, 230, 0.08)",
+  },
+};
+
+/** 罫線デザイン: 角丸なし・1px の境界線・影なし。 */
+export const theme = createTheme({
+  cssVariables: { colorSchemeSelector: "class" },
+  defaultColorScheme: "light",
+  colorSchemes: {
+    light: { palette: lightPalette },
+    dark: { palette: darkPalette },
+  },
+  shape: { borderRadius: 0 },
+  typography: {
+    fontFamily:
+      '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Hiragino Sans", "Noto Sans JP", sans-serif',
+    h3: { fontSize: 26, fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 1.2 },
+    h4: { fontSize: 21, fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 1.25 },
+    h5: { fontSize: 18, fontWeight: 600, letterSpacing: "-0.02em" },
+    h6: { fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" },
+    body1: { fontSize: 14, lineHeight: 1.6 },
+    body2: { fontSize: 13, lineHeight: 1.6 },
+    button: { textTransform: "none", fontWeight: 600, fontSize: 13.5 },
+    caption: { fontSize: 11.5, lineHeight: 1.5 },
+  },
+  components: {
+    MuiCssBaseline: {
+      styleOverrides: {
+        html: { WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale" },
+        body: { backgroundColor: "var(--mui-palette-background-default, #F3F2EB)" },
+        "::selection": { backgroundColor: "rgba(23, 23, 15, 0.14)" },
+        "@media (prefers-reduced-motion: reduce)": {
+          "*, *::before, *::after": {
+            animationDuration: "0.01ms !important",
+            transitionDuration: "0.01ms !important",
+          },
+        },
+      },
+    },
+    MuiButtonBase: {
+      defaultProps: { disableRipple: true },
+    },
+    MuiButton: {
+      defaultProps: { disableElevation: true },
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          minHeight: 34,
+          paddingInline: 14,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          backgroundColor: "var(--mui-palette-background-paper)",
+          color: "var(--mui-palette-text-primary)",
+          boxShadow: "none",
+          transition: "background-color 120ms ease, border-color 120ms ease, color 120ms ease",
+          "&:hover": {
+            boxShadow: "none",
+            backgroundColor: "var(--mui-palette-action-hover)",
+            borderColor: "var(--mui-palette-text-secondary)",
+          },
+          "&:active": { backgroundColor: "var(--mui-palette-action-selected)" },
+          "&.Mui-focusVisible": {
+            outline: "2px solid",
+            outlineColor: "var(--mui-palette-primary-main)",
+            outlineOffset: 1,
+          },
+          "&.Mui-disabled": {
+            borderColor: "var(--mui-palette-divider)",
+            color: "var(--mui-palette-text-disabled)",
+            backgroundColor: "transparent",
+          },
+        },
+        sizeSmall: { minHeight: 30, paddingInline: 10 },
+        sizeLarge: { minHeight: 44, paddingInline: 20 },
+        contained: {
+          backgroundColor: "var(--mui-palette-primary-main)",
+          color: "var(--mui-palette-primary-contrastText)",
+          borderColor: "var(--mui-palette-primary-main)",
+          "&:hover": {
+            backgroundColor: "var(--mui-palette-primary-main)",
+            borderColor: "var(--mui-palette-primary-main)",
+            backgroundImage: "linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12))",
+          },
+          "&.Mui-disabled": {
+            backgroundColor: "var(--mui-palette-action-disabledBackground)",
+            color: "var(--mui-palette-text-disabled)",
+            borderColor: "var(--mui-palette-divider)",
+            backgroundImage: "none",
+          },
+        },
+        outlined: {
+          backgroundColor: "var(--mui-palette-background-paper)",
+          borderColor: "var(--mui-palette-divider)",
+        },
+        text: {
+          backgroundColor: "transparent",
+          borderColor: "var(--mui-palette-divider)",
+        },
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          backgroundColor: "var(--mui-palette-background-paper)",
+          "&:hover": {
+            backgroundColor: "var(--mui-palette-action-hover)",
+            borderColor: "var(--mui-palette-text-secondary)",
+          },
+          "&:active": { backgroundColor: "var(--mui-palette-action-selected)" },
+          "&.Mui-disabled": {
+            borderColor: "var(--mui-palette-divider)",
+            color: "var(--mui-palette-text-disabled)",
+            backgroundColor: "transparent",
+          },
+          "&.Mui-focusVisible": {
+            outline: "2px solid",
+            outlineColor: "var(--mui-palette-primary-main)",
+            outlineOffset: 1,
+          },
+        },
+      },
+    },
+    MuiCard: {
+      defaultProps: { elevation: 0 },
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          boxShadow: "none",
+          backgroundImage: "none",
+          transition: "background-color 140ms ease, border-color 140ms ease",
+        },
+      },
+    },
+    MuiPaper: {
+      styleOverrides: {
+        root: { backgroundImage: "none" },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          borderRadius: 0,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          boxShadow: "none",
+        },
+      },
+    },
+    MuiDialogTitle: {
+      styleOverrides: {
+        root: {
+          fontSize: 17,
+          fontWeight: 700,
+          paddingBottom: 12,
+          borderBottom: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+        },
+      },
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: {
+          padding: "12px 24px",
+          borderTop: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+        },
+      },
+    },
+    MuiDrawer: {
+      styleOverrides: {
+        paper: {
+          backgroundImage: "none",
+          borderLeft: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          boxShadow: "none",
+        },
+      },
+    },
+    MuiMenu: {
+      styleOverrides: {
+        paper: {
+          marginTop: 4,
+          borderRadius: 0,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          boxShadow: "none",
+        },
+        list: { padding: 0 },
+      },
+    },
+    MuiMenuItem: {
+      styleOverrides: {
+        root: {
+          fontSize: 14,
+          minHeight: 34,
+          borderRadius: 0,
+          margin: 0,
+          borderBottom: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          "&:last-of-type": { borderBottom: 0 },
+          "&.Mui-selected": { backgroundColor: "var(--mui-palette-action-selected)" },
+          "&.Mui-selected:hover": { backgroundColor: "var(--mui-palette-action-selected)" },
+        },
+      },
+    },
+    MuiInputLabel: {
+      styleOverrides: {
+        root: {
+          position: "static",
+          transform: "none",
+          fontSize: 12,
+          fontWeight: 600,
+          lineHeight: 1.4,
+          color: "var(--mui-palette-text-secondary)",
+          marginBottom: 4,
+          maxWidth: "100%",
+          "&.MuiInputLabel-outlined, &.MuiInputLabel-filled, &.MuiInputLabel-shrink, &.MuiInputLabel-sizeSmall": {
+            transform: "none",
+          },
+          "&.Mui-focused": { color: "var(--mui-palette-text-secondary)" },
+        },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          backgroundColor: "var(--mui-palette-background-paper)",
+          "& .MuiOutlinedInput-notchedOutline": {
+            border: "1px solid",
+            borderColor: "var(--mui-palette-divider)",
+          },
+          "&:hover .MuiOutlinedInput-notchedOutline": {
+            borderColor: "var(--mui-palette-text-secondary)",
+          },
+          "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
+            border: "2px solid",
+            borderColor: "var(--mui-palette-primary-main)",
+          },
+          "& .MuiOutlinedInput-notchedOutline legend": { display: "none" },
+        },
+      },
+    },
+    MuiSelect: {
+      styleOverrides: {
+        icon: { color: "var(--mui-palette-text-secondary)" },
+      },
+    },
+    MuiCheckbox: {
+      styleOverrides: {
+        root: { padding: 6, "& .MuiSvgIcon-root": { fontSize: 20 } },
+      },
+    },
+    MuiSwitch: {
+      styleOverrides: {
+        root: { padding: 6 },
+        track: { borderRadius: 0 },
+        thumb: { borderRadius: 0 },
+      },
+    },
+    MuiTabs: {
+      styleOverrides: {
+        root: {
+          minHeight: 40,
+          borderBottom: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+        },
+        indicator: { height: 2, borderRadius: 0, backgroundColor: "var(--mui-palette-primary-main)" },
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: {
+          minHeight: 40,
+          minWidth: 0,
+          paddingInline: 14,
+          fontSize: 13,
+          fontWeight: 600,
+          color: "var(--mui-palette-text-secondary)",
+          borderRight: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          "&:last-of-type": { borderRight: 0 },
+          "&.Mui-selected": {
+            color: "var(--mui-palette-text-primary)",
+            backgroundColor: "var(--mui-palette-action-selected)",
+          },
+          "&.Mui-focusVisible": {
+            outline: "2px solid",
+            outlineColor: "var(--mui-palette-primary-main)",
+            outlineOffset: -2,
+          },
+        },
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          fontWeight: 500,
+          height: 22,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          "& .MuiChip-deleteIcon": { borderRadius: 0 },
+        },
+        sizeSmall: { height: 20, fontSize: 11 },
+      },
+    },
+    MuiAlert: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          alignItems: "center",
+          border: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          borderLeft: "3px solid",
+          "&.MuiAlert-standardError, &.MuiAlert-filledError": {
+            borderLeftColor: "var(--mui-palette-error-main)",
+          },
+          "&.MuiAlert-standardWarning, &.MuiAlert-filledWarning": {
+            borderLeftColor: "var(--mui-palette-warning-main)",
+          },
+          "&.MuiAlert-standardSuccess, &.MuiAlert-filledSuccess": {
+            borderLeftColor: "var(--mui-palette-success-main)",
+          },
+          "&.MuiAlert-standardInfo, &.MuiAlert-filledInfo": {
+            borderLeftColor: "var(--mui-palette-info-main)",
+          },
+        },
+      },
+    },
+    MuiAvatar: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+        },
+      },
+    },
+    MuiBadge: {
+      styleOverrides: {
+        badge: {
+          borderRadius: 0,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-background-paper)",
+        },
+      },
+    },
+    MuiTooltip: {
+      styleOverrides: {
+        tooltip: {
+          borderRadius: 0,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
+          backgroundColor: "var(--mui-palette-background-paper)",
+          color: "var(--mui-palette-text-primary)",
+          fontSize: 11.5,
+          boxShadow: "none",
+        },
+        arrow: { color: "var(--mui-palette-background-paper)" },
+      },
+    },
+    MuiFab: {
+      styleOverrides: {
+        primary: {
+          borderRadius: 0,
+          border: "1px solid",
+          borderColor: "var(--mui-palette-primary-main)",
+          boxShadow: "none",
+        },
+      },
+    },
+  },
+});

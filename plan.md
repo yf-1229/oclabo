@@ -1,0 +1,128 @@
+# oclabo - OSAKA共創LABO チーム用データ包括管理システム
+
+## 概要
+チームの決定事項・タスク・出欠・共有ファイル・会話ログを一か所で管理する社内 Web アプリ。すべての変更は履歴に残り、オーナーが任意の操作をロールバックできる。リアルタイム同期。
+
+## 前提 (仮定)
+- 1チーム 10人、オーナー1人。UI は日本語のみ。
+- PC とスマホの両方で利用。オフライン対応はしない。
+- 同時接続は最大15程度。
+- パッケージ管理は npm (pnpm は未導入)。
+
+## 技術構成 (仮決定)
+| 領域 | 採用 | 理由 |
+|---|---|---|
+| 実行基盤 | Cloudflare Workers + Static Assets | 指定済み。`oclabo.branchead.com` |
+| フロント | React + Vite + TypeScript | SPA で十分。SSR 不要 |
+| UI | MUI を M3 トークンでテーマ調整 | Material 3 指定。自作より速い |
+| API | Hono | Workers ネイティブ |
+| DB | Cloudflare D1 + Drizzle ORM | Workers から低遅延。migration は wrangler で適用 |
+| リアルタイム | Durable Object 1個 (TeamRoom) + WebSocket | 書き込みを直列化し、変更を broadcast |
+| ファイル | R2 + 署名付き URL | 本体は D1 に入れない |
+| 認証 | better-auth (D1) + Resend メール認証 | メール確認とオーナー承認を自前で作らない |
+| メール送信 | Resend | Workers から HTTP で送れる |
+| LLM | Experiential Labs API | 指定済み。secret はサーバ側のみ |
+| テスト | Vitest + Playwright (主要導線のみ) | 過剰に厚くしない |
+| パッケージ管理 | npm | 単一アプリ。pnpm は環境に無い |
+
+不採用: Next.js on Workers (SSR 不要)、外部 BaaS (Cloudflare 完結を優先)。
+
+## 認証と権限
+- 登録は誰でも可能。登録時に Resend で確認メールを送る。
+- メール内のリンクで本人確認 → `emailVerified=true`。未確認の間は確認待ち画面のみ表示。
+- 確認後も `status=pending`。オーナーが `/members` で承認すると `active`。
+- `OWNER_EMAIL` のメールは作成時に `owner` かつ `active` (メール確認は必要)。
+- ロール: `owner` / `member`。owner のみメンバー管理・設定・ロールバック。
+- 停止 (`suspended`) は即座に API 403。再有効化はオーナーのみ。
+- セッションは httpOnly cookie。全 API で認証と `emailVerified` をチェック。
+
+## データモデル (D1)
+- `users` (id, email, name, role, status, email_verified, created_at)
+- `tasks` (id, title, description, status[todo|doing|done], priority[high|medium|low], due_date, assignee_id, position, created_by, created_at, updated_at, deleted_at)
+- `decisions` (id, title, body, decided_at, pinned, created_by)
+- `events` (id, title, starts_at, ends_at, location, description)
+- `attendance` (event_id, user_id, status[yes|no|maybe], comment)
+- `messages` (id, conversation_id, sender_name, body, sent_at, source_file_key, imported_by)
+- `minutes` (id, title, held_at, event_id, body_markdown, source_file_key, created_by)
+- `attachments` (id, r2_key, filename, content_type, size, labels, uploaded_by)
+- `tally_snapshots` (id, form_id, fetched_at, payload)
+- `notifications` (id, user_id, type, payload, read_at)
+- `audit_logs` (id, actor_id, action, entity_type, entity_id, before, after, created_at)
+- `sessions` / `accounts` (better-auth)
+
+論理削除は `deleted_at`。参照は常に `deleted_at IS NULL`。
+
+## リアルタイム同期
+- `GET /api/ws` → TeamRoom DO に接続。
+- mutation は DO 経由で直列化してから D1 に書き込み、`{entity, id, action}` を broadcast。
+- クライアントは該当データのみ再取得 (楽観更新はしない)。
+- 再接続時は全量再取得。件数が小さいため差分同期は作らない。
+- D1 が正。DO は状態を持たず、順序保証と配信だけを担う。
+
+## ロールバック (「Git 機能」)
+- 全 mutation が `audit_logs` に before/after を記録する。
+- ロールバック = 逆操作を**新しい mutation** として適用する。履歴は消さない。
+- create の取り消し = 論理削除、delete の取り消し = 復元、update = before を再適用。
+- 対象: task / decision / event / attendance / attachment メタデータ。ファイル本体と認証は対象外。
+- UI は `/history`。オーナーのみ実行可能。
+
+## 画面
+- `/login`、メール確認待ち、承認待ち、停止の各画面
+- `/members` (オーナー専用): 登録メンバーの承認・停止
+- `/` Kanban (予定 / 進行中 / 完了)
+- `/decisions`, `/events`, `/members`, `/files`, `/history`, `/settings`
+- `/logs` 会話ログ (LINE 履歴) と議事録の一覧・詳細
+- 全ページ右上に「決定事項」固定ボタン → 最新5件のドロワー
+
+## 機能と受け入れ条件
+1. **Kanban**: カードに期限・優先度・担当。ドラッグ&ドロップで移動し、他ユーザーへ1秒以内に反映。フィルタは担当・優先度・期限切れ。追加/編集/削除は手動。
+2. **決定事項**: 一覧・詳細・ピン留め。全ページから最新5件を開ける。
+3. **出欠**: イベント作成、メンバーが yes/no/maybe で回答、集計表示。
+4. **会話ログ・議事録**: LINE のトーク履歴 `.txt` をアップロードして取り込む。日時・送信者・本文に分解して保存し、raw ファイルは R2 に残す。同じファイルはハッシュで重複判定。議事録は markdown 貼り付けまたは `.md`/`.txt` アップロードで作成し、イベントに紐付け可能。期間・送信者・キーワードで絞り込める。
+5. **ファイル**: アップロード (上限 25MB)、一覧、ラベル付け。
+6. **Tally**: 手動更新ボタンで取得、最終取得日時を表示、結果をスナップショット保存。
+7. **通知**: アプリ内通知のみ。タスクの期限・担当変更が対象。
+8. **LLM ラベリング**: アップロード時に Experiential Labs でラベル候補を生成し、人間が確定。
+9. **Markdown エクスポート**: チェックボックスで対象を選び、時系列の markdown を出力。
+
+## マイルストーン
+- **M0 足場** (実装済み): Workers + React + D1、better-auth、Resend メール認証、オーナー承認、Kanban の CRUD。完了条件: 登録 → メール確認 → 承認 → タスク操作が通る。
+- **M1 中核** (実装済み): Kanban + 決定事項 + audit_logs + リアルタイム同期。完了条件: 2ブラウザ間で1秒以内に反映、履歴から1操作を戻せる。
+- **M2 チーム運営** (実装済み): 出欠 + メンバー管理 + LINE 履歴/議事録の取り込みと閲覧。
+- **M3 情報集約** (実装済み): ファイル + Tally + 通知。
+- **M4 自動化** (実装済み): LLM ラベリング + markdown エクスポート。
+
+## 非目標 (初期)
+- LINE ボットによる自動タスク追加
+- ネイティブアプリ、多言語、チーム外への公開
+- ファイル内容の全文検索
+- LINE API による自動同期 (個人アカウントに公式 API が無いため、手動 `.txt` 取り込みのみ)
+- docx / PDF からの本文抽出 (初期は markdown / txt のみ)
+
+## 未決事項 (要回答)
+1. LINE 履歴の取り込み頻度と対象期間 (毎回全件か、差分のみか)。
+2. 通知手段: アプリ内のみで足りるか、メール/LINE も要るか。
+3. 添付ファイルの上限サイズと保存期間。
+4. Tally の対象フォームと API キーの管理方法。
+5. Experiential Labs (Jev) API の仕様・認証方式 (未確認)。
+6. 実際のメンバー数と同時利用のピーク。
+
+## リスク
+- Experiential Labs / Tally の API 仕様が未確認。M3〜M4 の見積もりは実 API 確認後に確定する。
+- LINE のトーク履歴は OS/バージョンで書式が異なる。パーサはベストエフォートとし、raw を R2 に残して再解析できるようにする。
+- D1 の同時書き込みは DO 直列化で緩和するが、DO 単一インスタンスが性能上限になる。規模拡大時に分割を検討。
+
+
+# TODO-01
+- メール認証も選べるようにして
+- guest@@example.com でログインするとパスワード無しでプレビューページ(/preview)へ。このアドレスはguestロールで、他のページはすべて表示不可
+- UIはすべてhttps://developer.apple.com/design/human-interface-guidelines/ 準拠で。
+- リンク追加ダイアログ自体のデザイン刷新
+- タスク追加・編集画面をTodoistライクに
+- 文章編集画面はNotionライクで、マークダウン記法のブロック追加ボタンを作ってパワフルな編集システムにして。もちろんUndoRedoも。
+- 文章はオートセーブで。
+- 上部にあるタブ(ボード、決定事項、・・・)を左に移動。普段はアイコンのみでの表示で。モバイルは使いやすくして
+- 画面右端の決定事項ボタンの削除
+- すべてのボード要素へラベル機能を追加(Jevか機械学習で自動ラベリングもしたい)
+- 階層で、/:紹介や使い方を書いたホーム、/login：ログイン、/home: 全体へのお知らせなど、/groups/(n):チームn番の中身を表示。
+- 一般メンバーは、/groupsのうち割り当てられたものしかアクセス不可。ファシリテーターはすべて可能。

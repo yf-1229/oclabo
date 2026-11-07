@@ -1,0 +1,105 @@
+import RestoreIcon from "@mui/icons-material/Restore";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Stack,
+  Typography,
+} from "@mui/material";
+import { useCallback, useEffect, useState } from "react";
+import type { AuditLog } from "../shared/domain";
+import { api } from "./api";
+import { Empty, PageHeader } from "./PageHeader";
+
+type HistoryLog = AuditLog & { actorName: string | null };
+
+const entityLabels: Record<string, string> = {
+  task: "タスク",
+  decision: "決定事項",
+  event: "イベント",
+  attendance: "出欠",
+  attachment: "ファイル",
+};
+
+const actionLabels: Record<string, string> = {
+  create: "作成",
+  update: "更新",
+  delete: "削除",
+  rollback: "ロールバック",
+};
+
+function summary(log: HistoryLog) {
+  const row = (log.after ?? log.before) as Record<string, unknown> | null;
+  if (!row) return log.entityId;
+  const title = row.title ?? row.filename ?? row.status;
+  return typeof title === "string" ? title : log.entityId;
+}
+
+export function HistoryPage({ version }: { version: number }) {
+  const [logs, setLogs] = useState<HistoryLog[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ logs: HistoryLog[] }>("/history?limit=100");
+      setLogs(data.logs);
+      setError(null);
+    } catch {
+      setError("履歴を取得できませんでした");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  async function rollback(log: HistoryLog) {
+    if (!confirm("この操作をロールバックしますか? 履歴は残ります。")) return;
+    try {
+      await api(`/history/${log.id}/rollback`, { method: "POST" });
+      await load();
+    } catch {
+      setError("ロールバックできませんでした");
+    }
+  }
+
+  return (
+    <Box>
+      <PageHeader title="履歴" description="すべての変更を記録し、オーナーが1操作ずつ戻せます" />
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Stack spacing={1}>
+        {logs.map((log) => (
+          <Card key={log.id} sx={{ p: 1.5 }}>
+            <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 1.5 }}>
+              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
+                  {entityLabels[log.entityType] ?? log.entityType}: {summary(log)}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {actionLabels[log.action] ?? log.action} / {log.actorName ?? "不明"} /{" "}
+                  {new Date(log.createdAt).toLocaleString("ja-JP")}
+                </Typography>
+              </Box>
+              <Button
+                size="small"
+                startIcon={<RestoreIcon fontSize="small" />}
+                onClick={() => void rollback(log)}
+                sx={{ minWidth: 0 }}
+              >
+                戻す
+              </Button>
+            </Stack>
+          </Card>
+        ))}
+        {logs.length === 0 && <Empty>履歴はまだありません</Empty>}
+      </Stack>
+    </Box>
+  );
+}
