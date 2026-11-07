@@ -26,7 +26,12 @@ app.use("/api/*", securityHeaders, verifyOrigin);
 
 app.get("/api/health", (c) => c.json({ ok: true }));
 
-app.post("/api/auth/guest", async (c) => signInGuest(c.env));
+app.post("/api/auth/guest", async (c) => {
+  const key = `guest:${c.req.header("cf-connecting-ip") ?? "unknown"}`;
+  const { success } = await c.env.GUEST_RATE_LIMIT.limit({ key });
+  if (!success) return c.json({ error: "rate_limited" }, 429);
+  return signInGuest(c.env);
+});
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => getAuth(c.env).handler(c.req.raw));
 

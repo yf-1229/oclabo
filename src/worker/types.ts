@@ -3,6 +3,7 @@ export type Bindings = {
   ASSETS: Fetcher;
   FILES: R2Bucket;
   TEAM_ROOM: DurableObjectNamespace;
+  GUEST_RATE_LIMIT: RateLimit;
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
   OWNER_EMAIL: string;

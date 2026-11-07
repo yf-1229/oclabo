@@ -114,6 +114,7 @@ export const messages = sqliteTable("messages", {
   sentAt: text("sent_at").notNull(),
   sourceFileKey: text("source_file_key"),
   sourceHash: text("source_hash"),
+  groupId: text("group_id"),
   importedBy: text("imported_by")
     .notNull()
     .references(() => user.id),
@@ -127,6 +128,7 @@ export const minutes = sqliteTable("minutes", {
   eventId: text("event_id").references(() => events.id),
   bodyMarkdown: text("body_markdown").notNull(),
   sourceFileKey: text("source_file_key"),
+  groupId: text("group_id"),
   createdBy: text("created_by")
     .notNull()
     .references(() => user.id),

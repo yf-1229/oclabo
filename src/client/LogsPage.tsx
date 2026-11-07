@@ -29,7 +29,7 @@ type Tab = "messages" | "minutes";
 const today = () => new Date().toISOString().slice(0, 10);
 const formatDateTime = (value: string) => value.replace("T", " ");
 
-export function LogsPage({ version }: { version: number }) {
+export function LogsPage({ version, groupId }: { version: number; groupId?: string | null }) {
   const [tab, setTab] = useState<Tab>("messages");
   return (
     <Box>
@@ -47,12 +47,16 @@ export function LogsPage({ version }: { version: number }) {
           />
         }
       />
-      {tab === "messages" ? <MessagesPanel version={version} /> : <MinutesPanel version={version} />}
+      {tab === "messages" ? (
+        <MessagesPanel version={version} groupId={groupId ?? null} />
+      ) : (
+        <MinutesPanel version={version} groupId={groupId ?? null} />
+      )}
     </Box>
   );
 }
 
-function MessagesPanel({ version }: { version: number }) {
+function MessagesPanel({ version, groupId }: { version: number; groupId: string | null }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [senders, setSenders] = useState<string[]>([]);
   const [from, setFrom] = useState("");
@@ -65,6 +69,7 @@ function MessagesPanel({ version }: { version: number }) {
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();
+    if (groupId) params.set("groupId", groupId);
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     if (sender) params.set("sender", sender);
@@ -72,7 +77,7 @@ function MessagesPanel({ version }: { version: number }) {
     try {
       const [messageData, senderData] = await Promise.all([
         api<{ messages: ChatMessage[] }>(`/logs/messages?${params}`),
-        api<{ senders: string[] }>("/logs/messages/senders"),
+        api<{ senders: string[] }>(`/logs/messages/senders?${params}`),
       ]);
       setMessages(messageData.messages);
       setSenders(senderData.senders);
@@ -80,7 +85,7 @@ function MessagesPanel({ version }: { version: number }) {
     } catch {
       setError("会話ログを取得できませんでした");
     }
-  }, [from, to, sender, q]);
+  }, [from, to, sender, q, groupId]);
 
   useEffect(() => {
     void load();
@@ -91,6 +96,7 @@ function MessagesPanel({ version }: { version: number }) {
     setError(null);
     const form = new FormData();
     form.append("file", file);
+    if (groupId) form.append("groupId", groupId);
     try {
       const result = await api<{ imported: number }>("/logs/messages/import", {
         method: "POST",
@@ -199,7 +205,7 @@ function MessagesPanel({ version }: { version: number }) {
   );
 }
 
-function MinutesPanel({ version }: { version: number }) {
+function MinutesPanel({ version, groupId }: { version: number; groupId: string | null }) {
   const [minutes, setMinutes] = useState<Minute[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [q, setQ] = useState("");
@@ -208,11 +214,12 @@ function MinutesPanel({ version }: { version: number }) {
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();
+    if (groupId) params.set("groupId", groupId);
     if (q) params.set("q", q);
     try {
       const [minuteData, eventData] = await Promise.all([
         api<{ minutes: Minute[] }>(`/logs/minutes?${params}`),
-        api<{ events: CalendarEvent[] }>("/events"),
+        api<{ events: CalendarEvent[] }>(`/events?${params}`),
       ]);
       setMinutes(minuteData.minutes);
       setEvents(eventData.events);
@@ -220,7 +227,7 @@ function MinutesPanel({ version }: { version: number }) {
     } catch {
       setError("議事録を取得できませんでした");
     }
-  }, [q]);
+  }, [q, groupId]);
 
   useEffect(() => {
     void load();
@@ -293,6 +300,7 @@ function MinutesPanel({ version }: { version: number }) {
       <MinuteDialog
         open={open}
         events={events}
+        groupId={groupId}
         onClose={() => setOpen(false)}
         onSaved={async () => {
           setOpen(false);
@@ -306,11 +314,13 @@ function MinutesPanel({ version }: { version: number }) {
 function MinuteDialog({
   open,
   events,
+  groupId,
   onClose,
   onSaved,
 }: {
   open: boolean;
   events: CalendarEvent[];
+  groupId: string | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -344,11 +354,18 @@ function MinuteDialog({
         form.append("title", title || file.name);
         form.append("heldAt", heldAt);
         if (eventId) form.append("eventId", eventId);
+        if (groupId) form.append("groupId", groupId);
         await api("/logs/minutes", { method: "POST", body: form });
       } else {
         await api("/logs/minutes", {
           method: "POST",
-          body: JSON.stringify({ title, heldAt, eventId: eventId || null, bodyMarkdown: body }),
+          body: JSON.stringify({
+            title,
+            heldAt,
+            eventId: eventId || null,
+            bodyMarkdown: body,
+            groupId,
+          }),
         });
       }
       await onSaved();

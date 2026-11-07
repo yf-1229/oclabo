@@ -186,11 +186,11 @@ export function GroupView({
               )}
               {tab === "decisions" && <DecisionsPage version={version} groupId={groupId} />}
               {tab === "events" && <EventsPage version={version} userId={userId} groupId={groupId} />}
-              {tab === "logs" && <LogsPage version={version} />}
+              {tab === "logs" && <LogsPage version={version} groupId={groupId} />}
               {tab === "files" && <FilesPage version={version} groupId={groupId} onOpenFile={setFileId} />}
               {tab === "history" && isOwner && <HistoryPage version={version} />}
               {tab === "members" && isOwner && <GroupMembersPanel groupId={groupId} />}
-              {tab === "settings" && isOwner && <SettingsPage version={version} />}
+              {tab === "settings" && isOwner && <SettingsPage version={version} groupId={groupId} />}
             </>
           )}
         </Box>

@@ -37,7 +37,7 @@ export type Decision = {
   pinned: boolean;
   labels: string[];
   groupId: string | null;
-  createdBy: string;
+  createdBy: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -52,7 +52,7 @@ export type Event = {
   description: string | null;
   labels: string[];
   groupId: string | null;
-  createdBy: string;
+  createdBy: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -74,7 +74,8 @@ export type Message = {
   sentAt: string;
   sourceFileKey: string | null;
   sourceHash: string | null;
-  importedBy: string;
+  groupId: string | null;
+  importedBy: string | null;
   createdAt: string;
 };
 
@@ -85,7 +86,8 @@ export type Minute = {
   eventId: string | null;
   bodyMarkdown: string;
   sourceFileKey: string | null;
-  createdBy: string;
+  groupId: string | null;
+  createdBy: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -103,7 +105,7 @@ export type Attachment = {
   position: number;
   groupId: string | null;
   editable: boolean;
-  uploadedBy: string;
+  uploadedBy: string | null;
   createdAt: string;
   updatedAt: string | null;
   deletedAt: string | null;
@@ -133,7 +135,7 @@ export type AuditLog = {
 export type MemberSummary = {
   id: string;
   name: string;
-  role: "owner" | "member";
+  role: "owner" | "facilitator" | "member";
 };
 
 export type Group = {
@@ -154,7 +156,7 @@ export type News = {
   id: string;
   title: string;
   body: string;
-  createdBy: string;
+  createdBy: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

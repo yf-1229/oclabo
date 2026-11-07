@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { getDb } from "./db/client";
 import * as schema from "./db/schema";
+import { initialUserFields } from "./registration";
 import type { Bindings } from "./types";
 
 function escapeHtml(value: string) {
@@ -59,6 +60,11 @@ function build(env: Bindings) {
     appName: "oclabo",
     baseURL: env.BETTER_AUTH_URL,
     basePath: "/api/auth",
+    trustedOrigins: [
+      env.BETTER_AUTH_URL,
+      "https://oclabo.branchead.com",
+      "https://oclabo.branchead.workers.dev",
+    ].filter(Boolean),
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(getDb(env.DB), { provider: "sqlite", schema }),
     emailAndPassword: {
@@ -108,22 +114,9 @@ function build(env: Bindings) {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => {
-            const email = user.email.trim().toLowerCase();
-            if (email === guestEmail) {
-              return {
-                data: { ...user, role: "guest", status: "active", emailVerified: true },
-              };
-            }
-            const isOwner = !!ownerEmail && email === ownerEmail;
-            return {
-              data: {
-                ...user,
-                role: isOwner ? "owner" : "member",
-                status: isOwner ? "active" : "pending",
-              },
-            };
-          },
+          before: async (user) => ({
+            data: { ...user, ...initialUserFields(user.email, ownerEmail, guestEmail) },
+          }),
         },
       },
     },

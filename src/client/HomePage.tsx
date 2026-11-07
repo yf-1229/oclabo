@@ -22,9 +22,6 @@ export function HomePage({ authenticated }: { authenticated: boolean }) {
           <Typography variant="h3" sx={{ fontSize: { xs: 34, md: 44 }, color: "primary.main" }}>
             oclabo
           </Typography>
-          <Typography variant="h4" sx={{ fontSize: { xs: 22, md: 28 } }}>
-            OSAKA共創LABO チーム用データ包括管理
-          </Typography>
           <Typography variant="body1" color="text.secondary" sx={{ lineHeight: 1.9 }}>
             チームの決定事項・タスク・出欠・共有ファイル・会話ログを一か所で管理します。すべての変更は履歴に残り、
             オーナーは任意の操作をロールバックできます。変更はリアルタイムで全員に同期されます。

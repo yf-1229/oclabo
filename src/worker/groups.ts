@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { getDb } from "./db/client";
 import { groupMembers } from "./db/schema";
 
@@ -16,6 +16,28 @@ export async function assignedGroupIds(db: Db, userId: string) {
     .from(groupMembers)
     .where(eq(groupMembers.userId, userId));
   return rows.map((row) => row.groupId);
+}
+
+/** owner/facilitator は null (全員)、member は自分と同じグループの人だけ。 */
+export async function visibleMemberIds(db: Db, user: User): Promise<string[] | null> {
+  if (seesAllGroups(user)) return null;
+  const groupIds = await assignedGroupIds(db, user.id);
+  if (groupIds.length === 0) return [user.id];
+  const rows = await db
+    .select({ userId: groupMembers.userId })
+    .from(groupMembers)
+    .where(inArray(groupMembers.groupId, groupIds));
+  return [...new Set([user.id, ...rows.map((row) => row.userId)])];
+}
+
+export async function visibleUserIdSet(db: Db, user: User): Promise<Set<string> | null> {
+  const ids = await visibleMemberIds(db, user);
+  return ids ? new Set(ids) : null;
+}
+
+/** 可視範囲外のユーザー ID は返さない。null は全員可視。 */
+export function scrubUserId(id: string, visible: Set<string> | null): string | null {
+  return !visible || visible.has(id) ? id : null;
 }
 
 export async function canAccessGroup(db: Db, user: User, groupId: string | null) {

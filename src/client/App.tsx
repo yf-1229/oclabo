@@ -74,9 +74,14 @@ export function App() {
 
   useRealtime(() => setVersion((value) => value + 1), authenticated);
 
-  // ゲストは /preview 以外を表示できない。
+  // 承認済みのゲストは /preview 以外を表示できない。未承認は待機画面のまま。
   useEffect(() => {
-    if (state.kind === "user" && state.user.role === "guest" && route.name !== "preview") {
+    if (
+      state.kind === "user" &&
+      state.user.role === "guest" &&
+      state.user.status === "active" &&
+      route.name !== "preview"
+    ) {
       navigate("/preview");
     }
   }, [state, route.name]);
@@ -129,13 +134,13 @@ export function App() {
     return <AuthPage onAuthenticated={load} />;
   }
 
-  if (isGuest) {
-    return <PreviewPage onLogout={logout} />;
-  }
-
   const currentUser = state.user;
   if (!currentUser.emailVerified || currentUser.status !== "active") {
     return <StatusPage user={currentUser} onLogout={logout} onRefresh={load} />;
+  }
+
+  if (isGuest) {
+    return <PreviewPage onLogout={logout} />;
   }
 
   return (

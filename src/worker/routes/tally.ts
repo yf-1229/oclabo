@@ -7,7 +7,7 @@ import type { App } from "../types";
 
 export const tallyRoutes = new Hono<App>();
 
-tallyRoutes.use("*", requireUser);
+tallyRoutes.use("*", requireUser, requireOwner);
 
 async function latest(env: App["Bindings"]) {
   const db = getDb(env.DB);
@@ -31,7 +31,7 @@ tallyRoutes.get("/", async (c) => {
   });
 });
 
-tallyRoutes.post("/refresh", requireOwner, async (c) => {
+tallyRoutes.post("/refresh", async (c) => {
   const formId = c.env.TALLY_FORM_ID;
   if (!c.env.TALLY_API_KEY || !formId) {
     return c.json({ error: "tally_not_configured" }, 503);

@@ -90,15 +90,43 @@ describe("域の入力検証", () => {
   test("エクスポート種別は既知のものだけ", async () => {
     const { exportInput } = await import("../src/worker/validation");
     expect(exportInput.safeParse({ types: ["tasks", "minutes"] }).success).toBe(true);
+    expect(exportInput.safeParse({ types: ["tasks"], groupId: "g1" }).success).toBe(true);
     expect(exportInput.safeParse({ types: ["secrets"] }).success).toBe(false);
     expect(exportInput.safeParse({ types: [] }).success).toBe(false);
   });
 
-  test("共有リンクは http(s) のみ受け付ける", async () => {
+  test("共有リンクは http(s) のみ受け付け、ラベルを持てる", async () => {
     const { fileLinkInput } = await import("../src/worker/validation");
     expect(fileLinkInput.safeParse({ title: "x", url: "javascript:alert(1)" }).success).toBe(false);
     expect(fileLinkInput.safeParse({ title: "x", url: "https://example.com" }).success).toBe(true);
     expect(fileLinkInput.safeParse({ title: "x", url: "not a url" }).success).toBe(false);
+    const parsed = fileLinkInput.safeParse({
+      title: "x",
+      url: "https://example.com",
+      labels: ["資料"],
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.labels).toEqual(["資料"]);
+  });
+
+  test("グローバルロールは member / facilitator のみ", async () => {
+    const { userRoleInput } = await import("../src/worker/validation");
+    expect(userRoleInput.safeParse({ role: "facilitator" }).success).toBe(true);
+    expect(userRoleInput.safeParse({ role: "member" }).success).toBe(true);
+    expect(userRoleInput.safeParse({ role: "owner" }).success).toBe(false);
+    expect(userRoleInput.safeParse({ role: "facilitator", extra: true }).success).toBe(false);
+  });
+
+  test("議事録はグループに紐付けられる", async () => {
+    const { minuteInput } = await import("../src/worker/validation");
+    expect(
+      minuteInput.safeParse({
+        title: "定例",
+        heldAt: "2026-11-06",
+        bodyMarkdown: "本文",
+        groupId: "g1",
+      }).success,
+    ).toBe(true);
   });
 
   test("文書本文は 200000 文字まで", async () => {

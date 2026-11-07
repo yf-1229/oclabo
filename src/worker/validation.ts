@@ -181,6 +181,13 @@ export const minuteInput = z
       .nullish()
       .transform((v) => v ?? null),
     bodyMarkdown: z.string().min(1).max(200000),
+    groupId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .nullish()
+      .transform((v) => v ?? null),
   })
   .strict();
 
@@ -233,6 +240,7 @@ export const fileLinkInput = z
     title,
     url: httpUrl,
     status: z.enum(TASK_STATUSES).default("todo"),
+    labels: labels.default([]),
     groupId: z
       .string()
       .trim()
@@ -262,7 +270,20 @@ export const filePatch = z
   .refine((value) => Object.keys(value).length > 0, { message: "no fields to update" });
 
 export const exportInput = z
-  .object({ types: z.array(z.enum(EXPORT_TYPES)).min(1).max(EXPORT_TYPES.length) })
+  .object({
+    types: z.array(z.enum(EXPORT_TYPES)).min(1).max(EXPORT_TYPES.length),
+    groupId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .nullish()
+      .transform((v) => v ?? null),
+  })
+  .strict();
+
+export const userRoleInput = z
+  .object({ role: z.enum(["member", "facilitator"]) })
   .strict();
 
 export const groupInput = z

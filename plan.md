@@ -30,9 +30,9 @@
 ## 認証と権限
 - 登録は誰でも可能。登録時に Resend で確認メールを送る。
 - メール内のリンクで本人確認 → `emailVerified=true`。未確認の間は確認待ち画面のみ表示。
-- 確認後も `status=pending`。オーナーが `/members` で承認すると `active`。
+- 確認後も `role=guest` / `status=pending`。オーナーが `/members` で承認すると `role=member` / `status=active`。
 - `OWNER_EMAIL` のメールは作成時に `owner` かつ `active` (メール確認は必要)。
-- ロール: `owner` / `member`。owner のみメンバー管理・設定・ロールバック。
+- ロール: `owner` / `facilitator` / `member` / `guest`。owner のみメンバー管理・設定・ロールバック。
 - 停止 (`suspended`) は即座に API 403。再有効化はオーナーのみ。
 - セッションは httpOnly cookie。全 API で認証と `emailVerified` をチェック。
 
@@ -115,7 +115,7 @@
 
 # TODO-01
 - メール認証も選べるようにして
-- guest@@example.com でログインするとパスワード無しでプレビューページ(/preview)へ。このアドレスはguestロールで、他のページはすべて表示不可
+- guest@example.com でログインするとパスワード無しでプレビューページ(/preview)へ。このアドレスはguestロールで、他のページはすべて表示不可。未承認のguestは待機画面のみ。
 - UIはすべてhttps://developer.apple.com/design/human-interface-guidelines/ 準拠で。
 - リンク追加ダイアログ自体のデザイン刷新
 - タスク追加・編集画面をTodoistライクに

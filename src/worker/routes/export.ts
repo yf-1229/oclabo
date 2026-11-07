@@ -1,8 +1,9 @@
-import { desc, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
 import { attendance, decisions, events, messages, minutes, tasks, user } from "../db/schema";
 import { buildMarkdown, type ExportBundle } from "../export";
+import { assignedGroupIds, canAccessGroup, seesAllGroups, visibleMemberIds } from "../groups";
 import { requireUser } from "../middleware";
 import type { App } from "../types";
 import { exportInput } from "../validation";
@@ -19,8 +20,18 @@ exportRoutes.post("/", async (c) => {
 
   const db = getDb(c.env.DB);
   const types = parsed.data.types;
+  const groupId = parsed.data.groupId;
+  if (!(await canAccessGroup(db, c.get("user"), groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const current = c.get("user");
+  const memberGroupIds = seesAllGroups(current) ? null : await assignedGroupIds(db, current.id);
+  const visibleUserIds = await visibleMemberIds(db, current);
+  const visibleUsers = visibleUserIds ? new Set(visibleUserIds) : null;
   const members = Object.fromEntries(
-    (await db.select({ id: user.id, name: user.name }).from(user)).map((row) => [row.id, row.name]),
+    (await db.select({ id: user.id, name: user.name }).from(user))
+      .filter((row) => !visibleUsers || visibleUsers.has(row.id))
+      .map((row) => [row.id, row.name]),
   );
 
   const bundle: ExportBundle = {
@@ -34,14 +45,22 @@ exportRoutes.post("/", async (c) => {
             assigneeId: tasks.assigneeId,
           })
           .from(tasks)
-          .where(isNull(tasks.deletedAt))
+          .where(
+            groupId
+              ? and(isNull(tasks.deletedAt), eq(tasks.groupId, groupId))
+              : isNull(tasks.deletedAt),
+          )
           .orderBy(desc(tasks.createdAt))
       : [],
     decisions: types.includes("decisions")
       ? await db
           .select({ title: decisions.title, body: decisions.body, decidedAt: decisions.decidedAt })
           .from(decisions)
-          .where(isNull(decisions.deletedAt))
+          .where(
+            groupId
+              ? and(isNull(decisions.deletedAt), eq(decisions.groupId, groupId))
+              : isNull(decisions.deletedAt),
+          )
           .orderBy(desc(decisions.decidedAt))
       : [],
     events: types.includes("events")
@@ -53,14 +72,49 @@ exportRoutes.post("/", async (c) => {
             location: events.location,
           })
           .from(events)
-          .where(isNull(events.deletedAt))
+          .where(
+            groupId
+              ? and(isNull(events.deletedAt), eq(events.groupId, groupId))
+              : isNull(events.deletedAt),
+          )
           .orderBy(desc(events.startsAt))
       : [],
-    attendance: types.includes("events") ? await db.select().from(attendance) : [],
+    attendance: types.includes("events")
+      ? await db
+          .select({
+            eventId: attendance.eventId,
+            userId: attendance.userId,
+            status: attendance.status,
+            comment: attendance.comment,
+          })
+          .from(attendance)
+          .innerJoin(events, eq(attendance.eventId, events.id))
+          .where(
+            and(
+              groupId
+                ? eq(events.groupId, groupId)
+                : memberGroupIds
+                  ? memberGroupIds.length
+                    ? or(inArray(events.groupId, memberGroupIds), isNull(events.groupId))
+                    : isNull(events.groupId)
+                  : undefined,
+              visibleUsers ? inArray(attendance.userId, [...visibleUsers]) : undefined,
+            ),
+          )
+      : [],
     messages: types.includes("messages")
       ? await db
           .select({ senderName: messages.senderName, sentAt: messages.sentAt, body: messages.body })
           .from(messages)
+          .where(
+            groupId
+              ? eq(messages.groupId, groupId)
+              : memberGroupIds
+                ? memberGroupIds.length
+                  ? or(inArray(messages.groupId, memberGroupIds), isNull(messages.groupId))
+                  : isNull(messages.groupId)
+                : undefined,
+          )
           .orderBy(desc(messages.sentAt))
       : [],
     minutes: types.includes("minutes")
@@ -71,7 +125,11 @@ exportRoutes.post("/", async (c) => {
             bodyMarkdown: minutes.bodyMarkdown,
           })
           .from(minutes)
-          .where(isNull(minutes.deletedAt))
+          .where(
+            groupId
+              ? and(isNull(minutes.deletedAt), eq(minutes.groupId, groupId))
+              : isNull(minutes.deletedAt),
+          )
           .orderBy(desc(minutes.heldAt))
       : [],
     members,

@@ -1,9 +1,16 @@
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
 import { tasks, user } from "../db/schema";
-import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
+import {
+  assignedGroupIds,
+  canAccessGroup,
+  parseGroupId,
+  scrubUserId,
+  seesAllGroups,
+  visibleUserIdSet,
+} from "../groups";
 import { requireUser } from "../middleware";
 import { notify } from "../notify";
 import { broadcast } from "../realtime";
@@ -25,16 +32,33 @@ function parseLabels(value: string): string[] {
   }
 }
 
-function toTask(row: Row) {
-  return { ...row, labels: parseLabels(row.labels) };
+function toTask(row: Row, visible: Set<string> | null) {
+  return {
+    ...row,
+    labels: parseLabels(row.labels),
+    createdBy: scrubUserId(row.createdBy, visible),
+    assigneeId: row.assigneeId ? scrubUserId(row.assigneeId, visible) : null,
+  };
 }
 
-async function validAssignee(db: ReturnType<typeof getDb>, id: string | null | undefined) {
+async function validAssignee(
+  db: ReturnType<typeof getDb>,
+  current: App["Variables"]["user"],
+  id: string | null | undefined,
+) {
   if (!id) return true;
+  const visible = await visibleUserIdSet(db, current);
   const [member] = await db
     .select({ id: user.id })
     .from(user)
-    .where(and(eq(user.id, id), eq(user.status, "active")))
+    .where(
+      and(
+        eq(user.id, id),
+        eq(user.status, "active"),
+        ne(user.role, "guest"),
+        visible ? inArray(user.id, [...visible]) : undefined,
+      ),
+    )
     .limit(1);
   return !!member;
 }
@@ -67,7 +91,8 @@ taskRoutes.get("/", async (c) => {
     .from(tasks)
     .where(and(...filters))
     .orderBy(asc(tasks.position));
-  return c.json({ tasks: rows.map(toTask) });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ tasks: rows.map((row) => toTask(row, visible)) });
 });
 
 taskRoutes.post("/", async (c) => {
@@ -78,7 +103,7 @@ taskRoutes.post("/", async (c) => {
   }
 
   const db = getDb(c.env.DB);
-  if (!(await validAssignee(db, parsed.data.assigneeId))) {
+  if (!(await validAssignee(db, c.get("user"), parsed.data.assigneeId))) {
     return c.json({ error: "invalid_assignee" }, 400);
   }
   if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
@@ -109,7 +134,7 @@ taskRoutes.post("/", async (c) => {
     });
   }
 
-  return c.json({ task: toTask(created!) }, 201);
+  return c.json({ task: toTask(created!, null) }, 201);
 });
 
 taskRoutes.patch("/:id", async (c) => {
@@ -126,8 +151,14 @@ taskRoutes.patch("/:id", async (c) => {
   if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
     return c.json({ error: "forbidden" }, 403);
   }
+  if (
+    parsed.data.groupId !== undefined &&
+    !(await canAccessGroup(db, c.get("user"), parsed.data.groupId))
+  ) {
+    return c.json({ error: "forbidden" }, 403);
+  }
 
-  if (!(await validAssignee(db, parsed.data.assigneeId))) {
+  if (!(await validAssignee(db, c.get("user"), parsed.data.assigneeId))) {
     return c.json({ error: "invalid_assignee" }, 400);
   }
 
@@ -165,7 +196,8 @@ taskRoutes.patch("/:id", async (c) => {
     }
   }
 
-  return c.json({ task: toTask(updated) });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ task: toTask(updated, visible) });
 });
 
 taskRoutes.delete("/:id", async (c) => {

@@ -1,4 +1,4 @@
-import { Alert, Avatar, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Alert, Avatar, Box, Button, Chip, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 
@@ -33,6 +33,18 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function setRole(id: string, role: "member" | "facilitator") {
+    try {
+      await api(`/admin/users/${id}/role`, {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      });
+      await load();
+    } catch {
+      setError("ロールを変更できませんでした");
+    }
+  }
 
   async function act(id: string, action: "approve" | "suspend") {
     try {
@@ -108,6 +120,7 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
                     isSelf={member.id === currentUserId}
                     onApprove={() => void act(member.id, "approve")}
                     onSuspend={() => void act(member.id, "suspend")}
+                    onRoleChange={(role) => void setRole(member.id, role)}
                   />
                 ))}
                 {group.members.length === 0 && (
@@ -129,11 +142,13 @@ function MemberRow({
   isSelf,
   onApprove,
   onSuspend,
+  onRoleChange,
 }: {
   member: Member;
   isSelf: boolean;
   onApprove: () => void;
   onSuspend: () => void;
+  onRoleChange: (role: "member" | "facilitator") => void;
 }) {
   return (
     <Box
@@ -184,6 +199,20 @@ function MemberRow({
         <Chip size="small" label="停止中" variant="outlined" />
       ) : (
         <Chip size="small" label="有効" sx={{ bgcolor: "rgba(52, 199, 89, 0.12)", color: "success.main" }} />
+      )}
+
+      {member.status === "active" && member.role !== "owner" && member.role !== "guest" && (
+        <TextField
+          select
+          size="small"
+          value={member.role}
+          onChange={(event) => onRoleChange(event.target.value as "member" | "facilitator")}
+          slotProps={{ select: { inputProps: { "aria-label": `${member.name} のロール` } } }}
+          sx={{ width: 150 }}
+        >
+          <MenuItem value="member">メンバー</MenuItem>
+          <MenuItem value="facilitator">ファシリテーター</MenuItem>
+        </TextField>
       )}
 
       {!isSelf && member.emailVerified && member.status === "pending" && (

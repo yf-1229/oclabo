@@ -1,6 +1,6 @@
-# oclabo
+# oclabo - Organized Collective Learning And Brainstorming Organization
 
-OSAKA共創LABO のチーム用データ管理アプリ。Cloudflare Workers + React + D1。
+個々の情報を整理し、集合知として学習・発送につなげる組織用データ管理アプリ。Cloudflare Workers + React + D1。
 仕様は [`plan.md`](./plan.md) を参照。
 
 ## ローカル開発
@@ -44,7 +44,7 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
 ## 登録と承認
 
 1. メールアドレス + パスワード、または Google で登録する。パスワード登録は確認メールのリンクで本人確認が必要。
-2. 初回は `status=pending` で作成され、オーナーが `/members` で承認すると `active` になる。
+2. 初回は `role=guest` / `status=pending` で作成され、オーナーが `/members` で承認すると `role=member` / `status=active` になる。
 3. オーナーはいつでもメンバーを停止・再有効化できる。停止中は API が 403。
 
 `OWNER_EMAIL` のアカウントは初回ログイン時に `owner` / `active` になる。
@@ -56,7 +56,7 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
   - `owner` はメンバー承認・グループ・設定・ロールバックをすべて操作できる。
   - `facilitator` は全グループを横断できる (グループ管理はオーナーのみ)。
   - `member` は割り当てられたグループのみアクセスできる。
-  - `guest` は `/preview` のみ閲覧できる。
+  - `guest` は未承認なら待機画面のみ。共有プレビュー用の `guest` は `/preview` のみ閲覧できる。
 - 経路: `/` 概要 (ログアウト時のみ)、`/login` ログイン、`/home` ホーム、`/groups/:id` グループの中身、
   `/preview` プレビュー (ログアウト時のみ)。未ログインで `/home` 等にアクセスすると `/login` にリダイレクトする。
 - ログイン後は `/home` をタブで切り替える (ホーム = 自分のタスク + お知らせ / グループ / オーナーは メンバー / 全体設定)。各タブにアイコン付き。

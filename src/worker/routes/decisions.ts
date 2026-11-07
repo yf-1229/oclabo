@@ -3,7 +3,14 @@ import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
 import { decisions } from "../db/schema";
-import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
+import {
+  assignedGroupIds,
+  canAccessGroup,
+  parseGroupId,
+  scrubUserId,
+  seesAllGroups,
+  visibleUserIdSet,
+} from "../groups";
 import { requireUser } from "../middleware";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -24,8 +31,8 @@ function parseLabels(value: string): string[] {
   }
 }
 
-function toDecision(row: Row) {
-  return { ...row, labels: parseLabels(row.labels) };
+function toDecision(row: Row, visible: Set<string> | null) {
+  return { ...row, labels: parseLabels(row.labels), createdBy: scrubUserId(row.createdBy, visible) };
 }
 
 async function groupCondition(
@@ -57,7 +64,8 @@ decisionRoutes.get("/", async (c) => {
     .from(decisions)
     .where(and(...filters))
     .orderBy(desc(decisions.pinned), desc(decisions.decidedAt));
-  return c.json({ decisions: rows.map(toDecision) });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ decisions: rows.map((row) => toDecision(row, visible)) });
 });
 
 decisionRoutes.post("/", async (c) => {
@@ -87,7 +95,7 @@ decisionRoutes.post("/", async (c) => {
 
   await recordAudit(db, c.get("user").id, "create", "decision", created!.id, null, created);
   await broadcast(c.env, { entity: "decision", id: created!.id, action: "create" });
-  return c.json({ decision: toDecision(created!) }, 201);
+  return c.json({ decision: toDecision(created!, null) }, 201);
 });
 
 decisionRoutes.patch("/:id", async (c) => {
@@ -118,7 +126,8 @@ decisionRoutes.patch("/:id", async (c) => {
 
   await recordAudit(db, c.get("user").id, "update", "decision", id, before, updated);
   await broadcast(c.env, { entity: "decision", id, action: "update" });
-  return c.json({ decision: toDecision(updated) });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ decision: toDecision(updated, visible) });
 });
 
 decisionRoutes.delete("/:id", async (c) => {

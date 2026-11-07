@@ -3,7 +3,14 @@ import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
 import { attendance, events } from "../db/schema";
-import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
+import {
+  assignedGroupIds,
+  canAccessGroup,
+  parseGroupId,
+  scrubUserId,
+  seesAllGroups,
+  visibleUserIdSet,
+} from "../groups";
 import { requireUser } from "../middleware";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -24,8 +31,8 @@ function parseLabels(value: string): string[] {
   }
 }
 
-function toEvent(row: Row) {
-  return { ...row, labels: parseLabels(row.labels) };
+function toEvent(row: Row, visible: Set<string> | null) {
+  return { ...row, labels: parseLabels(row.labels), createdBy: scrubUserId(row.createdBy, visible) };
 }
 
 async function groupCondition(
@@ -55,8 +62,23 @@ eventRoutes.get("/", async (c) => {
     .from(events)
     .where(and(...filters))
     .orderBy(desc(events.startsAt));
-  const answers = await db.select().from(attendance);
-  return c.json({ events: rows.map(toEvent), attendance: answers });
+  const eventIds = rows.map((row) => row.id);
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  const answers = eventIds.length
+    ? await db
+        .select()
+        .from(attendance)
+        .where(
+          and(
+            inArray(attendance.eventId, eventIds),
+            visible ? inArray(attendance.userId, [...visible]) : undefined,
+          ),
+        )
+    : [];
+  return c.json({
+    events: rows.map((row) => toEvent(row, visible)),
+    attendance: answers,
+  });
 });
 
 eventRoutes.post("/", async (c) => {
@@ -86,7 +108,7 @@ eventRoutes.post("/", async (c) => {
 
   await recordAudit(db, c.get("user").id, "create", "event", created!.id, null, created);
   await broadcast(c.env, { entity: "event", id: created!.id, action: "create" });
-  return c.json({ event: toEvent(created!) }, 201);
+  return c.json({ event: toEvent(created!, null) }, 201);
 });
 
 eventRoutes.patch("/:id", async (c) => {
@@ -117,7 +139,8 @@ eventRoutes.patch("/:id", async (c) => {
 
   await recordAudit(db, c.get("user").id, "update", "event", id, before, updated);
   await broadcast(c.env, { entity: "event", id, action: "update" });
-  return c.json({ event: toEvent(updated) });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ event: toEvent(updated, visible) });
 });
 
 eventRoutes.delete("/:id", async (c) => {
@@ -179,6 +202,6 @@ eventRoutes.put("/:id/attendance", async (c) => {
     before ?? null,
     saved,
   );
-  await broadcast(c.env, { entity: "attendance", id: `${eventId}:${userId}`, action: "update" });
+  await broadcast(c.env, { entity: "attendance", id: eventId, action: "update" });
   return c.json({ attendance: saved });
 });

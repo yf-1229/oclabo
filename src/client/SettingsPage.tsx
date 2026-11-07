@@ -31,7 +31,15 @@ function submissionCount(payload: unknown): number {
   return 0;
 }
 
-export function SettingsPage({ version, showExport = true }: { version: number; showExport?: boolean }) {
+export function SettingsPage({
+  version,
+  showExport = true,
+  groupId,
+}: {
+  version: number;
+  showExport?: boolean;
+  groupId?: string | null;
+}) {
   const [tally, setTally] = useState<TallyState>({ configured: false, snapshot: null });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -68,7 +76,7 @@ export function SettingsPage({ version, showExport = true }: { version: number; 
       const res = await fetch("/api/export", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ types }),
+        body: JSON.stringify({ types, groupId: groupId ?? null }),
       });
       if (!res.ok) throw new Error("export failed");
       const blob = await res.blob();

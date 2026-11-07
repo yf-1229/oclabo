@@ -1,7 +1,15 @@
-import { and, desc, eq, gte, isNull, like, lte, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, like, lte, or, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
 import { messages, minutes, events } from "../db/schema";
+import {
+  assignedGroupIds,
+  canAccessGroup,
+  parseGroupId,
+  scrubUserId,
+  seesAllGroups,
+  visibleUserIdSet,
+} from "../groups";
 import { parseLineHistory } from "../logs/line";
 import { requireUser } from "../middleware";
 import { broadcast } from "../realtime";
@@ -27,17 +35,61 @@ function dateFilter(from: string | undefined, to: string | undefined, column: ty
   return filters;
 }
 
-async function eventExists(db: ReturnType<typeof getDb>, eventId: string | null) {
+async function messageGroupCondition(
+  db: ReturnType<typeof getDb>,
+  current: App["Variables"]["user"],
+  groupId: string | null,
+) {
+  if (groupId) {
+    if (!(await canAccessGroup(db, current, groupId))) return null;
+    return eq(messages.groupId, groupId);
+  }
+  if (seesAllGroups(current)) return undefined;
+  const ids = await assignedGroupIds(db, current.id);
+  return ids.length
+    ? or(inArray(messages.groupId, ids), isNull(messages.groupId))
+    : isNull(messages.groupId);
+}
+
+async function minuteGroupCondition(
+  db: ReturnType<typeof getDb>,
+  current: App["Variables"]["user"],
+  groupId: string | null,
+) {
+  if (groupId) {
+    if (!(await canAccessGroup(db, current, groupId))) return null;
+    return eq(minutes.groupId, groupId);
+  }
+  if (seesAllGroups(current)) return undefined;
+  const ids = await assignedGroupIds(db, current.id);
+  return ids.length
+    ? or(inArray(minutes.groupId, ids), isNull(minutes.groupId))
+    : isNull(minutes.groupId);
+}
+
+async function eventExists(
+  db: ReturnType<typeof getDb>,
+  eventId: string | null,
+  groupId: string | null,
+) {
   if (!eventId) return true;
+  const groupFilter = groupId
+    ? or(isNull(events.groupId), eq(events.groupId, groupId))
+    : undefined;
   const [row] = await db
     .select({ id: events.id })
     .from(events)
-    .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
+    .where(and(eq(events.id, eventId), isNull(events.deletedAt), groupFilter))
     .limit(1);
   return !!row;
 }
 
 logRoutes.get("/messages", async (c) => {
+  const db = getDb(c.env.DB);
+  const groupId = parseGroupId(c.req.query("groupId"));
+  const group = await messageGroupCondition(db, c.get("user"), groupId);
+  if (group === null) return c.json({ error: "forbidden" }, 403);
+
   const from = c.req.query("from");
   const to = c.req.query("to");
   const sender = c.req.query("sender");
@@ -45,6 +97,7 @@ logRoutes.get("/messages", async (c) => {
   const limit = Math.min(Number(c.req.query("limit") ?? 200) || 200, 500);
 
   const filters = dateFilter(from, to, messages.sentAt);
+  if (group) filters.push(group);
   if (sender) filters.push(eq(messages.senderName, sender));
   if (q) {
     const pattern = `%${q}%`;
@@ -52,19 +105,31 @@ logRoutes.get("/messages", async (c) => {
     if (search) filters.push(search);
   }
 
-  const rows = await getDb(c.env.DB)
+  const rows = await db
     .select()
     .from(messages)
     .where(filters.length ? and(...filters) : undefined)
     .orderBy(desc(messages.sentAt))
     .limit(limit);
-  return c.json({ messages: rows });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({
+    messages: rows.map((row) => ({
+      ...row,
+      importedBy: scrubUserId(row.importedBy, visible),
+    })),
+  });
 });
 
 logRoutes.get("/messages/senders", async (c) => {
-  const rows = await getDb(c.env.DB)
+  const db = getDb(c.env.DB);
+  const groupId = parseGroupId(c.req.query("groupId"));
+  const group = await messageGroupCondition(db, c.get("user"), groupId);
+  if (group === null) return c.json({ error: "forbidden" }, 403);
+
+  const rows = await db
     .selectDistinct({ senderName: messages.senderName })
     .from(messages)
+    .where(group)
     .orderBy(messages.senderName);
   return c.json({ senders: rows.map((row) => row.senderName) });
 });
@@ -79,12 +144,21 @@ logRoutes.post("/messages/import", async (c) => {
 
   const raw = await file.arrayBuffer();
   const hash = await sha256Hex(raw);
+  const groupId = parseGroupId(form?.get("groupId"));
   const db = getDb(c.env.DB);
+  if (!(await canAccessGroup(db, c.get("user"), groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
 
   const [duplicate] = await db
     .select({ id: messages.id })
     .from(messages)
-    .where(eq(messages.sourceHash, hash))
+    .where(
+      and(
+        eq(messages.sourceHash, hash),
+        groupId ? eq(messages.groupId, groupId) : isNull(messages.groupId),
+      ),
+    )
     .limit(1);
   if (duplicate) return c.json({ error: "duplicate_file", hash }, 409);
 
@@ -97,7 +171,7 @@ logRoutes.post("/messages/import", async (c) => {
       .replace(/\.[^.]+$/, "")
       .trim()
       .slice(0, 100) || hash.slice(0, 12);
-  const sourceFileKey = `line/${hash}.txt`;
+  const sourceFileKey = `line/${groupId ?? "global"}/${hash}.txt`;
   await c.env.FILES.put(sourceFileKey, raw, {
     httpMetadata: { contentType: "text/plain; charset=utf-8" },
   });
@@ -111,17 +185,25 @@ logRoutes.post("/messages/import", async (c) => {
     sentAt: message.sentAt,
     sourceFileKey,
     sourceHash: hash,
+    groupId,
     importedBy: c.get("user").id,
     createdAt: now,
   }));
 
   try {
-    // D1 allows 100 bound parameters per statement; each message binds 10 columns.
+    // D1 allows 100 bound parameters per statement; each message binds 11 columns.
     for (let index = 0; index < rows.length; index += 9) {
       await db.insert(messages).values(rows.slice(index, index + 9));
     }
   } catch (error) {
-    await db.delete(messages).where(eq(messages.sourceHash, hash));
+    await db
+      .delete(messages)
+      .where(
+        and(
+          eq(messages.sourceHash, hash),
+          groupId ? eq(messages.groupId, groupId) : isNull(messages.groupId),
+        ),
+      );
     await c.env.FILES.delete(sourceFileKey);
     throw error;
   }
@@ -131,12 +213,18 @@ logRoutes.post("/messages/import", async (c) => {
 });
 
 logRoutes.get("/minutes", async (c) => {
+  const db = getDb(c.env.DB);
+  const groupId = parseGroupId(c.req.query("groupId"));
+  const group = await minuteGroupCondition(db, c.get("user"), groupId);
+  if (group === null) return c.json({ error: "forbidden" }, 403);
+
   const q = c.req.query("q");
   const eventId = c.req.query("eventId");
   const from = c.req.query("from");
   const to = c.req.query("to");
 
   const filters: SQL[] = [isNull(minutes.deletedAt)];
+  if (group) filters.push(group);
   if (eventId) filters.push(eq(minutes.eventId, eventId));
   if (from) filters.push(gte(minutes.heldAt, from));
   if (to) filters.push(lte(minutes.heldAt, to));
@@ -146,12 +234,18 @@ logRoutes.get("/minutes", async (c) => {
     if (search) filters.push(search);
   }
 
-  const rows = await getDb(c.env.DB)
+  const rows = await db
     .select()
     .from(minutes)
     .where(and(...filters))
     .orderBy(desc(minutes.heldAt));
-  return c.json({ minutes: rows });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({
+    minutes: rows.map((row) => ({
+      ...row,
+      createdBy: scrubUserId(row.createdBy, visible),
+    })),
+  });
 });
 
 logRoutes.post("/minutes", async (c) => {
@@ -177,11 +271,17 @@ logRoutes.post("/minutes", async (c) => {
       heldAt: form.get("heldAt") ?? now.toISOString().slice(0, 10),
       eventId: form.get("eventId") || null,
       bodyMarkdown,
+      groupId: form.get("groupId"),
     });
     if (!parsed.success) {
       return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
     }
-    if (!(await eventExists(db, parsed.data.eventId))) return c.json({ error: "invalid_event" }, 400);
+    if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    if (!(await eventExists(db, parsed.data.eventId, parsed.data.groupId))) {
+      return c.json({ error: "invalid_event" }, 400);
+    }
 
     const sourceFileKey = `minutes/${crypto.randomUUID()}.md`;
     await c.env.FILES.put(sourceFileKey, bodyMarkdown, {
@@ -206,7 +306,12 @@ logRoutes.post("/minutes", async (c) => {
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
-  if (!(await eventExists(db, parsed.data.eventId))) return c.json({ error: "invalid_event" }, 400);
+  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  if (!(await eventExists(db, parsed.data.eventId, parsed.data.groupId))) {
+    return c.json({ error: "invalid_event" }, 400);
+  }
   const [created] = await db
     .insert(minutes)
     .values({
@@ -228,7 +333,16 @@ logRoutes.patch("/minutes/:id", async (c) => {
   }
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
-  if (!(await eventExists(db, parsed.data.eventId ?? null))) {
+  const [existing] = await db
+    .select({ groupId: minutes.groupId })
+    .from(minutes)
+    .where(and(eq(minutes.id, id), isNull(minutes.deletedAt)))
+    .limit(1);
+  if (!existing) return c.json({ error: "not_found" }, 404);
+  if (!(await canAccessGroup(db, c.get("user"), existing.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  if (!(await eventExists(db, parsed.data.eventId ?? null, existing.groupId))) {
     return c.json({ error: "invalid_event" }, 400);
   }
   const [updated] = await db
@@ -238,12 +352,23 @@ logRoutes.patch("/minutes/:id", async (c) => {
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);
   await broadcast(c.env, { entity: "minute", id, action: "update" });
-  return c.json({ minute: updated });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ minute: { ...updated, createdBy: scrubUserId(updated.createdBy, visible) } });
 });
 
 logRoutes.delete("/minutes/:id", async (c) => {
+  const db = getDb(c.env.DB);
   const id = c.req.param("id");
-  const [deleted] = await getDb(c.env.DB)
+  const [existing] = await db
+    .select({ groupId: minutes.groupId })
+    .from(minutes)
+    .where(and(eq(minutes.id, id), isNull(minutes.deletedAt)))
+    .limit(1);
+  if (!existing) return c.json({ error: "not_found" }, 404);
+  if (!(await canAccessGroup(db, c.get("user"), existing.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const [deleted] = await db
     .update(minutes)
     .set({ deletedAt: new Date(), updatedAt: new Date() })
     .where(and(eq(minutes.id, id), isNull(minutes.deletedAt)))

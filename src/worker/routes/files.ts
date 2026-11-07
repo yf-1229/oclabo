@@ -5,7 +5,14 @@ import { getDb } from "../db/client";
 import { attachments } from "../db/schema";
 import { extractBody } from "../files/extract";
 import { suggestLabels } from "../files/labels";
-import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
+import {
+  assignedGroupIds,
+  canAccessGroup,
+  parseGroupId,
+  scrubUserId,
+  seesAllGroups,
+  visibleUserIdSet,
+} from "../groups";
 import { requireUser } from "../middleware";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -24,7 +31,7 @@ function parseLabels(value: string): string[] {
 
 type Row = typeof attachments.$inferSelect;
 
-function toSummary(row: Row) {
+function toSummary(row: Row, visible: Set<string> | null) {
   return {
     id: row.id,
     filename: row.filename,
@@ -37,15 +44,15 @@ function toSummary(row: Row) {
     position: row.position,
     groupId: row.groupId,
     editable: row.bodyMarkdown !== null,
-    uploadedBy: row.uploadedBy,
+    uploadedBy: scrubUserId(row.uploadedBy, visible),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     deletedAt: row.deletedAt,
   };
 }
 
-function toDetail(row: Row) {
-  return { ...toSummary(row), bodyMarkdown: row.bodyMarkdown };
+function toDetail(row: Row, visible: Set<string> | null) {
+  return { ...toSummary(row, visible), bodyMarkdown: row.bodyMarkdown };
 }
 
 async function putBody(env: App["Bindings"], r2Key: string, body: string) {
@@ -90,7 +97,8 @@ fileRoutes.get("/", async (c) => {
     .from(attachments)
     .where(and(...filters))
     .orderBy(asc(attachments.position), desc(attachments.createdAt));
-  return c.json({ attachments: rows.map(toSummary) });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ attachments: rows.map((row) => toSummary(row, visible)) });
 });
 
 fileRoutes.get("/:id", async (c) => {
@@ -101,7 +109,11 @@ fileRoutes.get("/:id", async (c) => {
     .where(and(eq(attachments.id, c.req.param("id")), isNull(attachments.deletedAt)))
     .limit(1);
   if (!row) return c.json({ error: "not_found" }, 404);
-  return c.json({ attachment: toDetail(row) });
+  if (!(await canAccessGroup(db, c.get("user"), row.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ attachment: toDetail(row, visible) });
 });
 
 fileRoutes.post("/", async (c) => {
@@ -152,7 +164,7 @@ fileRoutes.post("/", async (c) => {
 
   await recordAudit(db, c.get("user").id, "create", "attachment", id, null, created);
   await broadcast(c.env, { entity: "attachment", id, action: "create" });
-  return c.json({ attachment: toSummary(created!) }, 201);
+  return c.json({ attachment: toSummary(created!, null) }, 201);
 });
 
 fileRoutes.post("/document", async (c) => {
@@ -192,7 +204,7 @@ fileRoutes.post("/document", async (c) => {
 
   await recordAudit(db, c.get("user").id, "create", "attachment", id, null, created);
   await broadcast(c.env, { entity: "attachment", id, action: "create" });
-  return c.json({ attachment: toDetail(created!) }, 201);
+  return c.json({ attachment: toDetail(created!, null) }, 201);
 });
 
 fileRoutes.post("/link", async (c) => {
@@ -213,7 +225,7 @@ fileRoutes.post("/link", async (c) => {
       filename: parsed.data.title,
       contentType: "text/uri-list",
       size: 0,
-      labels: "[]",
+      labels: JSON.stringify(parsed.data.labels),
       suggestedLabels: "[]",
       bodyMarkdown: null,
       status: parsed.data.status,
@@ -228,7 +240,7 @@ fileRoutes.post("/link", async (c) => {
 
   await recordAudit(db, c.get("user").id, "create", "attachment", created!.id, null, created);
   await broadcast(c.env, { entity: "attachment", id: created!.id, action: "create" });
-  return c.json({ attachment: toDetail(created!) }, 201);
+  return c.json({ attachment: toDetail(created!, null) }, 201);
 });
 
 fileRoutes.patch("/order", async (c) => {
@@ -237,6 +249,18 @@ fileRoutes.patch("/order", async (c) => {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const db = getDb(c.env.DB);
+  if (!seesAllGroups(c.get("user"))) {
+    const rows = parsed.data.ids.length
+      ? await db
+          .select({ id: attachments.id, groupId: attachments.groupId })
+          .from(attachments)
+          .where(inArray(attachments.id, parsed.data.ids))
+      : [];
+    const allowed = new Set(await assignedGroupIds(db, c.get("user").id));
+    if (rows.some((row) => row.groupId && !allowed.has(row.groupId))) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+  }
   const now = new Date();
   for (const [index, id] of parsed.data.ids.entries()) {
     await db
@@ -285,7 +309,8 @@ fileRoutes.patch("/:id", async (c) => {
 
   await recordAudit(db, c.get("user").id, "update", "attachment", id, before, updated);
   await broadcast(c.env, { entity: "attachment", id, action: "update" });
-  return c.json({ attachment: toDetail(updated) });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ attachment: toDetail(updated, visible) });
 });
 
 fileRoutes.get("/:id/download", async (c) => {
@@ -295,7 +320,11 @@ fileRoutes.get("/:id/download", async (c) => {
     .from(attachments)
     .where(and(eq(attachments.id, c.req.param("id")), isNull(attachments.deletedAt)))
     .limit(1);
-  if (!row || row.url !== null || row.r2Key === "") return c.json({ error: "not_found" }, 404);
+  if (!row) return c.json({ error: "not_found" }, 404);
+  if (!(await canAccessGroup(db, c.get("user"), row.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  if (row.url !== null || row.r2Key === "") return c.json({ error: "not_found" }, 404);
 
   const object = await c.env.FILES.get(row.r2Key);
   if (!object) return c.json({ error: "not_found" }, 404);

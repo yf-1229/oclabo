@@ -2,6 +2,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
 import { news } from "../db/schema";
+import { scrubUserId, visibleUserIdSet } from "../groups";
 import { requireStaff, requireUser } from "../middleware";
 import type { App } from "../types";
 import { newsInput, newsPatch } from "../validation";
@@ -11,13 +12,17 @@ export const newsRoutes = new Hono<App>();
 newsRoutes.use("*", requireUser);
 
 newsRoutes.get("/", async (c) => {
-  const rows = await getDb(c.env.DB)
+  const db = getDb(c.env.DB);
+  const rows = await db
     .select()
     .from(news)
     .where(isNull(news.deletedAt))
     .orderBy(desc(news.createdAt))
     .limit(100);
-  return c.json({ news: rows });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({
+    news: rows.map((row) => ({ ...row, createdBy: scrubUserId(row.createdBy, visible) })),
+  });
 });
 
 newsRoutes.post("/", requireStaff, async (c) => {
@@ -44,13 +49,15 @@ newsRoutes.patch("/:id", requireStaff, async (c) => {
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
-  const [updated] = await getDb(c.env.DB)
+  const db = getDb(c.env.DB);
+  const [updated] = await db
     .update(news)
     .set({ ...parsed.data, updatedAt: new Date() })
     .where(and(eq(news.id, c.req.param("id")), isNull(news.deletedAt)))
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);
-  return c.json({ news: updated });
+  const visible = await visibleUserIdSet(db, c.get("user"));
+  return c.json({ news: { ...updated, createdBy: scrubUserId(updated.createdBy, visible) } });
 });
 
 newsRoutes.delete("/:id", requireStaff, async (c) => {

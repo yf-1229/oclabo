@@ -735,6 +735,7 @@ function LinkDialog({
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState<TaskStatus>("todo");
+  const [labels, setLabels] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -744,10 +745,12 @@ function LinkDialog({
       setTitle(state.file.filename);
       setUrl(state.file.url ?? "");
       setStatus(state.file.status);
+      setLabels(state.file.labels);
     } else {
       setTitle("");
       setUrl("");
       setStatus("todo");
+      setLabels([]);
     }
   }, [state]);
 
@@ -760,12 +763,12 @@ function LinkDialog({
       if (state.mode === "create") {
         await api("/files/link", {
           method: "POST",
-          body: JSON.stringify({ title: title || preview, url, status, groupId }),
+          body: JSON.stringify({ title: title || preview, url, status, labels, groupId }),
         });
       } else {
         await api(`/files/${state.file.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ filename: title, url, status }),
+          body: JSON.stringify({ filename: title, url, status, labels }),
         });
       }
       await onSaved();
@@ -885,6 +888,20 @@ function LinkDialog({
                   </Button>
                 ))}
               </Stack>
+            </Box>
+            <Box>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontWeight: 600, display: "block", mb: 1 }}
+              >
+                ラベル
+              </Typography>
+              <LabelEditor
+                value={labels}
+                onChange={setLabels}
+                suggestText={() => `${title} ${preview}`}
+              />
             </Box>
           </Stack>
         </DialogContent>

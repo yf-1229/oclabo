@@ -15,9 +15,10 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 - `compatibility_date` を上げると workerd が未対応で dev が起動しない。現在は `2026-11-03`。
 - ローカル D1 の実体は `.wrangler/state/v3/d1`。リセットは `.wrangler` 削除後に `npm run db:migrate`。
 - better-auth のテーブル名は単数 (`user` / `session` / `account` / `verification`)。スキーマ変更時は `src/worker/db/schema.ts` と `migrations/` を同時に更新する。
-- 認証は Google ログインのみ。取得はメールのみ（名前はメールのローカル部）。`emailVerified` と `status=active` の両方が揃うまで API は 403。承認は owner のみ。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` が両方あるときだけ有効。
-- セッションは 30 日保持（利用で延長）。パスワード認証は廃止済み (`migrations/0005_remove_passwords.sql`)。
-- `RESEND_API_KEY` は旧アカウントのメール確認用。未設定時は確認 URL が dev サーバーのログに出る (`verification_email_dev`)。
+- 認証は Google またはメール+パスワード。取得はメールのみ（名前はメールのローカル部）。`emailVerified` と `status=active` の両方が揃うまで API は 403。承認は owner のみ。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` が両方あるときだけ Google が有効。
+- セッションは 30 日保持（利用で延長）。`migrations/0005_remove_passwords.sql` は旧パスワード列の削除で、メール+パスワード認証は利用可。
+- `RESEND_API_KEY` はメール確認用。未設定時は確認 URL が dev サーバーのログに出る (`verification_email_dev`)。
+- 新規登録は `guest`/`pending`。owner の承認で `member`/`active` になる。
 - `OWNER_EMAIL` のアカウントだけ作成時に `owner`/`active`。未設定だとオーナーが作れない。
 - `.dev.vars` は gitignore。`BETTER_AUTH_URL` は `.dev.vars` が `wrangler.jsonc` の `vars` を上書きする。
 

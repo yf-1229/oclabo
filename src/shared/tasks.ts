@@ -28,7 +28,7 @@ export type Task = {
   position: number;
   labels: string[];
   groupId: string | null;
-  createdBy: string;
+  createdBy: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
