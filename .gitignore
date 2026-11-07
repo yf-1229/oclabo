@@ -4,5 +4,6 @@ dist/
 .wrangler.bak-*/
 .dev.vars
 .superpowers/
+.agents/
 .preview/
 *.local
