@@ -25,7 +25,7 @@ describe("parseTaskInput", () => {
       status: "todo",
       description: null,
       dueDate: null,
-      assigneeId: null,
+      assigneeIds: [],
       labels: [],
       groupId: "g1",
     });
@@ -47,9 +47,25 @@ describe("parseTaskInput", () => {
     );
   });
 
-  test("dueDate は YYYY-MM-DD のみ受け付ける", () => {
-    expect(parseTaskInput({ title: "x", dueDate: "2026-11-30", groupId: "g1" }).success).toBe(true);
-    expect(parseTaskInput({ title: "x", dueDate: "2026/11/30", groupId: "g1" }).success).toBe(false);
+  test("dueDate は日時を受け付け、日付のみは T23:59 に正規化する", () => {
+    const dateOnly = parseTaskInput({ title: "x", dueDate: "2026-11-30", groupId: "g1" });
+    expect(dateOnly.success).toBe(true);
+    if (dateOnly.success) expect(dateOnly.data.dueDate).toBe("2026-11-30T23:59");
+    expect(
+      parseTaskInput({ title: "x", dueDate: "2026-11-30T18:00", groupId: "g1" }).success,
+    ).toBe(true);
+    expect(
+      parseTaskInput({ title: "x", dueDate: "2026-11-30T25:00", groupId: "g1" }).success,
+    ).toBe(false);
+  });
+
+  test("assigneeIds は複数受け付け、assigneeId は拒否する", () => {
+    const parsed = parseTaskInput({ title: "x", groupId: "g1", assigneeIds: ["u1", "u2"] });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.assigneeIds).toEqual(["u1", "u2"]);
+    expect(
+      parseTaskInput({ title: "x", groupId: "g1", assigneeId: "u1" }).success,
+    ).toBe(false);
   });
 });
 

@@ -124,7 +124,7 @@ export function HomeHub({
 
 function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
   const today = new Date().toISOString().slice(0, 10);
-  const mine = tasks.filter((task) => task.assigneeId === user.id);
+  const mine = tasks.filter((task) => task.assigneeIds.includes(user.id));
   const myTasks = mine
     .filter((task) => task.status !== "done")
     .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));

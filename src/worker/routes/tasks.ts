@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
-import { tasks, user } from "../db/schema";
+import { groupMembers, taskAssignees, tasks, user } from "../db/schema";
 import {
   assignedGroupIds,
   canAccessGroup,
@@ -23,6 +23,7 @@ export const taskRoutes = new Hono<App>();
 taskRoutes.use("*", requireUser);
 
 type Row = typeof tasks.$inferSelect;
+type TaskRow = Row & { assigneeIds: string[] };
 
 function parseLabels(value: string): string[] {
   try {
@@ -33,35 +34,59 @@ function parseLabels(value: string): string[] {
   }
 }
 
-function toTask(row: Row, visible: Set<string> | null) {
+function toTask(row: Row, visible: Set<string> | null, assigneeIds: string[]) {
   return {
     ...row,
     labels: parseLabels(row.labels),
     createdBy: scrubUserId(row.createdBy, visible),
-    assigneeId: row.assigneeId ? scrubUserId(row.assigneeId, visible) : null,
+    assigneeIds: assigneeIds
+      .map((id) => scrubUserId(id, visible))
+      .filter((id): id is string => !!id),
   };
 }
 
-async function validAssignee(
+async function loadAssignees(db: ReturnType<typeof getDb>, taskIds: string[]) {
+  if (taskIds.length === 0) return new Map<string, string[]>();
+  const rows = await db
+    .select()
+    .from(taskAssignees)
+    .where(inArray(taskAssignees.taskId, taskIds));
+  const map = new Map<string, string[]>();
+  for (const row of rows) {
+    const list = map.get(row.taskId) ?? [];
+    list.push(row.userId);
+    map.set(row.taskId, list);
+  }
+  return map;
+}
+
+async function validAssignees(
   db: ReturnType<typeof getDb>,
   current: App["Variables"]["user"],
-  id: string | null | undefined,
+  ids: string[],
+  groupId: string,
 ) {
-  if (!id) return true;
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return true;
+  if (unique.length > 50) return false;
   const visible = await visibleUserIdSet(db, current);
-  const [member] = await db
+  const memberRows = await db
+    .select({ userId: groupMembers.userId })
+    .from(groupMembers)
+    .where(eq(groupMembers.groupId, groupId));
+  const allowed = new Set(memberRows.map((row) => row.userId));
+  const rows = await db
     .select({ id: user.id })
     .from(user)
     .where(
       and(
-        eq(user.id, id),
+        inArray(user.id, unique),
         eq(user.status, "active"),
         ne(user.role, "guest"),
         visible ? inArray(user.id, [...visible]) : undefined,
       ),
-    )
-    .limit(1);
-  return !!member;
+    );
+  return rows.length === unique.length && rows.every((row) => allowed.has(row.id));
 }
 
 /** Group filter for list endpoints: members see only their groups. */
@@ -93,7 +118,13 @@ taskRoutes.get("/", async (c) => {
     .where(and(...filters))
     .orderBy(asc(tasks.position));
   const visible = await visibleUserIdSet(db, c.get("user"));
-  return c.json({ tasks: rows.map((row) => toTask(row, visible)) });
+  const assignees = await loadAssignees(
+    db,
+    rows.map((row) => row.id),
+  );
+  return c.json({
+    tasks: rows.map((row) => toTask(row, visible, assignees.get(row.id) ?? [])),
+  });
 });
 
 taskRoutes.post("/", async (c) => {
@@ -107,35 +138,57 @@ taskRoutes.post("/", async (c) => {
   if (!(await can(db, c.get("user"), parsed.data.groupId, "task.create"))) {
     return c.json({ error: "forbidden" }, 403);
   }
-  if (!(await validAssignee(db, c.get("user"), parsed.data.assigneeId))) {
+  const { labels, assigneeIds: parsedAssigneeIds, ...rest } = parsed.data;
+  const assigneeIds = [...new Set(parsedAssigneeIds)];
+  if (!(await validAssignees(db, c.get("user"), assigneeIds, parsed.data.groupId))) {
     return c.json({ error: "invalid_assignee" }, 400);
   }
 
-  const { labels, ...rest } = parsed.data;
+  const id = crypto.randomUUID();
   const now = new Date();
-  const [created] = await db
-    .insert(tasks)
-    .values({
-      id: crypto.randomUUID(),
-      ...rest,
-      labels: JSON.stringify(labels),
-      position: Date.now(),
-      createdBy: c.get("user").id,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
+  const [createdRows] = await db.batch([
+    db
+      .insert(tasks)
+      .values({
+        id,
+        ...rest,
+        labels: JSON.stringify(labels),
+        position: Date.now(),
+        createdBy: c.get("user").id,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning(),
+    ...(assigneeIds.length > 0
+      ? [
+          db
+            .insert(taskAssignees)
+            .values(assigneeIds.map((userId) => ({ taskId: id, userId }))),
+        ]
+      : []),
+  ]);
+  const created = createdRows?.[0];
+  if (!created) return c.json({ error: "invalid_body" }, 400);
 
-  await recordAudit(db, c.get("user").id, "create", "task", created!.id, null, created);
-  await broadcast(c.env, { entity: "task", id: created!.id, action: "create" });
-  if (created!.assigneeId && created!.assigneeId !== c.get("user").id) {
-    await notify(db, created!.assigneeId, "task_assigned", {
-      taskId: created!.id,
-      title: created!.title,
-    });
+  await recordAudit(db, c.get("user").id, "create", "task", created.id, null, {
+    ...created,
+    assigneeIds,
+  });
+  await broadcast(c.env, { entity: "task", id: created.id, action: "create" });
+  const actorId = c.get("user").id;
+  try {
+    for (const userId of assigneeIds) {
+      if (userId === actorId) continue;
+      await notify(db, userId, "task_assigned", {
+        taskId: created.id,
+        title: created.title,
+      });
+    }
+  } catch {
+    // 通知失敗で作成を失敗させない
   }
 
-  return c.json({ task: toTask(created!, null) }, 201);
+  return c.json({ task: toTask(created, null, assigneeIds) }, 201);
 });
 
 taskRoutes.patch("/:id", async (c) => {
@@ -147,7 +200,7 @@ taskRoutes.patch("/:id", async (c) => {
 
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
-  const before = (await currentRow(db, "task", id)) as Row | undefined;
+  const before = (await currentRow(db, "task", id)) as TaskRow | undefined;
   if (!before) return c.json({ error: "not_found" }, 404);
   if (!(await can(db, c.get("user"), before.groupId, "task.edit"))) {
     return c.json({ error: "forbidden" }, 403);
@@ -160,11 +213,16 @@ taskRoutes.patch("/:id", async (c) => {
     return c.json({ error: "forbidden" }, 403);
   }
 
-  if (!(await validAssignee(db, c.get("user"), parsed.data.assigneeId))) {
+  const beforeIds = new Set(before.assigneeIds ?? []);
+  const { labels, assigneeIds: nextIds, ...rest } = parsed.data;
+  const nextAssigneeIds = [...new Set(nextIds ?? before.assigneeIds ?? [])];
+  const targetGroupId = parsed.data.groupId ?? before.groupId;
+  if (!targetGroupId) return c.json({ error: "group_required" }, 400);
+  const added = nextAssigneeIds.filter((userId) => !beforeIds.has(userId));
+  if (!(await validAssignees(db, c.get("user"), added, targetGroupId))) {
     return c.json({ error: "invalid_assignee" }, 400);
   }
 
-  const { labels, ...rest } = parsed.data;
   const patch = {
     ...rest,
     ...(labels !== undefined ? { labels: JSON.stringify(labels) } : {}),
@@ -179,33 +237,54 @@ taskRoutes.patch("/:id", async (c) => {
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);
 
-  await recordAudit(db, c.get("user").id, "update", "task", id, before, updated);
+  if (nextIds !== undefined) {
+    await db.batch([
+      db.delete(taskAssignees).where(eq(taskAssignees.taskId, id)),
+      ...(nextAssigneeIds.length > 0
+        ? [
+            db
+              .insert(taskAssignees)
+              .values(nextAssigneeIds.map((userId) => ({ taskId: id, userId }))),
+          ]
+        : []),
+    ]);
+  }
+
+  await recordAudit(db, c.get("user").id, "update", "task", id, before, {
+    ...updated,
+    assigneeIds: nextAssigneeIds,
+  });
   await broadcast(c.env, { entity: "task", id, action: "update" });
 
   const actorId = c.get("user").id;
-  if (updated.assigneeId && updated.assigneeId !== actorId) {
-    if (before.assigneeId !== updated.assigneeId) {
-      await notify(db, updated.assigneeId, "task_assigned", {
-        taskId: updated.id,
-        title: updated.title,
-      });
-    } else if (before.dueDate !== updated.dueDate) {
-      await notify(db, updated.assigneeId, "task_due_changed", {
-        taskId: updated.id,
-        title: updated.title,
-        dueDate: updated.dueDate,
-      });
+  try {
+    for (const userId of nextAssigneeIds) {
+      if (userId === actorId) continue;
+      if (!beforeIds.has(userId)) {
+        await notify(db, userId, "task_assigned", {
+          taskId: updated.id,
+          title: updated.title,
+        });
+      } else if (before.dueDate !== updated.dueDate) {
+        await notify(db, userId, "task_due_changed", {
+          taskId: updated.id,
+          title: updated.title,
+          dueDate: updated.dueDate,
+        });
+      }
     }
+  } catch {
+    // 通知失敗で更新を失敗させない
   }
 
   const visible = await visibleUserIdSet(db, c.get("user"));
-  return c.json({ task: toTask(updated, visible) });
+  return c.json({ task: toTask(updated, visible, nextAssigneeIds) });
 });
 
 taskRoutes.delete("/:id", async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
-  const before = (await currentRow(db, "task", id)) as Row | undefined;
+  const before = (await currentRow(db, "task", id)) as TaskRow | undefined;
   if (!before) return c.json({ error: "not_found" }, 404);
   if (!(await can(db, c.get("user"), before.groupId, "task.delete"))) {
     return c.json({ error: "forbidden" }, 403);

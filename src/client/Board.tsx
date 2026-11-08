@@ -204,7 +204,7 @@ export function Board({
   const names = Object.fromEntries(members.map((member) => [member.id, member.name]));
   const allLabels = [...new Set(tasks.flatMap((task) => task.labels))].sort();
   const visible = tasks.filter((task) => {
-    if (assignee && task.assigneeId !== assignee) return false;
+    if (assignee && !task.assigneeIds.includes(assignee)) return false;
     if (priority && task.priority !== priority) return false;
     if (label && !task.labels.includes(label)) return false;
     if (overdueOnly && !(task.dueDate && task.status !== "done" && task.dueDate < today())) {
@@ -415,8 +415,8 @@ export function Board({
       <TaskDetailDialog
         task={dialog?.mode === "view" ? dialog.task : null}
         assigneeName={
-          dialog?.mode === "view" && dialog.task.assigneeId
-            ? names[dialog.task.assigneeId]
+          dialog?.mode === "view"
+            ? dialog.task.assigneeIds.map((id) => names[id]).filter(Boolean).join("、") || "未割当"
             : undefined
         }
         onClose={() => setDialog(null)}
@@ -544,7 +544,9 @@ function Column({
           <TaskCard
             key={task.id}
             task={task}
-            assigneeName={task.assigneeId ? names[task.assigneeId] : undefined}
+            assigneeName={
+              task.assigneeIds.map((id) => names[id]).filter(Boolean).join("、") || "未割当"
+            }
             onMove={onMove}
             onOpen={onOpen}
             onEdit={onEdit}
@@ -1199,7 +1201,7 @@ function TaskDialog({
   const [priority, setPriority] = useState<Priority>("medium");
   const [status, setStatus] = useState<TaskStatus>("todo");
   const [dueDate, setDueDate] = useState("");
-  const [assigneeId, setAssigneeId] = useState("");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [labels, setLabels] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1212,7 +1214,7 @@ function TaskDialog({
     setPriority(task?.priority ?? "medium");
     setStatus(task?.status ?? (state.mode === "create" ? state.status : "todo"));
     setDueDate(task?.dueDate ?? "");
-    setAssigneeId(task?.assigneeId ?? "");
+    setAssigneeIds(task?.assigneeIds ?? []);
     setLabels(task?.labels ?? []);
     setError(null);
   }, [state]);
@@ -1228,7 +1230,7 @@ function TaskDialog({
       priority,
       status,
       dueDate: dueDate || null,
-      assigneeId: assigneeId || null,
+      assigneeIds,
       labels,
       ...(state.mode === "create" ? { groupId } : {}),
     });
@@ -1370,8 +1372,10 @@ function TaskDialog({
               </TextField>
               <TextField
                 select
-                value={assigneeId}
-                onChange={(event) => setAssigneeId(event.target.value)}
+                value={assigneeIds[0] ?? ""}
+                onChange={(event) =>
+                  setAssigneeIds(event.target.value ? [event.target.value] : [])
+                }
                 sx={{ ...boxedInput, minWidth: 170 }}
                 slotProps={{
                   select: {

@@ -1,7 +1,16 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
-import { attendance, decisions, events, messages, minutes, tasks, user } from "../db/schema";
+import {
+  attendance,
+  decisions,
+  events,
+  messages,
+  minutes,
+  taskAssignees,
+  tasks,
+  user,
+} from "../db/schema";
 import { buildMarkdown, type ExportBundle } from "../export";
 import { assignedGroupIds, seesAllGroups, visibleMemberIds } from "../groups";
 import { requireUser } from "../middleware";
@@ -36,24 +45,42 @@ exportRoutes.post("/", async (c) => {
       .map((row) => [row.id, row.name]),
   );
 
+  const taskRows = types.includes("tasks")
+    ? await db
+        .select({
+          id: tasks.id,
+          title: tasks.title,
+          status: tasks.status,
+          priority: tasks.priority,
+          dueDate: tasks.dueDate,
+        })
+        .from(tasks)
+        .where(
+          groupId
+            ? and(isNull(tasks.deletedAt), eq(tasks.groupId, groupId))
+            : isNull(tasks.deletedAt),
+        )
+        .orderBy(desc(tasks.createdAt))
+    : [];
+  // Task 4 で複数担当のエクスポートに置き換える。それまでは先頭の担当だけ返す。
+  const taskAssigneeRows = taskRows.length
+    ? await db
+        .select()
+        .from(taskAssignees)
+        .where(
+          inArray(
+            taskAssignees.taskId,
+            taskRows.map((row) => row.id),
+          ),
+        )
+    : [];
+  const firstAssignee = new Map<string, string>();
+  for (const row of taskAssigneeRows) {
+    if (!firstAssignee.has(row.taskId)) firstAssignee.set(row.taskId, row.userId);
+  }
+
   const bundle: ExportBundle = {
-    tasks: types.includes("tasks")
-      ? await db
-          .select({
-            title: tasks.title,
-            status: tasks.status,
-            priority: tasks.priority,
-            dueDate: tasks.dueDate,
-            assigneeId: tasks.assigneeId,
-          })
-          .from(tasks)
-          .where(
-            groupId
-              ? and(isNull(tasks.deletedAt), eq(tasks.groupId, groupId))
-              : isNull(tasks.deletedAt),
-          )
-          .orderBy(desc(tasks.createdAt))
-      : [],
+    tasks: taskRows.map(({ id, ...row }) => ({ ...row, assigneeId: firstAssignee.get(id) ?? null })),
     decisions: types.includes("decisions")
       ? await db
           .select({ title: decisions.title, body: decisions.body, decidedAt: decisions.decidedAt })

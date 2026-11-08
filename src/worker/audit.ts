@@ -6,6 +6,7 @@ import {
   auditLogs,
   decisions,
   events,
+  taskAssignees,
   tasks,
 } from "./db/schema";
 import type { AuditEntityType } from "../shared/domain";
@@ -59,12 +60,22 @@ async function restore(db: Db, entityType: AuditEntityType, row: Row) {
         status: row.status as "todo" | "doing" | "done",
         priority: row.priority as "high" | "medium" | "low",
         dueDate: (row.dueDate as string | null) ?? null,
-        assigneeId: (row.assigneeId as string | null) ?? null,
         position: Number(row.position),
         updatedAt: now,
         deletedAt: null,
       })
       .where(eq(tasks.id, id));
+    const assigneeIds = Array.isArray(row.assigneeIds)
+      ? (row.assigneeIds as string[])
+      : row.assigneeId
+        ? [String(row.assigneeId)]
+        : [];
+    await db.delete(taskAssignees).where(eq(taskAssignees.taskId, id));
+    if (assigneeIds.length > 0) {
+      await db
+        .insert(taskAssignees)
+        .values(assigneeIds.map((userId) => ({ taskId: id, userId })));
+    }
   } else if (entityType === "decision") {
     await db
       .update(decisions)
@@ -176,7 +187,17 @@ export async function rollbackAudit(db: Db, log: typeof auditLogs.$inferSelect) 
 /** Read the current row for an auditable entity (used before updates/deletes). */
 export async function currentRow(db: Db, entityType: AuditEntityType, id: string) {
   if (entityType === "task") {
-    return (await db.select().from(tasks).where(and(eq(tasks.id, id), isNull(tasks.deletedAt))).limit(1))[0];
+    const [task] = await db
+      .select()
+      .from(tasks)
+      .where(and(eq(tasks.id, id), isNull(tasks.deletedAt)))
+      .limit(1);
+    if (!task) return undefined;
+    const rows = await db
+      .select({ userId: taskAssignees.userId })
+      .from(taskAssignees)
+      .where(eq(taskAssignees.taskId, id));
+    return { ...task, assigneeIds: rows.map((row) => row.userId) };
   }
   if (entityType === "decision") {
     return (

@@ -23,8 +23,9 @@ export type Task = {
   description: string | null;
   status: TaskStatus;
   priority: Priority;
+  /** 期限は JST の YYYY-MM-DDTHH:mm。 */
   dueDate: string | null;
-  assigneeId: string | null;
+  assigneeIds: string[];
   position: number;
   labels: string[];
   groupId: string | null;

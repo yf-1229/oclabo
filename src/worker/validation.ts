@@ -43,6 +43,10 @@ const nullableText = (max: number) =>
     .nullish()
     .transform((v) => v ?? null);
 const labels = z.array(z.string().trim().min(1).max(TEXT_LIMITS.label)).max(TEXT_LIMITS.labelCount);
+const taskDueDate = isoDateTime.transform((value) =>
+  value.length === 10 ? `${value}T23:59` : value.slice(0, 16),
+);
+const assigneeIds = z.array(z.string().trim().min(1).max(100)).max(50);
 
 export const taskInput = z
   .object({
@@ -50,16 +54,10 @@ export const taskInput = z
     description: nullableText(TEXT_LIMITS.taskDescription),
     priority: z.enum(PRIORITIES).default("medium"),
     status: z.enum(TASK_STATUSES).default("todo"),
-    dueDate: isoDate
+    dueDate: taskDueDate
       .nullish()
       .transform((v) => v ?? null),
-    assigneeId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .nullish()
-      .transform((v) => v ?? null),
+    assigneeIds: assigneeIds.default([]),
     labels: labels.default([]),
     groupId: z.string().trim().min(1).max(100),
   })
@@ -70,19 +68,12 @@ export const taskPatch = z
     title: title.optional(),
     description: nullableText(TEXT_LIMITS.taskDescription).optional(),
     priority: z.enum(PRIORITIES).optional(),
-    dueDate: isoDate
+    dueDate: taskDueDate
       .nullish()
       .transform((v) => v ?? null)
       .optional(),
     status: z.enum(TASK_STATUSES).optional(),
-    assigneeId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .nullish()
-      .transform((v) => v ?? null)
-      .optional(),
+    assigneeIds: assigneeIds.optional(),
     labels: labels.optional(),
     groupId: z.string().trim().min(1).max(100).optional(),
   })
