@@ -49,15 +49,13 @@ import {
   type Task,
   type TaskStatus,
 } from "../shared/tasks";
-import { quickDue, toDateTimeInput } from "../shared/time";
+import { formatDue, isOverdue, quickDue, toDateTimeInput } from "../shared/time";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
 import { PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 const priorityColor: Record<Priority, string> = {
   high: "#B3453A",
@@ -215,7 +213,7 @@ export function Board({
     if (assignee && !task.assigneeIds.includes(assignee)) return false;
     if (priority && task.priority !== priority) return false;
     if (label && !task.labels.includes(label)) return false;
-    if (overdueOnly && !(task.dueDate && task.status !== "done" && task.dueDate < today())) {
+    if (overdueOnly && !(isOverdue(task.dueDate) && task.status !== "done")) {
       return false;
     }
     return true;
@@ -422,10 +420,10 @@ export function Board({
 
       <TaskDetailDialog
         task={dialog?.mode === "view" ? dialog.task : null}
-        assigneeName={
+        assigneeNames={
           dialog?.mode === "view"
-            ? dialog.task.assigneeIds.map((id) => names[id]).filter(Boolean).join("、") || "未割当"
-            : undefined
+            ? dialog.task.assigneeIds.flatMap((id) => names[id] ?? [])
+            : []
         }
         onClose={() => setDialog(null)}
         onEdit={(task) => setDialog({ mode: "edit", task })}
@@ -552,9 +550,7 @@ function Column({
           <TaskCard
             key={task.id}
             task={task}
-            assigneeName={
-              task.assigneeIds.map((id) => names[id]).filter(Boolean).join("、") || "未割当"
-            }
+            assigneeNames={task.assigneeIds.flatMap((id) => names[id] ?? [])}
             onMove={onMove}
             onOpen={onOpen}
             onEdit={onEdit}
@@ -952,14 +948,14 @@ function LinkDialog({
 
 function TaskCard({
   task,
-  assigneeName,
+  assigneeNames,
   onMove,
   onOpen,
   onEdit,
   onDelete,
 }: {
   task: Task;
-  assigneeName: string | undefined;
+  assigneeNames: string[];
   onMove: (id: string, status: TaskStatus) => void;
   onOpen: (task: Task) => void;
   onEdit: (task: Task) => void;
@@ -970,7 +966,7 @@ function TaskCard({
   const { can } = usePermissions();
   const canEdit = can("task.edit");
   const canDelete = can("task.delete");
-  const overdue = !!task.dueDate && task.status !== "done" && task.dueDate < today();
+  const overdue = isOverdue(task.dueDate) && task.status !== "done";
 
   return (
     <Card
@@ -1028,7 +1024,7 @@ function TaskCard({
               </Typography>
             )}
             <Typography variant="caption" color="text.secondary">
-              {assigneeName ?? "未割当"}
+              {assigneeNames.join("、") || "未割当"}
             </Typography>
           </Stack>
           {task.labels.length > 0 && (
@@ -1098,19 +1094,14 @@ function TaskCard({
   );
 }
 
-function formatDue(dueDate: string) {
-  const [, month, day] = dueDate.split("-");
-  return `${Number(month)}/${Number(day)}`;
-}
-
 function TaskDetailDialog({
   task,
-  assigneeName,
+  assigneeNames,
   onClose,
   onEdit,
 }: {
   task: Task | null;
-  assigneeName: string | undefined;
+  assigneeNames: string[];
   onClose: () => void;
   onEdit: (task: Task) => void;
 }) {
@@ -1167,7 +1158,11 @@ function TaskDetailDialog({
             {task?.dueDate && (
               <Chip size="small" icon={<CalendarTodayIcon />} label={formatDue(task.dueDate)} />
             )}
-            <Chip size="small" icon={<PersonOutlinedIcon />} label={assigneeName ?? "未割当"} />
+            <Chip
+              size="small"
+              icon={<PersonOutlinedIcon />}
+              label={assigneeNames.join("、") || "未割当"}
+            />
           </Stack>
         </Stack>
       </DialogContent>

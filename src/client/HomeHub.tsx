@@ -5,6 +5,7 @@ import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { Alert, Box, Chip, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import { PRIORITY_LABELS, TASK_STATUS_LABELS, type SessionUser, type Task } from "../shared/tasks";
+import { formatDue, isOverdue } from "../shared/time";
 import { api } from "./api";
 import { LabelChips } from "./Labels";
 import { GroupSection } from "./sections/GroupSection";
@@ -123,12 +124,11 @@ export function HomeHub({
 }
 
 function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
-  const today = new Date().toISOString().slice(0, 10);
   const mine = tasks.filter((task) => task.assigneeIds.includes(user.id));
   const myTasks = mine
     .filter((task) => task.status !== "done")
     .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
-  const overdue = myTasks.filter((task) => !!task.dueDate && task.dueDate < today).length;
+  const overdue = myTasks.filter((task) => isOverdue(task.dueDate)).length;
 
   const stats = [
     { label: "未対応", value: myTasks.filter((task) => task.status === "todo").length },
@@ -185,7 +185,7 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
 
       <Stack sx={{ mx: { xs: -2, md: -4 }, mb: 5 }}>
         {myTasks.map((task) => {
-          const isOverdue = !!task.dueDate && task.dueDate < today;
+          const late = isOverdue(task.dueDate);
           return (
             <Box
               key={task.id}
@@ -208,11 +208,11 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
                   <Chip
                     size="small"
                     variant="outlined"
-                    label={task.dueDate}
+                    label={formatDue(task.dueDate)}
                     sx={{
-                      color: isOverdue ? "error.main" : "text.secondary",
-                      borderColor: isOverdue ? "error.main" : "divider",
-                      fontWeight: isOverdue ? 600 : 500,
+                      color: late ? "error.main" : "text.secondary",
+                      borderColor: late ? "error.main" : "divider",
+                      fontWeight: late ? 600 : 500,
                     }}
                   />
                 )}
