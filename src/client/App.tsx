@@ -26,6 +26,7 @@ import { NotificationsDrawer } from "./NotificationsDrawer";
 import { PreviewPage } from "./PreviewPage";
 import { navigate, parseRoute, usePathname } from "./router";
 import { StatusPage } from "./StatusPage";
+import { Sunameri } from "./Sunameri";
 import { useRealtime } from "./useRealtime";
 
 type State =
@@ -251,6 +252,9 @@ function AppShell({
             >
               oclabo
             </Typography>
+            <Box sx={{ display: "flex", alignItems: "center", pl: 1.5 }}>
+              <Sunameri />
+            </Box>
             <Box sx={{ flexGrow: 1 }} />
             <HeaderCell>
               <ModeToggle />
