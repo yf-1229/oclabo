@@ -3,6 +3,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   PERMISSION_KEYS,
   applyOverrides,
+  diffPermissions,
   levelAllows,
   resolvePermissions,
 } from "../src/shared/permissions";
@@ -33,6 +34,23 @@ describe("applyOverrides", () => {
       { permission: "task.delete", allowed: true },
     ]);
     expect(result).toEqual(["task.create", "task.delete"]);
+  });
+});
+
+describe("diffPermissions", () => {
+  test("初期値と同じキーは保存しない", () => {
+    expect(diffPermissions(["task.create", "task.delete"], ["task.create", "task.delete"])).toEqual(
+      [],
+    );
+  });
+
+  test("追加と削除の差分だけを返す", () => {
+    expect(diffPermissions(["task.create", "task.delete"], ["task.create"])).toEqual([
+      { permission: "task.delete", allowed: false },
+    ]);
+    expect(diffPermissions(["task.create"], ["task.create", "news.create"])).toEqual([
+      { permission: "news.create", allowed: true },
+    ]);
   });
 });
 

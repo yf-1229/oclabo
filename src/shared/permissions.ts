@@ -121,6 +121,19 @@ export function applyOverrides(
   return PERMISSION_KEYS.filter((key) => set.has(key));
 }
 
+/** 初期値と選択状態の差分だけを返す。PUT は明示的に変えた行だけ保存する。 */
+export function diffPermissions(
+  defaults: PermissionKey[],
+  selected: PermissionKey[],
+): Array<{ permission: PermissionKey; allowed: boolean }> {
+  const defaultSet = new Set(defaults);
+  const selectedSet = new Set(selected);
+  return PERMISSION_KEYS.flatMap((permission) => {
+    const allowed = selectedSet.has(permission);
+    return defaultSet.has(permission) === allowed ? [] : [{ permission, allowed }];
+  });
+}
+
 export function resolvePermissions(input: {
   role: "owner" | "facilitator" | "member" | "guest";
   groupRole?: "member" | "facilitator" | null;

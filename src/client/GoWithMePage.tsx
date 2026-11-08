@@ -60,6 +60,7 @@ export function GoWithMePage({
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
 
   const { can } = usePermissions();
+  const canSearch = can("goWithMe.search");
   const canReindex = can("goWithMe.reindex");
   const canLabel = can("goWithMe.label");
 
@@ -99,6 +100,7 @@ export function GoWithMePage({
   }
 
   async function search() {
+    if (!canSearch) return;
     setError(null);
     setNotice(null);
     if (!query.trim() && selectedLabels.length === 0) {
@@ -344,7 +346,7 @@ export function GoWithMePage({
             variant="contained"
             startIcon={<SearchIcon />}
             onClick={() => void search()}
-            disabled={loading}
+            disabled={loading || !canSearch}
             sx={{ mt: 2 }}
           >
             {loading ? "検索中..." : "検索"}

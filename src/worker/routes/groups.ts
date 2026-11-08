@@ -149,12 +149,15 @@ groupRoutes.delete("/:id/members/:userId", requireOwner, async (c) => {
   const db = getDb(c.env.DB);
   const groupId = c.req.param("id");
   const userId = c.req.param("userId");
-  await db.delete(groupMembers).where(
-    and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)),
-  );
-  await db.delete(groupMemberLevels).where(
-    and(eq(groupMemberLevels.groupId, groupId), eq(groupMemberLevels.userId, userId)),
-  );
+  await db.batch([
+    db.delete(groupMembers).where(
+      and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)),
+    ),
+    db.delete(groupMemberLevels).where(
+      and(eq(groupMemberLevels.groupId, groupId), eq(groupMemberLevels.userId, userId)),
+    ),
+  ]);
+  await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
   return c.body(null, 204);
 });
 
@@ -172,7 +175,8 @@ groupRoutes.get("/:id/permissions", async (c) => {
     })
     .from(groupMembers)
     .leftJoin(user, eq(user.id, groupMembers.userId))
-    .where(eq(groupMembers.groupId, groupId));
+    .where(eq(groupMembers.groupId, groupId))
+    .orderBy(asc(user.name));
   const levels = await db.select().from(groupMemberLevels).where(eq(groupMemberLevels.groupId, groupId));
   const levelByUser = new Map(levels.map((row) => [row.userId, row.level]));
   const actor = c.get("user");

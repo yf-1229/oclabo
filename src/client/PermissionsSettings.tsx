@@ -137,7 +137,7 @@ export function PermissionsMatrix() {
                       <Checkbox
                         size="small"
                         checked={matrix[role.key].has(key)}
-                        disabled={busy}
+                        disabled={!loaded || busy}
                         onChange={(event) => toggle(role.key, key, event.target.checked)}
                         slotProps={{ input: { "aria-label": `${PERMISSION_LABELS[key]} (${role.label})` } }}
                       />
@@ -177,6 +177,7 @@ export function GroupPermissionsPanel({ groupId }: { groupId: string }) {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setMembers([]);
     try {
       const data = await api<{ members: GroupPermissionMember[] }>(`/groups/${groupId}/permissions`);
       setMembers(data.members);

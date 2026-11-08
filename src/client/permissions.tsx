@@ -43,6 +43,11 @@ export function PermissionsProvider({
     loading: true,
   });
 
+  // グループ切り替え時に前のグループの権限で操作できてしまうのを防ぐ。
+  useEffect(() => {
+    setState({ permissions: new Set(), canManageGroup: false, level: null, loading: true });
+  }, [groupId]);
+
   useEffect(() => {
     let cancelled = false;
     setState((current) => ({ ...current, loading: true }));

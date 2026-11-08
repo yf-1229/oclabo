@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import { CONFIGURABLE_PERMISSION_KEYS, DEFAULT_ROLE_PERMISSIONS } from "../../shared/permissions";
+import { DEFAULT_ROLE_PERMISSIONS, diffPermissions } from "../../shared/permissions";
 import { getDb } from "../db/client";
 import { rolePermissions, user as users } from "../db/schema";
 import { requireOwner, requireUser } from "../middleware";
@@ -78,6 +78,7 @@ adminRoutes.patch("/users/:id/role", async (c) => {
     .set({ role: parsed.data.role, updatedAt: new Date() })
     .where(eq(users.id, id))
     .returning(userColumns);
+  await broadcast(c.env, { entity: "permission", id: "global", action: "update" });
   return c.json({ user: updated });
 });
 
@@ -113,17 +114,15 @@ adminRoutes.put("/permissions", async (c) => {
     return c.json({ error: "invalid_body" }, 400);
   }
   const db = getDb(c.env.DB);
-  const rowsFor = (role: (typeof roles)[number]) =>
-    CONFIGURABLE_PERMISSION_KEYS.map((permission) => ({
-      role,
-      permission,
-      allowed: parsed.data[role].includes(permission),
-    }));
-  // D1 は 1 文あたり 100 パラメータまで。1 ロール 23 行 × 3 列に分けて batch で原子的に置換する。
+  // 初期値と違う行だけ保存する。差分が無いロールは行を残さず既定値にフォールバックする。
+  const inserts = roles.flatMap((role) => {
+    const diffs = diffPermissions(DEFAULT_ROLE_PERMISSIONS[role], parsed.data[role]);
+    if (diffs.length === 0) return [];
+    return [db.insert(rolePermissions).values(diffs.map((row) => ({ role, ...row })))];
+  });
   await db.batch([
     db.delete(rolePermissions).where(inArray(rolePermissions.role, [...roles])),
-    db.insert(rolePermissions).values(rowsFor("facilitator")),
-    db.insert(rolePermissions).values(rowsFor("member")),
+    ...inserts,
   ]);
   await broadcast(c.env, { entity: "permission", id: "global", action: "update" });
   return c.json({ ok: true });
