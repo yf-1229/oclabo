@@ -24,3 +24,20 @@ export function toDateTimeInput(value: string | null): string {
   if (!value) return "";
   return value.length === 10 ? `${value}T23:59` : value.slice(0, 16);
 }
+
+/**
+ * 今日/明日/今週末の日付を JST の now 基準で作り、時刻は current から引き継ぐ (既定 18:00)。
+ * 今週末は直近の土曜 (土曜なら当日)。
+ */
+export function quickDue(
+  kind: "today" | "tomorrow" | "weekend",
+  current: string,
+  now = nowJst(),
+): string {
+  const [, time = ""] = current.split("T");
+  const [year = 0, month = 0, day = 0] = now.slice(0, 10).split("-").map(Number);
+  const at = new Date(Date.UTC(year, month - 1, day));
+  const add = kind === "today" ? 0 : kind === "tomorrow" ? 1 : (6 - at.getUTCDay() + 7) % 7;
+  at.setUTCDate(at.getUTCDate() + add);
+  return `${at.toISOString().slice(0, 10)}T${time || "18:00"}`;
+}

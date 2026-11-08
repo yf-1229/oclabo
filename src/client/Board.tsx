@@ -27,6 +27,7 @@ import {
   DialogContent,
   Divider,
   FormControlLabel,
+  FormGroup,
   IconButton,
   ListItemIcon,
   Menu,
@@ -48,7 +49,7 @@ import {
   type Task,
   type TaskStatus,
 } from "../shared/tasks";
-import { nowJst, toDateTimeInput } from "../shared/time";
+import { quickDue, toDateTimeInput } from "../shared/time";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
@@ -1210,7 +1211,8 @@ function TaskDialog({
   const [dueDate, setDueDate] = useState("");
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [candidates, setCandidates] = useState<MemberSummary[]>([]);
-  const [loadingCandidates, setLoadingCandidates] = useState(false);
+  const [loadingCandidates, setLoadingCandidates] = useState(true);
+  const [fallbackCandidates, setFallbackCandidates] = useState(false);
   const [labels, setLabels] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1231,35 +1233,32 @@ function TaskDialog({
   useEffect(() => {
     if (!state || state.mode === "view") return;
     let cancelled = false;
-    // 取得に失敗したらボードのメンバー一覧をそのまま使う
-    setCandidates(members);
+    setCandidates([]);
     setLoadingCandidates(true);
+    setFallbackCandidates(false);
     api<{ members: MemberSummary[] }>(
       `/members${groupId ? `?groupId=${encodeURIComponent(groupId)}` : ""}`,
     )
       .then((data) => {
         if (!cancelled) setCandidates(data.members);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (cancelled) return;
+        // グループの取得に失敗したらボードのメンバー一覧で代替する
+        setCandidates(members);
+        setFallbackCandidates(true);
+      })
       .finally(() => {
         if (!cancelled) setLoadingCandidates(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [state, groupId, members]);
+    // members は失敗時のフォールバック専用。再取得で一覧を巻き戻さないよう依存に含めない。
+  }, [state, groupId]);
 
   function setQuickDue(kind: "today" | "tomorrow" | "weekend" | "none") {
-    if (kind === "none") {
-      setDueDate("");
-      return;
-    }
-    const [date = "", time = ""] = dueDate.split("T");
-    const [year = 0, month = 0, day = 0] = (date || nowJst().slice(0, 10)).split("-").map(Number);
-    const at = new Date(Date.UTC(year, month - 1, day));
-    const add = kind === "today" ? 0 : kind === "tomorrow" ? 1 : (6 - at.getUTCDay() + 7) % 7;
-    at.setUTCDate(at.getUTCDate() + add);
-    setDueDate(`${at.toISOString().slice(0, 10)}T${time || "18:00"}`);
+    setDueDate(kind === "none" ? "" : quickDue(kind, dueDate));
   }
 
   function selectRole(role: MemberSummary["role"]) {
@@ -1444,7 +1443,12 @@ function TaskDialog({
                 direction="row"
                 sx={{ alignItems: "center", flexWrap: "wrap", columnGap: 1, rowGap: 0.5, mb: 0.75 }}
               >
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                <Typography
+                  id="task-assignee-label"
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ fontWeight: 600 }}
+                >
                   担当
                 </Typography>
                 <Button
@@ -1487,28 +1491,39 @@ function TaskDialog({
                     {loadingCandidates ? "読み込み中..." : "候補がありません"}
                   </Typography>
                 ) : (
-                  candidates.map((member) => (
-                    <FormControlLabel
-                      key={member.id}
-                      sx={{ display: "flex", ml: 0 }}
-                      control={
-                        <Checkbox
-                          size="small"
-                          checked={assigneeIds.includes(member.id)}
-                          onChange={(event) =>
-                            setAssigneeIds((prev) =>
-                              event.target.checked
-                                ? [...prev, member.id]
-                                : prev.filter((id) => id !== member.id),
-                            )
-                          }
-                        />
-                      }
-                      label={`${member.name} (${ROLE_LABELS[member.role]})`}
-                    />
-                  ))
+                  <FormGroup aria-labelledby="task-assignee-label">
+                    {candidates.map((member) => (
+                      <FormControlLabel
+                        key={member.id}
+                        sx={{ display: "flex", ml: 0 }}
+                        control={
+                          <Checkbox
+                            size="small"
+                            checked={assigneeIds.includes(member.id)}
+                            onChange={(event) =>
+                              setAssigneeIds((prev) =>
+                                event.target.checked
+                                  ? [...prev, member.id]
+                                  : prev.filter((id) => id !== member.id),
+                              )
+                            }
+                          />
+                        }
+                        label={`${member.name} (${ROLE_LABELS[member.role]})`}
+                      />
+                    ))}
+                  </FormGroup>
                 )}
               </Box>
+              {fallbackCandidates && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: "block", mt: 0.5 }}
+                >
+                  他のグループのメンバーを含む可能性があります
+                </Typography>
+              )}
             </Box>
 
             <Box>
