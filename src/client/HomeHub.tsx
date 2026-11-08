@@ -108,7 +108,15 @@ export function HomeHub({
         {tab === "groups" && <GroupSection role={user.role} />}
         {tab === "members" && <MemberSection currentUserId={user.id} />}
         {tab === "personal" && <PersonalSettingsPage user={user} onUserChanged={onUserChanged} />}
-        {tab === "settings" && <SettingsPage version={version} showExport={false} />}
+        {tab === "settings" && (
+          <SettingsPage
+            version={version}
+            role={user.role}
+            showExport={false}
+            showTally
+            showGlobalPermissions={user.role === "owner"}
+          />
+        )}
       </Box>
     </Box>
   );

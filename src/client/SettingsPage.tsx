@@ -17,8 +17,11 @@ import {
   type ExportType,
   type TallySnapshot,
 } from "../shared/domain";
+import type { AppRole } from "../shared/tasks";
 import { api } from "./api";
 import { PageHeader } from "./PageHeader";
+import { GroupPermissionsPanel, PermissionsMatrix } from "./PermissionsSettings";
+import { usePermissions } from "./permissions";
 
 type TallyState = { configured: boolean; snapshot: TallySnapshot | null };
 
@@ -33,13 +36,20 @@ function submissionCount(payload: unknown): number {
 
 export function SettingsPage({
   version,
+  role,
   showExport = true,
+  showTally = true,
+  showGlobalPermissions = false,
   groupId,
 }: {
   version: number;
+  role: AppRole;
   showExport?: boolean;
+  showTally?: boolean;
+  showGlobalPermissions?: boolean;
   groupId?: string | null;
 }) {
+  const { can, canManageGroup } = usePermissions();
   const [tally, setTally] = useState<TallyState>({ configured: false, snapshot: null });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,8 +64,8 @@ export function SettingsPage({
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load, version]);
+    if (showTally) void load();
+  }, [load, version, showTally]);
 
   async function refreshTally() {
     setBusy(true);
@@ -105,48 +115,50 @@ export function SettingsPage({
       )}
 
       <Stack spacing={2} sx={{ maxWidth: 720 }}>
-        <Card sx={{ p: 2 }}>
-          <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-            <Box>
-              <Typography sx={{ fontSize: 16, fontWeight: 600 }}>Tally</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                {tally.configured
-                  ? tally.snapshot
-                    ? `最終取得: ${new Date(tally.snapshot.fetchedAt).toLocaleString("ja-JP")} / ${submissionCount(tally.snapshot.payload)} 件`
-                    : "未取得です"
-                  : "TALLY_API_KEY と TALLY_FORM_ID が未設定です"}
+        {showTally && (
+          <Card sx={{ p: 2 }}>
+            <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+              <Box>
+                <Typography sx={{ fontSize: 16, fontWeight: 600 }}>Tally</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  {tally.configured
+                    ? tally.snapshot
+                      ? `最終取得: ${new Date(tally.snapshot.fetchedAt).toLocaleString("ja-JP")} / ${submissionCount(tally.snapshot.payload)} 件`
+                      : "未取得です"
+                    : "TALLY_API_KEY と TALLY_FORM_ID が未設定です"}
+                </Typography>
+              </Box>
+              <Button
+                startIcon={<RefreshIcon />}
+                onClick={() => void refreshTally()}
+                disabled={busy || !tally.configured}
+              >
+                更新
+              </Button>
+            </Stack>
+            {tally.snapshot && (
+              <Typography
+                component="pre"
+                variant="caption"
+                sx={{
+                  mt: 1.5,
+                  p: 1.5,
+                  bgcolor: "action.hover",
+                  border: "1px solid",
+                  borderColor: "divider",
+                  maxHeight: 240,
+                  overflow: "auto",
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-all",
+                }}
+              >
+                {JSON.stringify(tally.snapshot.payload, null, 2)}
               </Typography>
-            </Box>
-            <Button
-              startIcon={<RefreshIcon />}
-              onClick={() => void refreshTally()}
-              disabled={busy || !tally.configured}
-            >
-              更新
-            </Button>
-          </Stack>
-          {tally.snapshot && (
-            <Typography
-              component="pre"
-              variant="caption"
-              sx={{
-                mt: 1.5,
-                p: 1.5,
-                bgcolor: "action.hover",
-                border: "1px solid",
-                borderColor: "divider",
-                maxHeight: 240,
-                overflow: "auto",
-                whiteSpace: "pre-wrap",
-                wordBreak: "break-all",
-              }}
-            >
-              {JSON.stringify(tally.snapshot.payload, null, 2)}
-            </Typography>
-          )}
-        </Card>
+            )}
+          </Card>
+        )}
 
-        {showExport && (
+        {showExport && can("export.run") && (
           <Card sx={{ p: 2 }}>
             <Typography sx={{ fontSize: 16, fontWeight: 600 }}>Markdown エクスポート</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>
@@ -182,6 +194,20 @@ export function SettingsPage({
             >
               エクスポート
             </Button>
+          </Card>
+        )}
+
+        {showGlobalPermissions && (
+          <Card sx={{ p: 2 }}>
+            <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 1.5 }}>ロール別の権限</Typography>
+            <PermissionsMatrix />
+          </Card>
+        )}
+
+        {groupId && (canManageGroup || role === "owner") && (
+          <Card sx={{ p: 2 }}>
+            <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 1.5 }}>メンバーの権限</Typography>
+            <GroupPermissionsPanel groupId={groupId} />
           </Card>
         )}
       </Stack>

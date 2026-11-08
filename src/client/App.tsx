@@ -23,6 +23,7 @@ import { HomeHub } from "./HomeHub";
 import { HomePage } from "./HomePage";
 import { ModeToggle } from "./ModeToggle";
 import { NotificationsDrawer } from "./NotificationsDrawer";
+import { PermissionsProvider } from "./permissions";
 import { PreviewPage } from "./PreviewPage";
 import { navigate, parseRoute, usePathname } from "./router";
 import { StatusPage } from "./StatusPage";
@@ -345,7 +346,9 @@ function AppShell({
       </Box>
 
       <Container maxWidth={false} sx={{ px: { xs: 2, md: 4 }, py: { xs: 3, sm: 3 } }}>
-        {content}
+        <PermissionsProvider groupId={route.name === "group" ? route.id : null} version={version}>
+          {content}
+        </PermissionsProvider>
       </Container>
 
       <NotificationsDrawer

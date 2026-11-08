@@ -35,6 +35,7 @@ import { GoWithMePage } from "./GoWithMePage";
 import { HistoryPage } from "./HistoryPage";
 import { LogsPage } from "./LogsPage";
 import { PageHeader } from "./PageHeader";
+import { usePermissions } from "./permissions";
 import { SettingsPage } from "./SettingsPage";
 import { VerticalNav } from "./VerticalNav";
 
@@ -97,6 +98,8 @@ export function GroupView({
   const [fileDirty, setFileDirty] = useState(false);
 
   const isOwner = role === "owner";
+  const { can, canManageGroup } = usePermissions();
+  const showSettings = isOwner || canManageGroup || can("export.run");
 
   const load = useCallback(async () => {
     try {
@@ -119,7 +122,8 @@ export function GroupView({
     "logs",
     "files",
     "go-with-me",
-    ...(isOwner ? (["history", "members", "settings"] as TabKey[]) : []),
+    ...(isOwner ? (["history", "members"] as TabKey[]) : []),
+    ...(showSettings ? (["settings"] as TabKey[]) : []),
   ];
 
   if (error) {
@@ -215,7 +219,14 @@ export function GroupView({
               )}
               {tab === "history" && isOwner && <HistoryPage version={version} />}
               {tab === "members" && isOwner && <GroupMembersPanel groupId={groupId} />}
-              {tab === "settings" && isOwner && <SettingsPage version={version} groupId={groupId} />}
+              {tab === "settings" && showSettings && (
+                <SettingsPage
+                  version={version}
+                  groupId={groupId}
+                  role={role}
+                  showTally={role === "owner"}
+                />
+              )}
             </>
           )}
         </Box>
