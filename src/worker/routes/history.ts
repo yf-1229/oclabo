@@ -91,12 +91,13 @@ historyRoutes.post("/:id/rollback", async (c) => {
   const after = await rowFor(db, type, log.entityId);
 
   if (type === "attachment") {
-    const deleted = log.action === "create" || (log.action === "rollback" && !before);
-    if (deleted) {
+    if (!after) {
       await deleteFileChunks(
         c.env,
         log.entityId,
-        (before as { groupId?: string | null } | undefined)?.groupId ?? null,
+        (after as { groupId?: string | null } | undefined)?.groupId ??
+          (before as { groupId?: string | null } | undefined)?.groupId ??
+          null,
       );
     } else {
       await indexFile(c.env, log.entityId);
