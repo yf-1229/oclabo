@@ -183,19 +183,28 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
         </Typography>
       </Stack>
 
-      <Stack sx={{ mx: { xs: -2, md: -4 }, mb: 5 }}>
+      <Box
+        sx={{
+          mt: 2,
+          mb: 5,
+          border: "1px solid",
+          borderColor: "divider",
+          bgcolor: "background.paper",
+        }}
+      >
         {myTasks.map((task) => {
           const late = isOverdue(task.dueDate);
           return (
             <Box
               key={task.id}
               sx={{
-                px: { xs: 2, md: 4 },
-                py: 2,
+                px: 2,
+                py: 1.5,
                 borderBottom: "1px solid",
                 borderColor: "divider",
                 transition: "background-color 140ms ease",
                 "&:hover": { bgcolor: "action.hover" },
+                "&:last-child": { borderBottom: 0 },
               }}
             >
               <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", columnGap: 1, rowGap: 0.75 }}>
@@ -226,15 +235,11 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
           );
         })}
         {myTasks.length === 0 && (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{ px: { xs: 2, md: 4 }, py: 2, borderBottom: "1px solid", borderColor: "divider" }}
-          >
+          <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 2 }}>
             担当タスクはありません
           </Typography>
         )}
-      </Stack>
+      </Box>
 
       <NewsSection />
     </Box>

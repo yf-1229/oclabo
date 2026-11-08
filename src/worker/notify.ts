@@ -30,7 +30,7 @@ export async function syncDueNotifications(db: Db, userId: string) {
   if (ids.size === 0) return;
 
   const due = await db
-    .select({ id: tasks.id, title: tasks.title, dueDate: tasks.dueDate })
+    .select({ id: tasks.id, title: tasks.title, dueDate: tasks.dueDate, groupId: tasks.groupId })
     .from(tasks)
     .where(and(isNull(tasks.deletedAt), ne(tasks.status, "done")));
 
@@ -61,6 +61,7 @@ export async function syncDueNotifications(db: Db, userId: string) {
       taskId: task.id,
       title: task.title,
       dueDate: task.dueDate,
+      groupId: task.groupId,
     });
     seen.add(key);
   }

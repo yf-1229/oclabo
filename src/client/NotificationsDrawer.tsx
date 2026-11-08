@@ -3,6 +3,7 @@ import DoneAllIcon from "@mui/icons-material/DoneAll";
 import {
   Box,
   Button,
+  ButtonBase,
   Chip,
   Divider,
   Drawer,
@@ -12,8 +13,10 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import type { Notification } from "../shared/domain";
+import type { Task } from "../shared/tasks";
 import { api } from "./api";
 import { Empty } from "./PageHeader";
+import { navigate } from "./router";
 
 const typeLabels: Record<string, string> = {
   task_assigned: "担当に設定されました",
@@ -61,6 +64,33 @@ export function NotificationsDrawer({
     await load();
   }
 
+  async function openNotification(item: Notification) {
+    const payload = item.payload as { taskId?: string; groupId?: string | null };
+    if (!item.readAt) {
+      // 移動を待たせない。失敗しても移動は続ける。
+      void markRead(item.id).catch(() => undefined);
+    }
+    onClose();
+    if (!payload.taskId) {
+      navigate("/home");
+      return;
+    }
+    let groupId = payload.groupId ?? null;
+    if (!groupId) {
+      try {
+        const data = await api<{ tasks: Task[] }>("/tasks");
+        groupId = data.tasks.find((task) => task.id === payload.taskId)?.groupId ?? null;
+      } catch {
+        // 補完できなければホームへ
+      }
+    }
+    navigate(
+      groupId
+        ? `/groups/${groupId}?task=${encodeURIComponent(payload.taskId)}`
+        : "/home",
+    );
+  }
+
   return (
     <Drawer anchor="right" open={open} onClose={onClose}>
       <Box sx={{ width: { xs: "100vw", sm: 380 }, p: 2 }}>
@@ -85,13 +115,19 @@ export function NotificationsDrawer({
           {items.map((item) => {
             const title = (item.payload as { title?: string }).title;
             return (
-              <Box
+              <ButtonBase
                 key={item.id}
+                onClick={() => void openNotification(item)}
                 sx={{
+                  display: "block",
+                  width: "100%",
+                  textAlign: "left",
                   p: 1.25,
                   borderBottom: "1px solid",
                   borderColor: "divider",
+                  borderRadius: 0,
                   bgcolor: item.readAt ? "transparent" : "action.hover",
+                  "&:hover": { bgcolor: "action.hover" },
                 }}
               >
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
@@ -109,13 +145,8 @@ export function NotificationsDrawer({
                   <Typography variant="caption" color="text.secondary">
                     {new Date(item.createdAt).toLocaleString("ja-JP")}
                   </Typography>
-                  {!item.readAt && (
-                    <Button size="small" onClick={() => void markRead(item.id)} sx={{ minWidth: 0 }}>
-                      既読
-                    </Button>
-                  )}
                 </Stack>
-              </Box>
+              </ButtonBase>
             );
           })}
           {items.length === 0 && <Empty>通知はありません</Empty>}

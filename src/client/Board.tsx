@@ -118,11 +118,8 @@ export function Board({
   const [dialog, setDialog] = useState<DialogState>(null);
   const [linkDialog, setLinkDialog] = useState<LinkDialogState>(null);
   const [addMenu, setAddMenu] = useState<HTMLElement | null>(null);
-  const [assignee, setAssignee] = useState("");
-  const [priority, setPriority] = useState("");
-  const [label, setLabel] = useState("");
-  const [overdueOnly, setOverdueOnly] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [search, setSearch] = useState(() => window.location.search);
   const { can } = usePermissions();
 
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
@@ -148,6 +145,23 @@ export function Board({
   useEffect(() => {
     void load();
   }, [load, version]);
+
+  // 通知から /groups/:id?task=:taskId で来たとき、そのタスクの詳細を開く。
+  useEffect(() => {
+    const onPop = () => setSearch(window.location.search);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    const taskId = new URLSearchParams(search).get("task");
+    if (!taskId || tasks.length === 0) return;
+    const task = tasks.find((item) => item.id === taskId);
+    if (!task) return;
+    setDialog({ mode: "view", task });
+    window.history.replaceState(null, "", window.location.pathname);
+    setSearch("");
+  }, [search, tasks]);
 
   async function move(id: string, status: TaskStatus) {
     await api(`/tasks/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
@@ -208,16 +222,6 @@ export function Board({
   }
 
   const names = Object.fromEntries(members.map((member) => [member.id, member.name]));
-  const allLabels = [...new Set(tasks.flatMap((task) => task.labels))].sort();
-  const visible = tasks.filter((task) => {
-    if (assignee && !task.assigneeIds.includes(assignee)) return false;
-    if (priority && task.priority !== priority) return false;
-    if (label && !task.labels.includes(label)) return false;
-    if (overdueOnly && !(isOverdue(task.dueDate) && task.status !== "done")) {
-      return false;
-    }
-    return true;
-  });
 
   const canCreateTask = can("task.create");
   const canUploadFile = can("file.upload");
@@ -310,69 +314,6 @@ export function Board({
         <PageHeader title="ボード" description="期限と優先度でタスクを整理します" action={addAction} />
       )}
 
-      <Stack direction="row" sx={{ mb: 2, flexWrap: "wrap", gap: 1 }}>
-        <TextField
-          select
-          size="small"
-          label="担当"
-          slotProps={{ select: { displayEmpty: true } }}
-          value={assignee}
-          onChange={(event) => setAssignee(event.target.value)}
-          sx={{ minWidth: 140 }}
-        >
-          <MenuItem value="">全員</MenuItem>
-          {members.map((member) => (
-            <MenuItem key={member.id} value={member.id}>
-              {member.name}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          select
-          size="small"
-          label="優先度"
-          slotProps={{ select: { displayEmpty: true } }}
-          value={priority}
-          onChange={(event) => setPriority(event.target.value)}
-          sx={{ minWidth: 120 }}
-        >
-          <MenuItem value="">すべて</MenuItem>
-          {PRIORITIES.map((value) => (
-            <MenuItem key={value} value={value}>
-              {PRIORITY_LABELS[value]}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          select
-          size="small"
-          label="ラベル"
-          slotProps={{ select: { displayEmpty: true } }}
-          value={label}
-          onChange={(event) => setLabel(event.target.value)}
-          sx={{ minWidth: 140 }}
-          disabled={allLabels.length === 0}
-        >
-          <MenuItem value="">すべて</MenuItem>
-          {allLabels.map((value) => (
-            <MenuItem key={value} value={value}>
-              {value}
-            </MenuItem>
-          ))}
-        </TextField>
-        <FormControlLabel
-          sx={{ ml: 0 }}
-          control={
-            <Checkbox
-              size="small"
-              checked={overdueOnly}
-              onChange={(event) => setOverdueOnly(event.target.checked)}
-            />
-          }
-          label={<Typography variant="body2">期限切れのみ</Typography>}
-        />
-      </Stack>
-
       {notice && (
         <Alert severity="success" sx={{ mb: 2 }}>
           {notice}
@@ -400,7 +341,7 @@ export function Board({
             <Column
               key={status}
               status={status}
-              tasks={visible.filter((task) => task.status === status)}
+              tasks={tasks.filter((task) => task.status === status)}
               files={files.filter((file) => file.status === status)}
               names={names}
               onDrop={move}

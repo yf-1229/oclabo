@@ -184,6 +184,7 @@ taskRoutes.post("/", async (c) => {
       await notify(db, userId, "task_assigned", {
         taskId: created.id,
         title: created.title,
+        groupId: created.groupId,
       });
     }
   } catch {
@@ -266,12 +267,14 @@ taskRoutes.patch("/:id", async (c) => {
         await notify(db, userId, "task_assigned", {
           taskId: updated.id,
           title: updated.title,
+          groupId: updated.groupId,
         });
       } else if (before.dueDate !== updated.dueDate) {
         await notify(db, userId, "task_due_changed", {
           taskId: updated.id,
           title: updated.title,
           dueDate: updated.dueDate,
+          groupId: updated.groupId,
         });
       }
     }
