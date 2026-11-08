@@ -1,5 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { deleteFileChunks, indexFile } from "../ai/index";
 import { currentRow, recordAudit, rollbackAudit } from "../audit";
 import { getDb } from "../db/client";
 import { attendance, auditLogs, user } from "../db/schema";
@@ -88,6 +89,19 @@ historyRoutes.post("/:id/rollback", async (c) => {
     throw error;
   }
   const after = await rowFor(db, type, log.entityId);
+
+  if (type === "attachment") {
+    const deleted = log.action === "create" || (log.action === "rollback" && !before);
+    if (deleted) {
+      await deleteFileChunks(
+        c.env,
+        log.entityId,
+        (before as { groupId?: string | null } | undefined)?.groupId ?? null,
+      );
+    } else {
+      await indexFile(c.env, log.entityId);
+    }
+  }
 
   await recordAudit(
     db,

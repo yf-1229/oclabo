@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { deleteFileChunks, indexFile } from "../ai/index";
 import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
 import { attachments } from "../db/schema";
@@ -164,6 +165,7 @@ fileRoutes.post("/", async (c) => {
 
   await recordAudit(db, c.get("user").id, "create", "attachment", id, null, created);
   await broadcast(c.env, { entity: "attachment", id, action: "create" });
+  c.executionCtx.waitUntil(indexFile(c.env, created!.id));
   return c.json({ attachment: toSummary(created!, null) }, 201);
 });
 
@@ -204,6 +206,7 @@ fileRoutes.post("/document", async (c) => {
 
   await recordAudit(db, c.get("user").id, "create", "attachment", id, null, created);
   await broadcast(c.env, { entity: "attachment", id, action: "create" });
+  c.executionCtx.waitUntil(indexFile(c.env, created!.id));
   return c.json({ attachment: toDetail(created!, null) }, 201);
 });
 
@@ -240,6 +243,7 @@ fileRoutes.post("/link", async (c) => {
 
   await recordAudit(db, c.get("user").id, "create", "attachment", created!.id, null, created);
   await broadcast(c.env, { entity: "attachment", id: created!.id, action: "create" });
+  c.executionCtx.waitUntil(indexFile(c.env, created!.id));
   return c.json({ attachment: toDetail(created!, null) }, 201);
 });
 
@@ -309,6 +313,7 @@ fileRoutes.patch("/:id", async (c) => {
 
   await recordAudit(db, c.get("user").id, "update", "attachment", id, before, updated);
   await broadcast(c.env, { entity: "attachment", id, action: "update" });
+  c.executionCtx.waitUntil(indexFile(c.env, id));
   const visible = await visibleUserIdSet(db, c.get("user"));
   return c.json({ attachment: toDetail(updated, visible) });
 });
@@ -354,6 +359,7 @@ fileRoutes.delete("/:id", async (c) => {
 
   await db.update(attachments).set({ deletedAt: new Date() }).where(eq(attachments.id, id));
   await recordAudit(db, c.get("user").id, "delete", "attachment", id, before, null);
+  await deleteFileChunks(c.env, id, (before as { groupId?: string | null }).groupId ?? null);
   await broadcast(c.env, { entity: "attachment", id, action: "delete" });
   return c.body(null, 204);
 });
