@@ -4,6 +4,7 @@ export type Bindings = {
   FILES: R2Bucket;
   TEAM_ROOM: DurableObjectNamespace;
   GUEST_RATE_LIMIT: RateLimit;
+  AI: Ai;
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
   OWNER_EMAIL: string;
@@ -16,6 +17,7 @@ export type Bindings = {
   TALLY_FORM_ID?: string;
   LLM_API_URL?: string;
   LLM_API_KEY?: string;
+  LLM_SYSTEMONE_URL?: string;
 };
 
 export type Variables = {

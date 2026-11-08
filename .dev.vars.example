@@ -13,3 +13,6 @@ TALLY_FORM_ID=
 # LLM ラベリング (未設定なら提案なし。ファイル名と MIME のみ送信)
 LLM_API_URL=
 LLM_API_KEY=
+
+# Experiential Labs フォールバック (未設定なら Workers AI のみ)
+LLM_SYSTEMONE_URL=

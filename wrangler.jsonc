@@ -12,6 +12,9 @@
 			"/api/*"
 		]
 	},
+	"ai": {
+		"binding": "AI"
+	},
 	"routes": [
 		{
 			"pattern": "oclabo.branchead.com",
