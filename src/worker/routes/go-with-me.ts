@@ -3,13 +3,14 @@ import { Hono } from "hono";
 import { DEFAULT_LABELS } from "../../shared/ai";
 import type { SessionUser } from "../../shared/tasks";
 import { indexFile } from "../ai/index";
+import { labelFiles } from "../ai/labels";
 import { searchGoWithMe } from "../ai/search";
 import { getDb } from "../db/client";
 import { attachments } from "../db/schema";
 import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
 import { requireStaff, requireUser } from "../middleware";
 import type { App } from "../types";
-import { goWithMeReindexInput, goWithMeSearchInput } from "../validation";
+import { goWithMeLabelInput, goWithMeReindexInput, goWithMeSearchInput } from "../validation";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -163,4 +164,18 @@ goWithMeRoutes.post("/reindex", requireStaff, async (c) => {
   }
 
   return c.json({ processed, remaining });
+});
+
+goWithMeRoutes.post("/label", requireStaff, async (c) => {
+  const parsed = goWithMeLabelInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const db = getDb(c.env.DB);
+  const user = c.get("user");
+  if (parsed.data.groupId && !(await canAccessGroup(db, user, parsed.data.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  return c.json(await labelFiles(c.env, user, parsed.data));
 });
