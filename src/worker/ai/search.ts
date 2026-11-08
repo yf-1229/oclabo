@@ -29,15 +29,17 @@ import { getDb } from "../db/client";
 import { attachments, fileChunks, searchCache } from "../db/schema";
 import { assignedGroupIds, canAccessGroup, seesAllGroups } from "../groups";
 import type { Bindings } from "../types";
-import { scoreChunksWithClef } from "./clef";
+import { scoreChunksWithClef, type ClefChunkScore } from "./clef";
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CANDIDATE_ROWS = 200;
 const MIN_CANDIDATE_ROWS = 5;
 const MAX_CHUNKS_PER_FILE = 5;
 const CLEF_CHUNK_LIMIT = 10;
+const CLEF_LABEL_CHUNK_LIMIT = 5;
 const CLEF_CHUNK_CHARS = 1000;
 const AI_SCORE_THRESHOLD = 0.5;
+const LABEL_SCORE_THRESHOLD = 0.7;
 const FALLBACK_CHUNKS = 50;
 const MAX_LIKE_PATTERN_BYTES = 50;
 
@@ -267,17 +269,18 @@ export async function searchGoWithMe(
   }
 
   const files = new Map<string, CandidateFile>();
+  const rowsByFile = new Map<string, CandidateRow[]>();
   for (const row of byChunk.values()) {
-    let file = files.get(row.fileId);
-    if (!file) {
-      file = newFile(row);
-      files.set(row.fileId, file);
-    }
-    if (file.chunks.length >= MAX_CHUNKS_PER_FILE) {
-      file.truncated = true;
-      continue;
-    }
-    file.chunks.push(toChunk(row, file.labels, terms));
+    const rows = rowsByFile.get(row.fileId);
+    if (rows) rows.push(row);
+    else rowsByFile.set(row.fileId, [row]);
+  }
+  for (const [fileId, rows] of rowsByFile) {
+    const file = newFile(rows[0]!);
+    const chunks = rows.map((row) => toChunk(row, file.labels, terms));
+    file.chunks = sortChunks(chunks).slice(0, MAX_CHUNKS_PER_FILE);
+    file.truncated = chunks.length > MAX_CHUNKS_PER_FILE;
+    files.set(fileId, file);
   }
 
   // Manual-labeled files that have not been indexed yet still match by filename or label.
@@ -358,9 +361,10 @@ export async function searchGoWithMe(
     file.chunks.map((chunk) => ({ file, chunk })),
   );
   unlabeledChunks.sort((a, b) => b.chunk.score - a.chunk.score || a.chunk.index - b.chunk.index);
-  const clefChunks = unlabeledChunks.slice(0, CLEF_CHUNK_LIMIT);
+  const clefLimit = labelsSelected ? CLEF_LABEL_CHUNK_LIMIT : CLEF_CHUNK_LIMIT;
+  const clefChunks = unlabeledChunks.slice(0, clefLimit);
 
-  let aiScores: Map<string, number> | null = null;
+  let aiScores: Map<string, ClefChunkScore> | null = null;
   if (user.aiEnabled && clefChunks.length > 0) {
     try {
       const scores = await scoreChunksWithClef(
@@ -370,6 +374,7 @@ export async function searchGoWithMe(
           id: chunk.id,
           text: chunk.text.slice(0, CLEF_CHUNK_CHARS),
         })),
+        input.labels,
       );
       if (scores.size > 0) aiScores = scores;
     } catch {
@@ -381,8 +386,15 @@ export async function searchGoWithMe(
   if (aiScores) {
     const byFile = new Map<string, AiFileResult>();
     for (const { file, chunk } of clefChunks) {
-      const score = aiScores.get(chunk.id) ?? 0;
-      if (score < AI_SCORE_THRESHOLD) continue;
+      const scored = aiScores.get(chunk.id);
+      if (!scored || scored.relevance < AI_SCORE_THRESHOLD) continue;
+      if (
+        labelsSelected &&
+        !input.labels.some((label) => (scored.labels[label] ?? 0) >= LABEL_SCORE_THRESHOLD)
+      ) {
+        continue;
+      }
+      const score = scored.relevance;
       let result = byFile.get(file.id);
       if (!result) {
         result = {

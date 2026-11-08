@@ -169,7 +169,7 @@ export function GoWithMePage({
     let capped = false;
     let processed = 0;
     try {
-      for (let index = 0; index < 34; index += 1) {
+      for (let index = 0; index < 33; index += 1) {
         const data = await api<{ processed: number; remaining: number }>("/go-with-me/reindex", {
           method: "POST",
           body: JSON.stringify({ groupId }),
@@ -180,7 +180,7 @@ export function GoWithMePage({
           pending: data.remaining,
         }));
         if (data.remaining === 0 || data.processed === 0) break;
-        if (index === 33) capped = true;
+        if (index === 32) capped = true;
       }
       if (processed > 0) {
         setNotice(
@@ -210,7 +210,7 @@ export function GoWithMePage({
           suggestions: Suggestion[];
         }>("/go-with-me/label", {
           method: "POST",
-          body: JSON.stringify({ groupId }),
+          body: JSON.stringify({ groupId, labels: selectedLabels }),
         });
         added += data.suggestions.length;
         setSuggestions((current) => {
@@ -393,7 +393,11 @@ export function GoWithMePage({
                       </Button>
                     </Stack>
                     <Box sx={{ mt: 0.75 }}>
-                      <LabelChips labels={[]} suggested={suggestion.labels} />
+                      <LabelChips
+                        labels={[]}
+                        suggested={suggestion.labels}
+                        onAccept={(label) => void confirmSuggestion(suggestion.fileId, [label])}
+                      />
                     </Box>
                   </Box>
                 ))}
@@ -501,7 +505,11 @@ export function GoWithMePage({
               </Card>
             ))}
             {results.length === 0 && (
-              <Empty>該当するファイルはありません。キーワードかラベルで検索してください。</Empty>
+              <Empty>
+                {indexStatus.indexed === 0
+                  ? "まだ索引がありません。ファイルをアップロードするか、再構築してください。"
+                  : "該当するファイルはありません。キーワードかラベルで検索してください。"}
+              </Empty>
             )}
           </Stack>
         </Box>

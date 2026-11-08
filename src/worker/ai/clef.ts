@@ -1,20 +1,28 @@
 import type { Bindings } from "../types";
 
 type ClefQuestion = {
-  id: string;
   type: "noul";
-  question: string;
+  instructions: string;
   criteria: { true: string; false: string };
 };
 
 type ClefRequest = {
   model: "clef-flash";
   state: Record<string, unknown>;
-  questions: ClefQuestion[];
+  questions: Record<string, ClefQuestion>;
 };
 
 type ClefAnswer = { noul?: unknown };
 type ClefResponse = { answers?: Record<string, ClefAnswer> };
+
+export type ClefChunkScore = {
+  relevance: number;
+  labels: Record<string, number>;
+};
+
+function hasAnswers(answers: Record<string, ClefAnswer> | undefined): answers is Record<string, ClefAnswer> {
+  return answers !== undefined && Object.keys(answers).length > 0;
+}
 
 async function runClef(
   env: Bindings,
@@ -25,25 +33,25 @@ async function runClef(
       "@cf/cloudflare/clef-flash",
       request as unknown as Record<string, unknown>,
     )) as ClefResponse;
-    if (result?.answers) return result.answers;
+    if (hasAnswers(result?.answers)) return result.answers;
   } catch {
     // fall through to Experiential Labs
   }
 
-  if (env.LLM_SYSTEMONE_URL) {
+  if (env.LLM_SYSTEMONE_URL && env.LLM_API_KEY) {
     try {
       const res = await fetch(env.LLM_SYSTEMONE_URL, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          ...(env.LLM_API_KEY ? { authorization: `Bearer ${env.LLM_API_KEY}` } : {}),
+          authorization: `Bearer ${env.LLM_API_KEY}`,
         },
         body: JSON.stringify(request),
         signal: AbortSignal.timeout(10000),
       });
       if (res.ok) {
         const data = (await res.json()) as ClefResponse;
-        if (data.answers) return data.answers;
+        if (hasAnswers(data.answers)) return data.answers;
       }
     } catch {
       // fall through to clef_unavailable
@@ -69,9 +77,26 @@ export async function scoreChunksWithClef(
   env: Bindings,
   query: string,
   chunks: Array<{ id: string; text: string }>,
-): Promise<Map<string, number>> {
+  labels: string[] = [],
+): Promise<Map<string, ClefChunkScore>> {
   if (chunks.length === 0) return new Map();
   const aliases = chunks.map((chunk, index) => ({ alias: `c${index + 1}`, key: chunk.id }));
+  const questions: Record<string, ClefQuestion> = {};
+  for (const { alias } of aliases) {
+    questions[alias] = {
+      type: "noul",
+      instructions: `state のチャンク ${alias} はクエリと関連しているか?`,
+      criteria: { true: "関連している", false: "関連していない" },
+    };
+    labels.forEach((label, labelIndex) => {
+      questions[`${alias}_l${labelIndex + 1}`] = {
+        type: "noul",
+        instructions: `state のチャンク ${alias} はラベル『${label}』に当てはまるか?`,
+        criteria: { true: "当てはまる", false: "当てはまらない" },
+      };
+    });
+  }
+
   const answers = await runClef(env, {
     model: "clef-flash",
     state: {
@@ -81,14 +106,21 @@ export async function scoreChunksWithClef(
         text: chunk.text.slice(0, 1000),
       })),
     },
-    questions: aliases.map(({ alias }) => ({
-      id: alias,
-      type: "noul",
-      question: `state のチャンク ${alias} はクエリと関連しているか?`,
-      criteria: { true: "関連している", false: "関連していない" },
-    })),
+    questions,
   });
-  return toScores(aliases, answers);
+
+  const scores = new Map<string, ClefChunkScore>();
+  for (const { alias, key } of aliases) {
+    const relevance = answers[alias]?.noul;
+    if (typeof relevance !== "number") continue;
+    const labelScores: Record<string, number> = {};
+    labels.forEach((label, labelIndex) => {
+      const score = answers[`${alias}_l${labelIndex + 1}`]?.noul;
+      if (typeof score === "number") labelScores[label] = score;
+    });
+    scores.set(key, { relevance, labels: labelScores });
+  }
+  return scores;
 }
 
 export async function scoreLabelsWithClef(
@@ -99,15 +131,19 @@ export async function scoreLabelsWithClef(
 ): Promise<Map<string, number>> {
   if (labels.length === 0) return new Map();
   const aliases = labels.map((label, index) => ({ alias: `l${index + 1}`, key: label }));
+  const questions: Record<string, ClefQuestion> = {};
+  for (const { alias, key } of aliases) {
+    questions[alias] = {
+      type: "noul",
+      instructions: `この資料はラベル『${key}』に当てはまるか?`,
+      criteria: { true: "当てはまる", false: "当てはまらない" },
+    };
+  }
+
   const answers = await runClef(env, {
     model: "clef-flash",
     state: { filename, text: text.slice(0, 2000) },
-    questions: aliases.map(({ alias, key }) => ({
-      id: alias,
-      type: "noul",
-      question: `この資料はラベル『${key}』に当てはまるか?`,
-      criteria: { true: "当てはまる", false: "当てはまらない" },
-    })),
+    questions,
   });
   return toScores(aliases, answers);
 }

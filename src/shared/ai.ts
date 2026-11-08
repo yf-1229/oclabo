@@ -261,7 +261,14 @@ export async function cacheKey(
   scope: string,
   limit: number,
 ): Promise<string> {
-  const payload = `${normalizeQuery(query)}|${groupId ?? "global"}|${[...labels].sort().join(",")}|${aiEnabled}|${scope}|${limit}`;
+  const payload = JSON.stringify([
+    normalizeQuery(query),
+    groupId ?? "global",
+    [...labels].sort(),
+    aiEnabled,
+    scope,
+    limit,
+  ]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, "0"))

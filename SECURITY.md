@@ -71,7 +71,7 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 - メンバーは Tally 更新・履歴・管理 API で 403。オーナーは自分を停止できない (400)。
 - 通知: 期限超過と担当変更を生成し、本人のみ既読にできる。read-all も本人のみ。
 - ロールバック: task create の取り消しと復元、attachment labels の復元を実測。
-- 既存の LLM ラベリング (`/api/labels/suggest`) はモックで確認。送信は filename と MIME のみ。返却値は trim・型検証・10 件上限。
+- 既存の LLM ラベリング (`/api/labels/suggest`) はモックで確認。ファイルアップロードは filename と MIME、掲示板要素はテキストを送信する。返却値は trim・型検証・10 件上限。
 - sign-in の 11 回目で 429 (better-auth rate limit)。
 - Sentry `is:unresolved` (30 日) は 0 件。
 - `npm run typecheck` / `npm test` (17 件) / `npm run build` はすべて成功。
