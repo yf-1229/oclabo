@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ATTENDANCE_STATUSES, EXPORT_TYPES } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
+import { LEVELS, PERMISSION_KEYS } from "../shared/permissions";
 import { PRIORITIES, TASK_STATUSES } from "../shared/tasks";
 import { checkUrl } from "../shared/url";
 
@@ -280,6 +281,15 @@ export const exportInput = z
 export const userRoleInput = z
   .object({ role: z.enum(["member", "facilitator"]) })
   .strict();
+
+export const permissionMatrixInput = z
+  .object({
+    facilitator: z.array(z.enum(PERMISSION_KEYS)).max(PERMISSION_KEYS.length),
+    member: z.array(z.enum(PERMISSION_KEYS)).max(PERMISSION_KEYS.length),
+  })
+  .strict();
+
+export const memberLevelInput = z.object({ level: z.enum(LEVELS) }).strict();
 
 export const meSettingsInput = z.object({ aiEnabled: z.boolean() }).strict();
 

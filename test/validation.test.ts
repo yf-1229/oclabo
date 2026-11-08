@@ -176,3 +176,24 @@ describe("meSettingsInput", () => {
     expect(meSettingsInput.safeParse({}).success).toBe(false);
   });
 });
+
+describe("permission inputs", () => {
+  test("既知の操作キーだけ受け付ける", async () => {
+    const { permissionMatrixInput } = await import("../src/worker/validation");
+    expect(
+      permissionMatrixInput.safeParse({
+        facilitator: ["task.create", "news.create"],
+        member: ["task.create"],
+      }).success,
+    ).toBe(true);
+    expect(
+      permissionMatrixInput.safeParse({ facilitator: ["unknown"], member: [] }).success,
+    ).toBe(false);
+  });
+
+  test("グループ段階は view/edit/manage のみ", async () => {
+    const { memberLevelInput } = await import("../src/worker/validation");
+    expect(memberLevelInput.safeParse({ level: "view" }).success).toBe(true);
+    expect(memberLevelInput.safeParse({ level: "admin" }).success).toBe(false);
+  });
+});
