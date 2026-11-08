@@ -30,7 +30,7 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 - SQL は Drizzle のパラメータバインドのみ。`q` は LIKE のワイルドカード以外に影響しない。
 - 通知・出欠は本人の行だけを更新。他人の通知既読や出欠は変更できない。
 - 監査ログは owner のみ閲覧。ロールバックは「新しい mutation」として記録し、履歴を消さない。
-- 秘密情報は Worker の secret / `.dev.vars` のみ。本文は Cloudflare Workers AI (Clef-flash, Zero data retention) 内でのみ処理する。Experiential Labs を設定した場合だけ `/v1/systemone` に本文を送る。手動ラベル付きファイルはラベリングのために AI に送らない。
+- 秘密情報は Worker の secret / `.dev.vars` のみ。go-with-me のファイル本文は Cloudflare Workers AI (Clef-flash, Zero data retention) 内でのみ処理する。Experiential Labs を設定した場合だけ `/v1/systemone` に本文を送る。既存の `LLM_API_URL` を使うボード要素のラベル提案は、設定時にテキストを送る。手動ラベル付きファイルはラベリングのために AI に送らない。
 - React は本文をエスケープして描画し、`dangerouslySetInnerHTML` を使っていない。
 - 500 は汎用 JSON を返し、スタックはサーバーログのみ。
 

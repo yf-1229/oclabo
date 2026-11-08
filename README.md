@@ -75,7 +75,8 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
 
 - 検索は D1 の `LIKE` で候補を絞り、上位 10 チャンク (各 1,000 文字) を Cloudflare Workers AI の
   Clef-flash で並べ替える。Workers AI が失敗し、`LLM_SYSTEMONE_URL` が設定されていれば
-  Experiential Labs の `/v1/systemone` を試す。どちらも使えないときはキーワードスコアで表示する。
+  Experiential Labs の `/v1/systemone` を試す (`LLM_API_KEY` は Bearer トークンとして使う)。
+  どちらも使えないときはキーワードスコアで表示する。
 - 結果は 24 時間 `search_cache` に保存し、ファイルの追加・更新・削除で無効化する。
 - `AI` binding は `wrangler.jsonc` の `"ai": { "binding": "AI" }` で定義済み。API キーは不要。
   `wrangler.jsonc` を変えたら `npm run types` で `worker-configuration.d.ts` を再生成する。

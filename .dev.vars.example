@@ -10,7 +10,7 @@ EMAIL_FROM=oclabo <noreply@example.com>
 # Tally (未設定なら設定画面で「未設定」と表示)
 TALLY_API_KEY=
 TALLY_FORM_ID=
-# 既存の LLM ラベリング (任意。ファイル名と MIME のみ送信)
+# ボード要素のラベル提案 (任意。設定時はテキストを送る)
 LLM_API_URL=
 LLM_API_KEY=
 
