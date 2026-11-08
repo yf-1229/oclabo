@@ -10,20 +10,30 @@ import { LabelChips } from "./Labels";
 import { GroupSection } from "./sections/GroupSection";
 import { MemberSection } from "./sections/MemberSection";
 import { NewsSection } from "./sections/NewsSection";
+import { PersonalSettingsPage } from "./PersonalSettingsPage";
 import { SettingsPage } from "./SettingsPage";
 import { VerticalNav } from "./VerticalNav";
 
-type TabKey = "home" | "groups" | "members" | "settings";
+type TabKey = "home" | "groups" | "members" | "personal" | "settings";
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof HomeOutlinedIcon; ownerOnly?: boolean }> = [
   { key: "home", label: "ホーム", icon: HomeOutlinedIcon },
   { key: "groups", label: "グループ", icon: GroupsOutlinedIcon },
   { key: "members", label: "メンバー", icon: PeopleOutlinedIcon, ownerOnly: true },
+  { key: "personal", label: "マイ設定", icon: SettingsOutlinedIcon },
   { key: "settings", label: "全体設定", icon: SettingsOutlinedIcon, ownerOnly: true },
 ];
 
-/** ログイン後のホーム。サイドバーで ホーム(タスク+お知らせ) / グループ / メンバー / 全体設定 を切り替える。 */
-export function HomeHub({ user, version }: { user: SessionUser; version: number }) {
+/** ログイン後のホーム。サイドバーで ホーム(タスク+お知らせ) / グループ / メンバー / マイ設定 / 全体設定 を切り替える。 */
+export function HomeHub({
+  user,
+  version,
+  onUserChanged,
+}: {
+  user: SessionUser;
+  version: number;
+  onUserChanged: (user: SessionUser) => void;
+}) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("home");
@@ -97,6 +107,7 @@ export function HomeHub({ user, version }: { user: SessionUser; version: number 
         {tab === "home" && <HomeDashboard user={user} tasks={tasks} />}
         {tab === "groups" && <GroupSection role={user.role} />}
         {tab === "members" && <MemberSection currentUserId={user.id} />}
+        {tab === "personal" && <PersonalSettingsPage user={user} onUserChanged={onUserChanged} />}
         {tab === "settings" && <SettingsPage version={version} showExport={false} />}
       </Box>
     </Box>

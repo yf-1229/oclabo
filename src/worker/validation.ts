@@ -286,6 +286,8 @@ export const userRoleInput = z
   .object({ role: z.enum(["member", "facilitator"]) })
   .strict();
 
+export const meSettingsInput = z.object({ aiEnabled: z.boolean() }).strict();
+
 export const groupInput = z
   .object({
     name: title,

@@ -154,6 +154,7 @@ export function App() {
       onCloseNotifications={() => setNotificationsOpen(false)}
       onChanged={() => setVersion((value) => value + 1)}
       onUnreadChange={() => void refreshUnread()}
+      onUserChanged={(next) => setState({ kind: "user", user: next })}
       onLogout={logout}
     />
   );
@@ -169,6 +170,7 @@ function AppShell({
   onCloseNotifications,
   onChanged,
   onUnreadChange,
+  onUserChanged,
   onLogout,
 }: {
   user: SessionUser;
@@ -180,6 +182,7 @@ function AppShell({
   onCloseNotifications: () => void;
   onChanged: () => void;
   onUnreadChange: () => void;
+  onUserChanged: (user: SessionUser) => void;
   onLogout: () => void;
 }) {
   const [accountMenu, setAccountMenu] = useState<HTMLElement | null>(null);
@@ -209,7 +212,7 @@ function AppShell({
       );
       break;
     default:
-      content = <HomeHub user={user} version={version} />;
+      content = <HomeHub user={user} version={version} onUserChanged={onUserChanged} />;
   }
 
   return (

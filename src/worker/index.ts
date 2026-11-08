@@ -1,5 +1,8 @@
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { getAuth, signInGuest } from "./auth";
+import { getDb } from "./db/client";
+import { user } from "./db/schema";
 import { requireSession, requireUser } from "./middleware";
 import { securityHeaders, verifyOrigin } from "./security";
 import { adminRoutes } from "./routes/admin";
@@ -18,6 +21,7 @@ import { notificationRoutes } from "./routes/notifications";
 import { tallyRoutes } from "./routes/tally";
 import { taskRoutes } from "./routes/tasks";
 import type { App } from "./types";
+import { meSettingsInput } from "./validation";
 
 export { TeamRoom } from "./room";
 
@@ -37,6 +41,17 @@ app.post("/api/auth/guest", async (c) => {
 app.on(["GET", "POST"], "/api/auth/*", (c) => getAuth(c.env).handler(c.req.raw));
 
 app.get("/api/me", requireSession, (c) => c.json({ user: c.get("user") }));
+
+app.patch("/api/me", requireUser, async (c) => {
+  const parsed = meSettingsInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  const [updated] = await getDb(c.env.DB)
+    .update(user)
+    .set({ aiEnabled: parsed.data.aiEnabled, updatedAt: new Date() })
+    .where(eq(user.id, c.get("user").id))
+    .returning();
+  return c.json({ user: updated });
+});
 
 app.get("/api/ws", requireUser, async (c) => {
   if (c.req.header("upgrade") !== "websocket") {

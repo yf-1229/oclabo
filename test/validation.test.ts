@@ -166,3 +166,13 @@ describe("goWithMeSearchInput", () => {
     ).toBe(false);
   });
 });
+
+import { meSettingsInput } from "../src/worker/validation";
+
+describe("meSettingsInput", () => {
+  it("accepts only a boolean aiEnabled", () => {
+    expect(meSettingsInput.safeParse({ aiEnabled: false }).success).toBe(true);
+    expect(meSettingsInput.safeParse({ aiEnabled: "no" }).success).toBe(false);
+    expect(meSettingsInput.safeParse({}).success).toBe(false);
+  });
+});
