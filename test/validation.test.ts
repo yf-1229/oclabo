@@ -57,6 +57,7 @@ describe("parseTaskInput", () => {
     expect(
       parseTaskInput({ title: "x", dueDate: "2026-11-30T25:00", groupId: "g1" }).success,
     ).toBe(false);
+    expect(parseTaskInput({ title: "x", dueDate: "2026/11/30", groupId: "g1" }).success).toBe(false);
   });
 
   test("assigneeIds は複数受け付け、assigneeId は拒否する", () => {
@@ -86,6 +87,16 @@ describe("parseTaskPatch", () => {
 
   test("空オブジェクトは拒否する", () => {
     expect(parseTaskPatch({}).success).toBe(false);
+  });
+
+  test("dueDate の日時と複数担当を受け付け、assigneeId は拒否する", () => {
+    const parsed = parseTaskPatch({ dueDate: "2026-11-30T18:00", assigneeIds: ["u1", "u2"] });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.dueDate).toBe("2026-11-30T18:00");
+      expect(parsed.data.assigneeIds).toEqual(["u1", "u2"]);
+    }
+    expect(parseTaskPatch({ assigneeId: "u1" }).success).toBe(false);
   });
 });
 

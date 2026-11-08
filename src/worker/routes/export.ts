@@ -63,17 +63,21 @@ exportRoutes.post("/", async (c) => {
         .orderBy(desc(tasks.createdAt))
     : [];
   // Task 4 で複数担当のエクスポートに置き換える。それまでは先頭の担当だけ返す。
-  const taskAssigneeRows = taskRows.length
-    ? await db
+  const taskAssigneeRows: Array<typeof taskAssignees.$inferSelect> = [];
+  // D1 は 1 クエリ 100 バインドまでなので分割する。
+  for (let i = 0; i < taskRows.length; i += 100) {
+    taskAssigneeRows.push(
+      ...(await db
         .select()
         .from(taskAssignees)
         .where(
           inArray(
             taskAssignees.taskId,
-            taskRows.map((row) => row.id),
+            taskRows.slice(i, i + 100).map((row) => row.id),
           ),
-        )
-    : [];
+        )),
+    );
+  }
   const firstAssignee = new Map<string, string>();
   for (const row of taskAssigneeRows) {
     if (!firstAssignee.has(row.taskId)) firstAssignee.set(row.taskId, row.userId);

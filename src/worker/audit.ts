@@ -65,17 +65,25 @@ async function restore(db: Db, entityType: AuditEntityType, row: Row) {
         deletedAt: null,
       })
       .where(eq(tasks.id, id));
-    const assigneeIds = Array.isArray(row.assigneeIds)
-      ? (row.assigneeIds as string[])
-      : row.assigneeId
-        ? [String(row.assigneeId)]
-        : [];
-    await db.delete(taskAssignees).where(eq(taskAssignees.taskId, id));
-    if (assigneeIds.length > 0) {
-      await db
-        .insert(taskAssignees)
-        .values(assigneeIds.map((userId) => ({ taskId: id, userId })));
-    }
+    const assigneeIds = [
+      ...new Set(
+        Array.isArray(row.assigneeIds)
+          ? (row.assigneeIds as string[])
+          : row.assigneeId
+            ? [String(row.assigneeId)]
+            : [],
+      ),
+    ];
+    await db.batch([
+      db.delete(taskAssignees).where(eq(taskAssignees.taskId, id)),
+      ...(assigneeIds.length > 0
+        ? [
+            db
+              .insert(taskAssignees)
+              .values(assigneeIds.map((userId) => ({ taskId: id, userId }))),
+          ]
+        : []),
+    ]);
   } else if (entityType === "decision") {
     await db
       .update(decisions)

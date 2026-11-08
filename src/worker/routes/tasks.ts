@@ -46,16 +46,18 @@ function toTask(row: Row, visible: Set<string> | null, assigneeIds: string[]) {
 }
 
 async function loadAssignees(db: ReturnType<typeof getDb>, taskIds: string[]) {
-  if (taskIds.length === 0) return new Map<string, string[]>();
-  const rows = await db
-    .select()
-    .from(taskAssignees)
-    .where(inArray(taskAssignees.taskId, taskIds));
   const map = new Map<string, string[]>();
-  for (const row of rows) {
-    const list = map.get(row.taskId) ?? [];
-    list.push(row.userId);
-    map.set(row.taskId, list);
+  // D1 は 1 クエリ 100 バインドまでなので分割する。
+  for (let i = 0; i < taskIds.length; i += 100) {
+    const rows = await db
+      .select()
+      .from(taskAssignees)
+      .where(inArray(taskAssignees.taskId, taskIds.slice(i, i + 100)));
+    for (const row of rows) {
+      const list = map.get(row.taskId) ?? [];
+      list.push(row.userId);
+      map.set(row.taskId, list);
+    }
   }
   return map;
 }
@@ -83,10 +85,10 @@ async function validAssignees(
         inArray(user.id, unique),
         eq(user.status, "active"),
         ne(user.role, "guest"),
-        visible ? inArray(user.id, [...visible]) : undefined,
       ),
     );
-  return rows.length === unique.length && rows.every((row) => allowed.has(row.id));
+  const candidates = rows.filter((row) => !visible || visible.has(row.id));
+  return candidates.length === unique.length && candidates.every((row) => allowed.has(row.id));
 }
 
 /** Group filter for list endpoints: members see only their groups. */
@@ -168,7 +170,7 @@ taskRoutes.post("/", async (c) => {
       : []),
   ]);
   const created = createdRows?.[0];
-  if (!created) return c.json({ error: "invalid_body" }, 400);
+  if (!created) return c.json({ error: "internal_error" }, 500);
 
   await recordAudit(db, c.get("user").id, "create", "task", created.id, null, {
     ...created,
