@@ -1,80 +1,551 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import { Box, Button, Container, Stack, Typography } from "@mui/material";
+import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
+import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
+import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
+import NotificationsIcon from "@mui/icons-material/Notifications";
+import PushPinIcon from "@mui/icons-material/PushPin";
+import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
+import RestoreIcon from "@mui/icons-material/Restore";
+import SearchIcon from "@mui/icons-material/Search";
+import { Box, Button, Card, Chip, Container, InputBase, Stack, Typography } from "@mui/material";
+import { PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from "../shared/tasks";
+import { LabelChips } from "./Labels";
 import { PublicNav } from "./PublicNav";
-import { navigate } from "./router";
+import { Sunameri } from "./Sunameri";
 
-const FEATURES = [
-  { title: "ボード", body: "予定・進行中・完了でタスクとファイルを整理。ラベルと自動ラベリング付き。" },
-  { title: "決定事項", body: "決めたことを時系列で残し、ピン留めして全員で共有。" },
-  { title: "出欠・ログ・議事録", body: "イベントの出欠、LINE 履歴の取り込み、議事録をひとつに。" },
-  { title: "グループ", body: "チームごとにデータを分離。ファシリテーターは全グループを横断。" },
-];
+const priorityColor: Record<string, string> = {
+  high: "#B3453A",
+  medium: "#B4771E",
+  low: "#8E8B7E",
+};
+
+const SECTIONS = [
+  { id: "overview-board", num: "01", title: "ボード", body: "タスクとファイルを 予定 / 進行中 / 完了 の 3 列で整理します。カードはドラッグ&ドロップで移動でき、変更は全員の画面に1秒以内に反映されます。" },
+  { id: "overview-decisions", num: "02", title: "決定事項", body: "決めたことを時系列で残し、ピン留めして全員で共有します。" },
+  { id: "overview-attendance", num: "03", title: "出欠", body: "イベントを作ると、メンバーが yes / no / maybe で回答します。集計は自動です。" },
+  { id: "overview-logs", num: "04", title: "会話ログ・議事録", body: "LINE のトーク履歴 (.txt) をアップロードして取り込み、送信者やキーワードで絞り込めます。議事録は markdown で残します。" },
+  { id: "overview-files", num: "05", title: "ファイル", body: "共有ファイルをアップロードし、ラベルを付けて整理します。ラベル付けは AI の候補から人間が確定できます。" },
+  { id: "overview-gwm", num: "06", title: "go-with-me 検索", body: "グループのファイル本文を横断で検索し、関連する抜粋を markdown でコピーできます。" },
+  { id: "overview-history", num: "07", title: "履歴とロールバック", body: "すべての操作は履歴に残ります。オーナーは誤った操作を、1操作ずつ戻せます。" },
+  { id: "overview-notifications", num: "08", title: "通知", body: "タスクの期限や担当の変更は、アプリ内通知で受け取れます。" },
+] as const;
 
 export function HomePage({ authenticated }: { authenticated: boolean }) {
   return (
     <Box sx={{ minHeight: "100dvh" }}>
-      {!authenticated && <PublicNav current="overview" />}
-      <Container maxWidth="lg" sx={{ py: { xs: 6, md: 10 } }}>
-        <Stack
-          spacing={2}
-          sx={{ maxWidth: 720, pb: { xs: 4, md: 6 }, borderBottom: "1px solid", borderColor: "divider" }}
-        >
-          <Typography variant="h3" sx={{ fontSize: { xs: 34, md: 44 }, color: "primary.main" }}>
-            oclabo
-          </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ lineHeight: 1.9 }}>
-            チームの決定事項・タスク・出欠・共有ファイル・会話ログを一か所で管理します。すべての変更は履歴に残り、
-            オーナーは任意の操作をロールバックできます。変更はリアルタイムで全員に同期されます。
-          </Typography>
-          <Stack direction="row" spacing={1.5} sx={{ pt: 1 }}>
-            <Button
-              variant="contained"
-              size="large"
-              endIcon={<ArrowForwardIcon />}
-              sx={{ height: 46 }}
-              onClick={() => navigate(authenticated ? "/home" : "/login")}
-            >
-              {authenticated ? "アプリを開く" : "ログイン / 新規登録"}
-            </Button>
-            <Button
-              size="large"
-              sx={{ height: 46, color: "text.secondary" }}
-              onClick={() => navigate("/preview")}
-            >
-              プレビューを見る
-            </Button>
-          </Stack>
-        </Stack>
+      <PublicNav current="overview" />
+      <PageBody authenticated={authenticated} />
+    </Box>
+  );
+}
 
-        <Typography variant="h5" sx={{ mt: { xs: 6, md: 9 }, mb: 2, pb: 1, borderBottom: "1px solid", borderColor: "divider" }}>
-          使い方
+function PageBody({ authenticated }: { authenticated: boolean }) {
+  return (
+    <Container maxWidth="lg" sx={{ py: { xs: 6, md: 10 } }}>
+      <Hero authenticated={authenticated} />
+      {SECTIONS.map((section) => (
+        <Reveal key={section.id}>
+          <Box component="section" id={section.id} sx={{ my: { xs: 6, md: 8 }, scrollMarginTop: 72 }}>
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: "baseline", mb: 1 }}>
+              <Typography sx={{ fontSize: 13, fontWeight: 700, color: "text.secondary", letterSpacing: "0.08em" }}>
+                {section.num}
+              </Typography>
+              <Typography variant="h5">{section.title}</Typography>
+            </Stack>
+            <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
+              {section.body}
+            </Typography>
+            {section.id === "overview-board" && <BoardDemo />}
+            {section.id === "overview-decisions" && <DecisionsDemo />}
+            {section.id === "overview-attendance" && <AttendanceDemo />}
+            {section.id === "overview-logs" && <LogsDemo />}
+            {section.id === "overview-files" && <FilesDemo />}
+            {section.id === "overview-gwm" && <GwmDemo />}
+            {section.id === "overview-history" && <HistoryDemo />}
+            {section.id === "overview-notifications" && <NotificationsDemo />}
+          </Box>
+        </Reveal>
+      ))}
+      <Footer authenticated={authenticated} />
+    </Container>
+  );
+}
+
+/** スクロールでふわっと出現する仕掛け */
+function Reveal({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShown(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.2 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <Box
+      ref={ref}
+      sx={{
+        opacity: shown ? 1 : 0,
+        transform: shown ? "none" : "translateY(16px)",
+        transition: "opacity 600ms ease, transform 600ms ease",
+      }}
+    >
+      {children}
+    </Box>
+  );
+}
+
+function Hero({ authenticated }: { authenticated: boolean }) {
+  return (
+    <Stack sx={{ maxWidth: 720, mb: { xs: 4, md: 6 } }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
+        <Sunameri />
+        <Typography variant="caption" color="text.secondary">
+          チーム用データ包括管理システム
         </Typography>
+      </Stack>
+      <Typography variant="h3" sx={{ mb: 1 }}>
+        oclabo
+      </Typography>
+      <Typography variant="body1" color="text.secondary">
+        チームの決定事項・タスク・出欠・共有ファイル・会話ログを1か所で管理します。
+        すべての変更は履歴に残り、リアルタイムで全員に同期されます。
+      </Typography>
+      <Stack direction="row" spacing={1.5} sx={{ mt: 2 }}>
+        <Button variant="contained" size="large" endIcon={<ArrowForwardIcon />} href={authenticated ? "/home" : "/login"}>
+          {authenticated ? "アプリを開く" : "ログイン / 新規登録"}
+        </Button>
+        <Button size="large" sx={{ color: "text.secondary" }} href="/preview">
+          プレビューを見る
+        </Button>
+      </Stack>
+    </Stack>
+  );
+}
+
+function Footer({ authenticated }: { authenticated: boolean }) {
+  return (
+    <Stack sx={{ mt: 10, pt: 4, borderTop: "1px solid", borderColor: "divider" }} spacing={1.5}>
+      <Typography variant="body1">
+        まずは{authenticated ? "ログインして" : "アカウントを作成して"}使い始めましょう。
+      </Typography>
+      <Button variant="contained" size="large" endIcon={<ArrowForwardIcon />} href={authenticated ? "/home" : "/login"}>
+        {authenticated ? "アプリを開く" : "ログイン / 新規登録"}
+      </Button>
+    </Stack>
+  );
+}
+
+// --- 各機能のデモ。UI は実際のページと同じ構成。 ---
+
+type DemoTask = { title: string; priority: "high" | "medium" | "low"; due?: string; assignee: string; labels: string[] };
+
+const BOARD_SAMPLE: Record<TaskStatus, DemoTask[]> = {
+  todo: [
+    { title: "ロゴの候補を出す", priority: "medium", assignee: "yuta", labels: ["デザイン"] },
+    { title: "会場の下見", priority: "low", due: "11/25", assignee: "未割当", labels: [] },
+  ],
+  doing: [{ title: "メンバーへの依頼をまとめる", priority: "high", due: "11/20", assignee: "branchead", labels: ["依頼"] }],
+  done: [{ title: "キックオフ議事録を共有", priority: "medium", assignee: "yuta", labels: ["議事録", "会議"] }],
+};
+
+function BoardDemo() {
+  const [tasks, setTasks] = useState(BOARD_SAMPLE);
+
+  function advance(title: string, from: TaskStatus) {
+    const order = TASK_STATUSES;
+    const next = order[(order.indexOf(from) + 1) % order.length] ?? "todo";
+    setTasks((current) => {
+      const moved = current[from].find((task) => task.title === title);
+      if (!moved) return current;
+      return {
+        ...current,
+        [from]: current[from].filter((task) => task.title !== title),
+        [next]: [...current[next], moved],
+      };
+    });
+  }
+
+  return (
+    <Box sx={{ display: "flex", gap: 0, alignItems: "flex-start", overflowX: "auto", pb: 2 }}>
+      {TASK_STATUSES.map((status) => (
         <Box
+          key={status}
           sx={{
-            display: "grid",
-            gap: "1px",
-            bgcolor: "divider",
-            border: "1px solid",
+            flex: { xs: "0 0 85%", sm: "0 0 300px" },
+            borderRight: "1px solid",
             borderColor: "divider",
-            gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+            px: 1.5,
+            py: 1.5,
+            "&:last-child": { borderRight: 0 },
           }}
         >
-          {FEATURES.map((feature) => (
-            <Box key={feature.title} sx={{ p: 2.5, bgcolor: "background.paper" }}>
-              <Typography sx={{ fontSize: 16, fontWeight: 700 }}>{feature.title}</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, lineHeight: 1.8 }}>
-                {feature.body}
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              mx: -1.5,
+              px: 1.5,
+              pb: 1,
+              mb: 1.5,
+              borderBottom: "1px solid",
+              borderColor: "divider",
+            }}
+          >
+            <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{TASK_STATUS_LABELS[status]}</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {tasks[status].length}
+            </Typography>
+          </Stack>
+          <Stack spacing={1}>
+            {tasks[status].map((task) => (
+              <Card
+                key={task.title}
+                onClick={() => advance(task.title, status)}
+                title="クリックで次の状態へ"
+                sx={{ p: 1.25, cursor: "pointer", "&:hover": { bgcolor: "action.hover" } }}
+              >
+                <Typography sx={{ fontSize: 14, lineHeight: 1.45 }}>{task.title}</Typography>
+                <Stack direction="row" sx={{ mt: 1, alignItems: "center", columnGap: 1.5, flexWrap: "wrap" }}>
+                  <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.6 }}>
+                    <Box sx={{ width: 8, height: 8, bgcolor: priorityColor[task.priority] }} />
+                    <Typography variant="caption" color="text.secondary">
+                      {PRIORITY_LABELS[task.priority]}
+                    </Typography>
+                  </Box>
+                  {task.due && (
+                    <Typography variant="caption" color="text.secondary">
+                      {task.due}
+                    </Typography>
+                  )}
+                  <Typography variant="caption" color="text.secondary">
+                    {task.assignee}
+                  </Typography>
+                </Stack>
+                {task.labels.length > 0 && (
+                  <Stack direction="row" sx={{ mt: 0.75, gap: 0.5, flexWrap: "wrap" }}>
+                    {task.labels.map((label) => (
+                      <Chip key={label} size="small" label={label} sx={{ height: 20, fontSize: 11 }} />
+                    ))}
+                  </Stack>
+                )}
+              </Card>
+            ))}
+          </Stack>
+          <Typography variant="caption" color="text.disabled" sx={{ display: "block", mt: 1, px: 0.5 }}>
+            デモ: カードをクリックすると状態が進みます
+          </Typography>
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+function DecisionsDemo() {
+  const [pinned, setPinned] = useState(true);
+  return (
+    <Card sx={{ p: 2, maxWidth: 560 }}>
+      <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+        <PushPinIcon fontSize="small" sx={{ color: pinned ? "primary.main" : "text.disabled" }} />
+        <Typography sx={{ fontSize: 16, fontWeight: 600 }}>ロゴは青系で進める</Typography>
+        <Typography variant="caption" color="text.secondary">
+          2026-11-06
+        </Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <Button
+          size="small"
+          startIcon={pinned ? <PushPinIcon /> : <PushPinOutlinedIcon />}
+          onClick={() => setPinned((p) => !p)}
+        >
+          {pinned ? "ピン留め中" : "ピン留め"}
+        </Button>
+      </Stack>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1, lineHeight: 1.7 }}>
+        キックオフでの合意。次回ミーティングで最終案を確認します。
+      </Typography>
+    </Card>
+  );
+}
+
+const ATTENDANCE_COLOR: Record<string, string> = { yes: "success.main", no: "error.main", maybe: "warning.main" };
+
+function AttendanceDemo() {
+  const base = { yes: 3, no: 1, maybe: 1 };
+  const [vote, setVote] = useState<"yes" | "no" | "maybe" | null>("yes");
+  const counts = {
+    yes: base.yes + (vote === "yes" ? 1 : 0),
+    no: base.no + (vote === "no" ? 1 : 0),
+    maybe: base.maybe + (vote === "maybe" ? 1 : 0),
+  };
+  return (
+    <Card sx={{ p: 2, maxWidth: 560 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <CalendarTodayIcon fontSize="small" sx={{ color: "text.secondary" }} />
+        <Typography sx={{ fontSize: 16, fontWeight: 600 }}>次回ミーティング</Typography>
+      </Stack>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        2026-11-20 19:00 @ オンライン
+      </Typography>
+      <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: "center", flexWrap: "wrap" }}>
+        <Chip size="small" icon={<CheckCircleOutlinedIcon />} label={`出席 ${counts.yes}人`} sx={{ color: ATTENDANCE_COLOR.yes }} />
+        <Chip size="small" label={`欠席 ${counts.no}人`} variant="outlined" />
+        <Chip size="small" label={`未定 ${counts.maybe}人`} variant="outlined" />
+      </Stack>
+      <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center" }}>
+          あなたの回答:
+        </Typography>
+        {(["yes", "no", "maybe"] as const).map((value) => (
+          <Chip
+            key={value}
+            size="small"
+            clickable
+            label={{ yes: "出席", no: "欠席", maybe: "未定" }[value]}
+            color={vote === value ? "primary" : "default"}
+            variant={vote === value ? "filled" : "outlined"}
+            onClick={() => setVote((current) => (current === value ? null : value))}
+          />
+        ))}
+      </Stack>
+    </Card>
+  );
+}
+
+const LOG_SAMPLE = [
+  { sender: "yuta", date: "11/03 10:12", body: "リリース準備できた?" },
+  { sender: "mika", date: "11/03 10:15", body: "議事録はあとで共有します" },
+  { sender: "yuta", date: "11/04 09:00", body: "タスクの優先度を見直したほうがいいかも" },
+];
+
+function LogsDemo() {
+  const [query, setQuery] = useState("");
+  const [sender, setSender] = useState("全員");
+  const filtered = LOG_SAMPLE.filter(
+    (log) => (sender === "全員" || log.sender === sender) && (query === "" || log.body.includes(query)),
+  );
+  return (
+    <Card sx={{ p: 2, maxWidth: 560 }}>
+      <InputBase
+        placeholder="キーワードで絞り込み…"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        startAdornment={<SearchIcon fontSize="small" sx={{ mr: 1, color: "text.secondary" }} />}
+        sx={{ border: "1px solid", borderColor: "divider", px: 1, py: 0.5, mb: 1 }}
+      />
+      <Stack direction="row" spacing={0.5} sx={{ mb: 1.5, flexWrap: "wrap" }}>
+        {["全員", "yuta", "mika"].map((name) => (
+          <Chip
+            key={name}
+            size="small"
+            label={name}
+            clickable
+            color={sender === name ? "primary" : "default"}
+            variant={sender === name ? "filled" : "outlined"}
+            onClick={() => setSender(name)}
+          />
+        ))}
+      </Stack>
+      {filtered.map((log) => (
+        <Box key={log.date} sx={{ py: 0.75, borderBottom: "1px solid", borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
+          <Stack direction="row" spacing={1}>
+            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{log.sender}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center" }}>
+              {log.date}
+            </Typography>
+          </Stack>
+          <Typography variant="body2" sx={{ mt: 0.25 }}>
+            {log.body}
+          </Typography>
+        </Box>
+      ))}
+      {filtered.length === 0 && (
+        <Typography variant="body2" color="text.secondary">
+          該当するログはありません
+        </Typography>
+      )}
+    </Card>
+  );
+}
+
+const FILE_SAMPLE = [
+  { filename: "キックオフ議事録.md", kind: "Markdown", labels: ["議事録", "会議"] },
+  { filename: "企画書.md", kind: "Markdown", labels: ["設計"] },
+  { filename: "予算.xlsx", kind: "表", labels: [] },
+];
+
+function FilesDemo() {
+  const [active, setActive] = useState<string>("すべて");
+  const labels = ["すべて", ...new Set(FILE_SAMPLE.flatMap((file) => file.labels))];
+  const visible = active === "すべて" ? FILE_SAMPLE : FILE_SAMPLE.filter((file) => file.labels.includes(active));
+  return (
+    <Box sx={{ maxWidth: 560 }}>
+      <Stack direction="row" spacing={0.5} sx={{ mb: 1.5, flexWrap: "wrap" }}>
+        {labels.map((label) => (
+          <Chip
+            key={label}
+            size="small"
+            label={label}
+            clickable
+            color={active === label ? "primary" : "default"}
+            variant={active === label ? "filled" : "outlined"}
+            onClick={() => setActive(label)}
+          />
+        ))}
+      </Stack>
+      {visible.map((file) => (
+        <Card key={file.filename} sx={{ p: 1.25, mb: 1 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+            <InsertDriveFileOutlinedIcon fontSize="small" sx={{ color: "text.secondary", mt: "2px" }} />
+            <Box>
+              <Typography sx={{ fontSize: 14, lineHeight: 1.45 }}>{file.filename}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {file.kind}
+              </Typography>
+              {file.labels.length > 0 && (
+                <Box sx={{ mt: 0.75 }}>
+                  <LabelChips labels={file.labels} />
+                </Box>
+              )}
+            </Box>
+          </Stack>
+        </Card>
+      ))}
+      {visible.length === 0 && (
+        <Typography variant="body2" color="text.secondary">
+          このラベルのファイルはありません
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+function GwmDemo() {
+  const [copied, setCopied] = useState(false);
+  const sample = "- 実行基盤: Cloudflare Workers + Static Assets\n- DB: D1 (リアルタイム同期は Durable Object 経由)";
+  return (
+    <Box sx={{ maxWidth: 560 }}>
+      <InputBase
+        defaultValue="デプロイ構成について"
+        startAdornment={<SearchIcon fontSize="small" sx={{ mr: 1, color: "text.secondary" }} />}
+        sx={{ border: "1px solid", borderColor: "divider", px: 1, py: 0.5, mb: 1 }}
+      />
+      <Card sx={{ p: 1.5, mb: 1 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.5 }}>
+          企画書.md / 手動ラベル
+        </Typography>
+        <Typography variant="body2" sx={{ whiteSpace: "pre-line" }}>
+          {sample}
+        </Typography>
+      </Card>
+      <Button
+        size="small"
+        variant="outlined"
+        onClick={() => {
+          void navigator.clipboard?.writeText(sample).catch(() => undefined);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1600);
+        }}
+      >
+        {copied ? "コピーしました" : "マークダウンをコピー"}
+      </Button>
+    </Box>
+  );
+}
+
+type HistoryEntry = { id: number; entity: string; action: string };
+
+const HISTORY_INITIAL: HistoryEntry[] = [
+  { id: 1, entity: "決定事項: ロゴは青系で進める", action: "作成" },
+  { id: 2, entity: "タスク: 会場の下見", action: "更新" },
+];
+
+function HistoryDemo() {
+  const [logs, setLogs] = useState<HistoryEntry[]>(HISTORY_INITIAL);
+  const nextId = useRef(3);
+  return (
+    <Box sx={{ maxWidth: 560 }}>
+      <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={() =>
+            setLogs((current) => [...current, { id: nextId.current++, entity: "タスク: ロゴの候補を出す", action: "作成" }])
+          }
+        >
+          タスクを作成する (例)
+        </Button>
+      </Stack>
+      {logs.map((log) => (
+        <Card key={log.id} sx={{ p: 1.5, mb: 1 }}>
+          <Stack direction="row" sx={{ alignItems: "center", gap: 1.5 }}>
+            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+              <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{log.entity}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {log.action} / yuta
               </Typography>
             </Box>
-          ))}
-        </Box>
-
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 6, lineHeight: 1.9 }}>
-          1. メールアドレスか Google で登録し、確認メールのリンクを開きます。<br />
-          2. オーナーが承認すると利用できます。<br />
-          3. グループに割り当てられると、そのチームのボードや決定事項を操作できます。
-        </Typography>
-      </Container>
+          </Stack>
+        </Card>
+      ))}
+      <Button
+        size="small"
+        variant="outlined"
+        startIcon={<RestoreIcon />}
+        disabled={!logs.some((log) => log.action !== "ロールバック")}
+        onClick={() => {
+          const target = [...logs].reverse().find((log) => log.action !== "ロールバック");
+          if (!target) return;
+          setLogs((current) => [
+            ...current,
+            { id: nextId.current++, entity: target.entity, action: "ロールバック" },
+          ]);
+        }}
+      >
+        1つ戻す
+      </Button>
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+        ロールバックも新しい操作として履歴に残ります (実物と同じ挙動)
+      </Typography>
     </Box>
+  );
+}
+
+function NotificationsDemo() {
+  const [items, setItems] = useState<string[]>([]);
+  return (
+    <Card sx={{ p: 2, maxWidth: 560 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
+        <NotificationsIcon fontSize="small" />
+        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>通知</Typography>
+        {items.length > 0 && <Chip size="small" color="error" label={items.length} />}
+        <Box sx={{ flexGrow: 1 }} />
+        <Button size="small" variant="outlined" onClick={() => setItems((current) => [...current, "タスク「会場の下見」の期限が近づいています"])}>
+          変更を起こす (例)
+        </Button>
+        <Button size="small" onClick={() => setItems([])}>
+          すべて既読
+        </Button>
+      </Stack>
+      {items.map((item, i) => (
+        <Box key={`${item}-${i}`} sx={{ py: 0.75, borderTop: "1px solid", borderColor: "divider" }}>
+          <Typography variant="body2">{item}</Typography>
+        </Box>
+      ))}
+      {items.length === 0 && (
+        <Typography variant="body2" color="text.secondary">
+          通知はありません
+        </Typography>
+      )}
+    </Card>
   );
 }
