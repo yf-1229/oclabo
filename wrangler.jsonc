@@ -12,6 +12,12 @@
 			"/api/*"
 		]
 	},
+	"routes": [
+		{
+			"pattern": "oclabo.branchead.com",
+			"custom_domain": true
+		}
+	],
 	"observability": {
 		"enabled": true,
 		"traces": {
@@ -45,7 +51,7 @@
 		}
 	],
 	"vars": {
-		"BETTER_AUTH_URL": "https://oclabo.branchead.workers.dev"
+		"BETTER_AUTH_URL": "https://oclabo.branchead.com"
 	},
 	"ratelimits": [
 		{
