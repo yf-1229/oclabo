@@ -15,10 +15,10 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import { buildAiBundle, type AiFileResult, type AiSearchResponse } from "../shared/ai";
-import type { AppRole } from "../shared/tasks";
 import { api } from "./api";
 import { LabelChips } from "./Labels";
 import { Empty, PageHeader } from "./PageHeader";
+import { usePermissions } from "./permissions";
 
 const SOURCE_LABELS: Record<AiFileResult["source"], string> = {
   manual: "手動ラベル",
@@ -35,13 +35,11 @@ type Suggestion = {
 
 export function GoWithMePage({
   groupId,
-  role,
   aiEnabled,
   version,
   onChanged,
 }: {
   groupId: string;
-  role: AppRole;
   aiEnabled: boolean;
   version: number;
   onChanged: () => void;
@@ -61,7 +59,9 @@ export function GoWithMePage({
   const [confirming, setConfirming] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
 
-  const canManage = role === "owner" || role === "facilitator";
+  const { can } = usePermissions();
+  const canReindex = can("goWithMe.reindex");
+  const canLabel = can("goWithMe.label");
 
   const load = useCallback(async () => {
     try {
@@ -363,7 +363,7 @@ export function GoWithMePage({
                 インデックス済み {indexStatus.indexed}件 / 未処理 {indexStatus.pending}件
               </Typography>
             </Box>
-            {canManage && (
+            {canReindex && (
               <Button
                 startIcon={<RefreshIcon />}
                 onClick={() => void reindex()}
@@ -375,7 +375,7 @@ export function GoWithMePage({
           </Stack>
         </Card>
 
-        {canManage && (
+        {canLabel && (
           <Card sx={{ p: 2 }}>
             <Stack
               direction="row"

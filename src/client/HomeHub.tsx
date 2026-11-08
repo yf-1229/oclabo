@@ -236,7 +236,7 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
         )}
       </Stack>
 
-      <NewsSection role={user.role} />
+      <NewsSection />
     </Box>
   );
 }

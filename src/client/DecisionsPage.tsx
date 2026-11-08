@@ -23,6 +23,7 @@ import { TEXT_LIMITS } from "../shared/limits";
 import { api } from "./api";
 import { LabelChips, LabelEditor } from "./Labels";
 import { Empty, PageHeader } from "./PageHeader";
+import { usePermissions } from "./permissions";
 
 type Editing = { mode: "create" } | { mode: "edit"; decision: Decision } | null;
 
@@ -32,6 +33,7 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
+  const { can } = usePermissions();
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
   const load = useCallback(async () => {
@@ -68,14 +70,16 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
         title="決定事項"
         description="チームで決めたことを時系列で残します"
         action={
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => setEditing({ mode: "create" })}
-            sx={{ height: 38 }}
-          >
-            決定事項
-          </Button>
+          can("decision.create") ? (
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => setEditing({ mode: "create" })}
+              sx={{ height: 38 }}
+            >
+              決定事項
+            </Button>
+          ) : undefined
         }
       />
 
@@ -91,6 +95,7 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
             key={decision.id}
             title="ダブルクリックで編集"
             onDoubleClick={(event) => {
+              if (!can("decision.edit")) return;
               if ((event.target as HTMLElement).closest("button")) return;
               setEditing({ mode: "edit", decision });
             }}
@@ -123,29 +128,35 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
                   </Box>
                 )}
               </Box>
-              <IconButton
-                size="small"
-                aria-label="ピン留め"
-                onClick={() => void togglePin(decision)}
-                color={decision.pinned ? "primary" : "default"}
-              >
-                <PushPinIcon fontSize="small" />
-              </IconButton>
-              <IconButton
-                size="small"
-                aria-label="編集"
-                onClick={() => setEditing({ mode: "edit", decision })}
-              >
-                <EditOutlinedIcon fontSize="small" />
-              </IconButton>
-              <IconButton
-                size="small"
-                aria-label="削除"
-                onClick={() => void remove(decision)}
-                sx={{ color: "text.secondary" }}
-              >
-                <DeleteOutlinedIcon fontSize="small" />
-              </IconButton>
+              {can("decision.edit") && (
+                <IconButton
+                  size="small"
+                  aria-label="ピン留め"
+                  onClick={() => void togglePin(decision)}
+                  color={decision.pinned ? "primary" : "default"}
+                >
+                  <PushPinIcon fontSize="small" />
+                </IconButton>
+              )}
+              {can("decision.edit") && (
+                <IconButton
+                  size="small"
+                  aria-label="編集"
+                  onClick={() => setEditing({ mode: "edit", decision })}
+                >
+                  <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+              )}
+              {can("decision.delete") && (
+                <IconButton
+                  size="small"
+                  aria-label="削除"
+                  onClick={() => void remove(decision)}
+                  sx={{ color: "text.secondary" }}
+                >
+                  <DeleteOutlinedIcon fontSize="small" />
+                </IconButton>
+              )}
             </Stack>
           </Card>
         ))}

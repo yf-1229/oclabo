@@ -23,6 +23,7 @@ import type {
 import { TEXT_LIMITS } from "../shared/limits";
 import { api } from "./api";
 import { Empty, PageHeader } from "./PageHeader";
+import { usePermissions } from "./permissions";
 import { Segmented } from "./Segmented";
 
 type Tab = "messages" | "minutes";
@@ -67,6 +68,7 @@ function MessagesPanel({ version, groupId }: { version: number; groupId: string 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const { can } = usePermissions();
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();
@@ -156,20 +158,28 @@ function MessagesPanel({ version, groupId }: { version: number; groupId: string 
           onChange={(event) => setQ(event.target.value)}
         />
         <Box sx={{ flexGrow: 1 }} />
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".txt,text/plain"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) void upload(file);
-            event.target.value = "";
-          }}
-        />
-        <Button variant="contained" onClick={() => fileInput.current?.click()} sx={{ height: 38 }}>
-          LINE履歴を取り込む
-        </Button>
+        {can("log.import") && (
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".txt,text/plain"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void upload(file);
+                event.target.value = "";
+              }}
+            />
+            <Button
+              variant="contained"
+              onClick={() => fileInput.current?.click()}
+              sx={{ height: 38 }}
+            >
+              LINE履歴を取り込む
+            </Button>
+          </>
+        )}
       </Stack>
 
       {notice && (
@@ -212,6 +222,7 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const { can } = usePermissions();
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();
@@ -252,14 +263,16 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
           onChange={(event) => setQ(event.target.value)}
         />
         <Box sx={{ flexGrow: 1 }} />
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => setOpen(true)}
-          sx={{ height: 38 }}
-        >
-          議事録
-        </Button>
+        {can("log.edit") && (
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => setOpen(true)}
+            sx={{ height: 38 }}
+          >
+            議事録
+          </Button>
+        )}
       </Stack>
 
       {error && (
@@ -285,13 +298,15 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
                   {minute.bodyMarkdown}
                 </Typography>
               </Box>
-              <Button
-                size="small"
-                onClick={() => void remove(minute)}
-                sx={{ color: "text.secondary", minWidth: 0 }}
-              >
-                <DeleteOutlinedIcon fontSize="small" />
-              </Button>
+              {can("log.delete") && (
+                <Button
+                  size="small"
+                  onClick={() => void remove(minute)}
+                  sx={{ color: "text.secondary", minWidth: 0 }}
+                >
+                  <DeleteOutlinedIcon fontSize="small" />
+                </Button>
+              )}
             </Stack>
           </Card>
         ))}

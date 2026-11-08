@@ -211,7 +211,6 @@ export function GroupView({
               {tab === "go-with-me" && (
                 <GoWithMePage
                   groupId={groupId}
-                  role={role}
                   aiEnabled={aiEnabled}
                   version={version}
                   onChanged={onChanged}

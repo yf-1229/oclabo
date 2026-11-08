@@ -12,6 +12,7 @@ import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from "../shared/ta
 import { api } from "./api";
 import { describeError } from "./errors";
 import { MarkdownEditor } from "./MarkdownEditor";
+import { usePermissions } from "./permissions";
 import { SpreadsheetPreview } from "./SpreadsheetPreview";
 
 /** Notion 風の罫線なし入力。 */
@@ -44,6 +45,8 @@ export function FileDetailPage({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const saved = useRef({ filename: "", status: "todo" as TaskStatus, body: "" });
+  const { can } = usePermissions();
+  const canEdit = can("file.edit");
 
   const load = useCallback(async () => {
     try {
@@ -71,6 +74,7 @@ export function FileDetailPage({
 
   const editable = file?.editable ?? false;
   const dirty =
+    canEdit &&
     !!file &&
     (filename !== saved.current.filename ||
       status !== saved.current.status ||
@@ -83,7 +87,7 @@ export function FileDetailPage({
 
   // オートセーブ: 変更を 700ms デバウンスして保存する。
   useEffect(() => {
-    if (!file) return;
+    if (!file || !canEdit) return;
     if (
       filename === saved.current.filename &&
       status === saved.current.status &&
@@ -113,7 +117,7 @@ export function FileDetailPage({
         });
     }, 700);
     return () => clearTimeout(timer);
-  }, [file, filename, status, body, editable, onChanged]);
+  }, [file, filename, status, body, editable, canEdit, onChanged]);
 
   if (!file) {
     return (
@@ -150,28 +154,32 @@ export function FileDetailPage({
         <Typography variant="caption" color="text.secondary">
           {kind}
         </Typography>
-        <Chip
-          size="small"
-          icon={
-            saveState === "error" ? (
-              <CloudOffOutlinedIcon />
-            ) : saveState === "saving" ? undefined : (
-              <CloudDoneOutlinedIcon />
-            )
-          }
-          label={
-            saveState === "error"
-              ? "保存できませんでした"
-              : saveState === "saving"
-                ? "保存中…"
-                : saveState === "saved"
-                  ? "保存しました"
-                  : "オートセーブ"
-          }
-          color={saveState === "error" ? "error" : "default"}
-          variant={saveState === "error" ? "filled" : "outlined"}
-          sx={{ height: 22, fontSize: 11 }}
-        />
+        {canEdit ? (
+          <Chip
+            size="small"
+            icon={
+              saveState === "error" ? (
+                <CloudOffOutlinedIcon />
+              ) : saveState === "saving" ? undefined : (
+                <CloudDoneOutlinedIcon />
+              )
+            }
+            label={
+              saveState === "error"
+                ? "保存できませんでした"
+                : saveState === "saving"
+                  ? "保存中…"
+                  : saveState === "saved"
+                    ? "保存しました"
+                    : "オートセーブ"
+            }
+            color={saveState === "error" ? "error" : "default"}
+            variant={saveState === "error" ? "filled" : "outlined"}
+            sx={{ height: 22, fontSize: 11 }}
+          />
+        ) : (
+          <Chip size="small" label="閲覧のみ" variant="outlined" sx={{ height: 22, fontSize: 11 }} />
+        )}
         <Box sx={{ flexGrow: 1 }} />
         {!file.url && (
           <IconButton
@@ -191,7 +199,7 @@ export function FileDetailPage({
         </Alert>
       )}
 
-      {saveState === "error" && saveError && (
+      {canEdit && saveState === "error" && saveError && (
         <Alert severity="error" sx={{ mb: 1.5 }}>
           {saveError}
         </Alert>
@@ -203,7 +211,13 @@ export function FileDetailPage({
           onChange={(event) => setFilename(event.target.value)}
           placeholder="タイトル"
           fullWidth
-          slotProps={{ htmlInput: { "aria-label": "タイトル", maxLength: TEXT_LIMITS.title } }}
+          slotProps={{
+            htmlInput: {
+              "aria-label": "タイトル",
+              maxLength: TEXT_LIMITS.title,
+              readOnly: !canEdit,
+            },
+          }}
           sx={{
             ...plainInput,
             "& input": { fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" },
@@ -215,6 +229,7 @@ export function FileDetailPage({
             select
             value={status}
             onChange={(event) => setStatus(event.target.value as TaskStatus)}
+            disabled={!canEdit}
             sx={{ ...plainInput, minWidth: 150 }}
             slotProps={{
               select: {
@@ -244,12 +259,21 @@ export function FileDetailPage({
                   本文は {TEXT_LIMITS.documentBody.toLocaleString()} 文字で切り詰められています
                 </Alert>
               )}
-              <MarkdownEditor
-                value={body}
-                onChange={setBody}
-                placeholder="書く…"
-                maxLength={TEXT_LIMITS.documentBody}
-              />
+              {canEdit ? (
+                <MarkdownEditor
+                  value={body}
+                  onChange={setBody}
+                  placeholder="書く…"
+                  maxLength={TEXT_LIMITS.documentBody}
+                />
+              ) : (
+                <Typography
+                  component="div"
+                  sx={{ whiteSpace: "pre-wrap", lineHeight: 1.7, fontSize: 15 }}
+                >
+                  {body || "本文はありません"}
+                </Typography>
+              )}
             </>
           ) : spreadsheet ? (
             <SpreadsheetPreview attachment={file} />

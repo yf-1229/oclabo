@@ -29,6 +29,7 @@ import { describeError } from "./errors";
 import { LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
 import { Empty, PageHeader } from "./PageHeader";
+import { usePermissions } from "./permissions";
 
 const formatSize = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -48,6 +49,7 @@ export function FilesPage({
   const [editing, setEditing] = useState<Attachment | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const input = useRef<HTMLInputElement>(null);
+  const { can } = usePermissions();
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
   const load = useCallback(async () => {
@@ -144,24 +146,28 @@ export function FilesPage({
             >
               Markdownコピー ({selected.size})
             </Button>
-            <input
-              ref={input}
-              type="file"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void upload(file);
-                event.target.value = "";
-              }}
-            />
-            <Button
-              variant="contained"
-              startIcon={<UploadFileOutlinedIcon fontSize="small" />}
-              onClick={() => input.current?.click()}
-              sx={{ height: 38 }}
-            >
-              アップロード
-            </Button>
+            {can("file.upload") && (
+              <>
+                <input
+                  ref={input}
+                  type="file"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void upload(file);
+                    event.target.value = "";
+                  }}
+                />
+                <Button
+                  variant="contained"
+                  startIcon={<UploadFileOutlinedIcon fontSize="small" />}
+                  onClick={() => input.current?.click()}
+                  sx={{ height: 38 }}
+                >
+                  アップロード
+                </Button>
+              </>
+            )}
           </Stack>
         }
       />
@@ -238,15 +244,17 @@ export function FilesPage({
                         size="small"
                         variant="outlined"
                         label={`提案: ${label}`}
-                        onClick={() => setEditing(file)}
+                        onClick={can("file.edit") ? () => setEditing(file) : undefined}
                         sx={{ height: 20, fontSize: 11 }}
                       />
                     ))}
                 </Stack>
               </Box>
-              <IconButton size="small" aria-label="ラベル編集" onClick={() => setEditing(file)}>
-                <EditOutlinedIcon fontSize="small" />
-              </IconButton>
+              {can("file.edit") && (
+                <IconButton size="small" aria-label="ラベル編集" onClick={() => setEditing(file)}>
+                  <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+              )}
               {file.url ? (
                 <Button
                   size="small"
@@ -266,14 +274,16 @@ export function FilesPage({
                   取得
                 </Button>
               )}
-              <IconButton
-                size="small"
-                aria-label="削除"
-                onClick={() => void remove(file)}
-                sx={{ color: "text.secondary" }}
-              >
-                <DeleteOutlinedIcon fontSize="small" />
-              </IconButton>
+              {can("file.delete") && (
+                <IconButton
+                  size="small"
+                  aria-label="削除"
+                  onClick={() => void remove(file)}
+                  sx={{ color: "text.secondary" }}
+                >
+                  <DeleteOutlinedIcon fontSize="small" />
+                </IconButton>
+              )}
             </Stack>
           </Card>
         ))}

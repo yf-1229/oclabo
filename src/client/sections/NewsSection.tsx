@@ -18,19 +18,19 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { News } from "../../shared/domain";
 import { TEXT_LIMITS } from "../../shared/limits";
-import type { AppRole } from "../../shared/tasks";
 import { api } from "../api";
 import { MarkdownEditor } from "../MarkdownEditor";
 import { Empty } from "../PageHeader";
+import { usePermissions } from "../permissions";
 
 type Editing = { mode: "create" } | { mode: "edit"; item: News } | null;
 
 /** お知らせの一覧と編集。/home に埋め込んで使う。 */
-export function NewsSection({ role }: { role: AppRole }) {
+export function NewsSection() {
   const [items, setItems] = useState<News[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
-  const staff = role === "owner" || role === "facilitator";
+  const { can } = usePermissions();
 
   const load = useCallback(async () => {
     try {
@@ -69,7 +69,7 @@ export function NewsSection({ role }: { role: AppRole }) {
       >
         <Typography variant="h6">お知らせ</Typography>
         <Box sx={{ flexGrow: 1 }} />
-        {staff && (
+        {can("news.create") && (
           <Button
             variant="contained"
             size="small"
@@ -113,20 +113,20 @@ export function NewsSection({ role }: { role: AppRole }) {
                   </Typography>
                 )}
               </Box>
-              {staff && (
-                <>
-                  <IconButton size="small" aria-label="編集" onClick={() => setEditing({ mode: "edit", item })}>
-                    <EditOutlinedIcon fontSize="small" />
-                  </IconButton>
-                  <IconButton
-                    size="small"
-                    aria-label="削除"
-                    onClick={() => void remove(item)}
-                    sx={{ color: "text.secondary" }}
-                  >
-                    <DeleteOutlinedIcon fontSize="small" />
-                  </IconButton>
-                </>
+              {can("news.edit") && (
+                <IconButton size="small" aria-label="編集" onClick={() => setEditing({ mode: "edit", item })}>
+                  <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+              )}
+              {can("news.delete") && (
+                <IconButton
+                  size="small"
+                  aria-label="削除"
+                  onClick={() => void remove(item)}
+                  sx={{ color: "text.secondary" }}
+                >
+                  <DeleteOutlinedIcon fontSize="small" />
+                </IconButton>
               )}
             </Stack>
           </Card>

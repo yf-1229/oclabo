@@ -36,7 +36,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { Attachment, Group, MemberSummary } from "../shared/domain";
+import type { Attachment, MemberSummary } from "../shared/domain";
 import { hostOf, isSpreadsheetFile, reorderIds } from "../shared/files";
 import { formatBytes, MAX_FILE_BYTES } from "../shared/limits";
 import {
@@ -53,6 +53,7 @@ import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
 import { PageHeader } from "./PageHeader";
+import { usePermissions } from "./permissions";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -105,7 +106,6 @@ export function Board({
   const [tasks, setTasks] = useState<Task[]>([]);
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [files, setFiles] = useState<Attachment[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -117,21 +117,20 @@ export function Board({
   const [label, setLabel] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const { can } = usePermissions();
 
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
   const load = useCallback(async () => {
     try {
-      const [taskData, memberData, fileData, groupData] = await Promise.all([
+      const [taskData, memberData, fileData] = await Promise.all([
         api<{ tasks: Task[] }>(`/tasks${query}`),
         api<{ members: MemberSummary[] }>("/members"),
         api<{ attachments: Attachment[] }>(`/files${query}`),
-        api<{ groups: Group[] }>("/groups"),
       ]);
       setTasks(taskData.tasks);
       setMembers(memberData.members);
       setFiles(fileData.attachments);
-      setGroups(groupData.groups);
       setError(null);
     } catch {
       setError("タスクを取得できませんでした");
@@ -214,74 +213,86 @@ export function Board({
     return true;
   });
 
-  const addAction = (
-    <>
-      <input
-        ref={fileInput}
-        type="file"
-        hidden
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) void uploadFile(file);
-          event.target.value = "";
-        }}
-      />
-      <Button
-        variant="contained"
-        startIcon={<AddIcon />}
-        onClick={(event) => setAddMenu(event.currentTarget)}
-        sx={{ height: 38, px: 2 }}
-      >
-        追加
-      </Button>
-      <Menu anchorEl={addMenu} open={!!addMenu} onClose={() => setAddMenu(null)}>
-        <MenuItem
-          onClick={() => {
-            setAddMenu(null);
-            setDialog({ mode: "create", status: "todo" });
+  const canCreateTask = can("task.create");
+  const canUploadFile = can("file.upload");
+
+  const addAction =
+    canCreateTask || canUploadFile ? (
+      <>
+        <input
+          ref={fileInput}
+          type="file"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void uploadFile(file);
+            event.target.value = "";
           }}
+        />
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={(event) => setAddMenu(event.currentTarget)}
+          sx={{ height: 38, px: 2 }}
         >
-          <ListItemIcon>
-            <TaskAltIcon fontSize="small" />
-          </ListItemIcon>
-          タスク
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setAddMenu(null);
-            fileInput.current?.click();
-          }}
-        >
-          <ListItemIcon>
-            <UploadFileOutlinedIcon fontSize="small" />
-          </ListItemIcon>
-          ファイル
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setAddMenu(null);
-            void createDocument();
-          }}
-        >
-          <ListItemIcon>
-            <ArticleOutlinedIcon fontSize="small" />
-          </ListItemIcon>
-          文書
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setAddMenu(null);
-            setLinkDialog({ mode: "create" });
-          }}
-        >
-          <ListItemIcon>
-            <LinkOutlinedIcon fontSize="small" />
-          </ListItemIcon>
-          リンク
-        </MenuItem>
-      </Menu>
-    </>
-  );
+          追加
+        </Button>
+        <Menu anchorEl={addMenu} open={!!addMenu} onClose={() => setAddMenu(null)}>
+          {canCreateTask && (
+            <MenuItem
+              onClick={() => {
+                setAddMenu(null);
+                setDialog({ mode: "create", status: "todo" });
+              }}
+            >
+              <ListItemIcon>
+                <TaskAltIcon fontSize="small" />
+              </ListItemIcon>
+              タスク
+            </MenuItem>
+          )}
+          {canUploadFile && (
+            <MenuItem
+              onClick={() => {
+                setAddMenu(null);
+                fileInput.current?.click();
+              }}
+            >
+              <ListItemIcon>
+                <UploadFileOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              ファイル
+            </MenuItem>
+          )}
+          {canUploadFile && (
+            <MenuItem
+              onClick={() => {
+                setAddMenu(null);
+                void createDocument();
+              }}
+            >
+              <ListItemIcon>
+                <ArticleOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              文書
+            </MenuItem>
+          )}
+          {canUploadFile && (
+            <MenuItem
+              onClick={() => {
+                setAddMenu(null);
+                setLinkDialog({ mode: "create" });
+              }}
+            >
+              <ListItemIcon>
+                <LinkOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              リンク
+            </MenuItem>
+          )}
+        </Menu>
+      </>
+    ) : null;
 
   return (
     <Box>
@@ -415,7 +426,6 @@ export function Board({
       <TaskDialog
         state={dialog}
         members={members}
-        groups={groups}
         groupId={groupId ?? null}
         onClose={() => setDialog(null)}
         onSaved={async () => {
@@ -470,6 +480,7 @@ function Column({
 }) {
   const [over, setOver] = useState(false);
   const [dropBefore, setDropBefore] = useState<string | null>(null);
+  const { can } = usePermissions();
 
   return (
     <Box
@@ -489,8 +500,8 @@ function Column({
         const taskId = event.dataTransfer.getData("text/task-id");
         const beforeId = dropBefore;
         setDropBefore(null);
-        if (fileId) onReorderFile(fileId, status, beforeId);
-        else if (taskId) onDrop(taskId, status);
+        if (fileId && can("file.edit")) onReorderFile(fileId, status, beforeId);
+        else if (taskId && can("task.edit")) onDrop(taskId, status);
       }}
       sx={{
         flex: { xs: "0 0 85%", sm: "0 0 320px" },
@@ -567,25 +578,27 @@ function Column({
         )}
       </Stack>
 
-      <Button
-        startIcon={<AddIcon sx={{ fontSize: 18 }} />}
-        onClick={onAdd}
-        sx={{
-          mt: 1,
-          mx: -1.5,
-          justifyContent: "flex-start",
-          color: "text.secondary",
-          fontSize: 13,
-          fontWeight: 500,
-          border: 0,
-          borderTop: "1px solid",
-          borderColor: "divider",
-          px: 1.5,
-          "&:hover": { bgcolor: "action.hover", borderColor: "divider" },
-        }}
-      >
-        タスクを追加
-      </Button>
+      {can("task.create") && (
+        <Button
+          startIcon={<AddIcon sx={{ fontSize: 18 }} />}
+          onClick={onAdd}
+          sx={{
+            mt: 1,
+            mx: -1.5,
+            justifyContent: "flex-start",
+            color: "text.secondary",
+            fontSize: 13,
+            fontWeight: 500,
+            border: 0,
+            borderTop: "1px solid",
+            borderColor: "divider",
+            px: 1.5,
+            "&:hover": { bgcolor: "action.hover", borderColor: "divider" },
+          }}
+        >
+          タスクを追加
+        </Button>
+      )}
     </Box>
   );
 }
@@ -607,6 +620,9 @@ function FileCard({
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [dragging, setDragging] = useState(false);
+  const { can } = usePermissions();
+  const canEdit = can("file.edit");
+  const canDelete = can("file.delete");
   const isLink = file.url !== null;
   const spreadsheet = isSpreadsheetFile(file.filename, file.contentType);
 
@@ -626,7 +642,7 @@ function FileCard({
 
   return (
     <Card
-      draggable
+      draggable={canEdit}
       onClick={(event) => {
         if ((event.target as HTMLElement).closest("button, [role='menuitem']")) return;
         open();
@@ -644,14 +660,14 @@ function FileCard({
       }}
       sx={{
         p: 1.25,
-        cursor: "grab",
+        cursor: canEdit ? "grab" : "pointer",
         opacity: dragging ? 0.4 : 1,
         transition: "background-color 120ms, opacity 120ms, outline-color 120ms",
         outline: before ? "2px solid" : "none",
         outlineColor: "primary.main",
         outlineOffset: -1,
         "&:hover": { bgcolor: "action.hover" },
-        "&:active": { cursor: "grabbing" },
+        "&:active": { cursor: canEdit ? "grabbing" : "pointer" },
       }}
     >
       <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
@@ -681,7 +697,7 @@ function FileCard({
             </Box>
           )}
         </Box>
-        {isLink && (
+        {isLink && (canEdit || canDelete) && (
           <IconButton
             size="small"
             aria-label="リンクメニュー"
@@ -695,28 +711,32 @@ function FileCard({
 
       {isLink && (
         <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-          <MenuItem
-            onClick={() => {
-              setAnchor(null);
-              onEdit(file);
-            }}
-          >
-            <ListItemIcon>
-              <EditOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            編集
-          </MenuItem>
-          <MenuItem
-            onClick={() => {
-              setAnchor(null);
-              onDelete(file.id);
-            }}
-          >
-            <ListItemIcon>
-              <DeleteOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            削除
-          </MenuItem>
+          {canEdit && (
+            <MenuItem
+              onClick={() => {
+                setAnchor(null);
+                onEdit(file);
+              }}
+            >
+              <ListItemIcon>
+                <EditOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              編集
+            </MenuItem>
+          )}
+          {canDelete && (
+            <MenuItem
+              onClick={() => {
+                setAnchor(null);
+                onDelete(file.id);
+              }}
+            >
+              <ListItemIcon>
+                <DeleteOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              削除
+            </MenuItem>
+          )}
         </Menu>
       )}
     </Card>
@@ -937,11 +957,14 @@ function TaskCard({
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [dragging, setDragging] = useState(false);
+  const { can } = usePermissions();
+  const canEdit = can("task.edit");
+  const canDelete = can("task.delete");
   const overdue = !!task.dueDate && task.status !== "done" && task.dueDate < today();
 
   return (
     <Card
-      draggable
+      draggable={canEdit}
       title="クリックで詳細"
       onClick={(event) => {
         if ((event.target as HTMLElement).closest("button, [role='menuitem']")) return;
@@ -955,11 +978,11 @@ function TaskCard({
       onDragEnd={() => setDragging(false)}
       sx={{
         p: 1.25,
-        cursor: "grab",
+        cursor: canEdit ? "grab" : "pointer",
         opacity: dragging ? 0.4 : 1,
         transition: "background-color 120ms, opacity 120ms",
         "&:hover": { bgcolor: "action.hover" },
-        "&:active": { cursor: "grabbing" },
+        "&:active": { cursor: canEdit ? "grabbing" : "pointer" },
       }}
     >
       <Stack direction="row" spacing={0.5} sx={{ alignItems: "flex-start" }}>
@@ -1004,55 +1027,62 @@ function TaskCard({
             </Box>
           )}
         </Box>
-        <IconButton
-          size="small"
-          aria-label="タスクメニュー"
-          onClick={(event) => setAnchor(event.currentTarget)}
-          sx={{ mt: -0.5, mr: -0.5, color: "text.secondary" }}
-        >
-          <MoreHorizIcon fontSize="small" />
-        </IconButton>
+        {(canEdit || canDelete) && (
+          <IconButton
+            size="small"
+            aria-label="タスクメニュー"
+            onClick={(event) => setAnchor(event.currentTarget)}
+            sx={{ mt: -0.5, mr: -0.5, color: "text.secondary" }}
+          >
+            <MoreHorizIcon fontSize="small" />
+          </IconButton>
+        )}
       </Stack>
 
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-        <MenuItem
-          onClick={() => {
-            setAnchor(null);
-            onEdit(task);
-          }}
-        >
-          <ListItemIcon>
-            <EditOutlinedIcon fontSize="small" />
-          </ListItemIcon>
-          編集
-        </MenuItem>
-        {TASK_STATUSES.map((status) => (
+        {canEdit && (
           <MenuItem
-            key={status}
-            disabled={status === task.status}
             onClick={() => {
               setAnchor(null);
-              onMove(task.id, status);
+              onEdit(task);
             }}
           >
             <ListItemIcon>
-              <CheckCircleOutlinedIcon fontSize="small" />
+              <EditOutlinedIcon fontSize="small" />
             </ListItemIcon>
-            「{TASK_STATUS_LABELS[status]}」へ移動
+            編集
           </MenuItem>
-        ))}
-        <MenuItem
-          sx={{ color: "error.main" }}
-          onClick={() => {
-            setAnchor(null);
-            onDelete(task.id);
-          }}
-        >
-          <ListItemIcon>
-            <DeleteOutlinedIcon fontSize="small" sx={{ color: "error.main" }} />
-          </ListItemIcon>
-          削除
-        </MenuItem>
+        )}
+        {canEdit &&
+          TASK_STATUSES.map((status) => (
+            <MenuItem
+              key={status}
+              disabled={status === task.status}
+              onClick={() => {
+                setAnchor(null);
+                onMove(task.id, status);
+              }}
+            >
+              <ListItemIcon>
+                <CheckCircleOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              「{TASK_STATUS_LABELS[status]}」へ移動
+            </MenuItem>
+          ))}
+        {canDelete && (
+          <MenuItem
+            sx={{ color: "error.main" }}
+            onClick={() => {
+              setAnchor(null);
+              onDelete(task.id);
+            }}
+          >
+            <ListItemIcon>
+              <DeleteOutlinedIcon fontSize="small" sx={{ color: "error.main" }} />
+            </ListItemIcon>
+            削除
+          </MenuItem>
+        )}
       </Menu>
     </Card>
   );
@@ -1074,6 +1104,7 @@ function TaskDetailDialog({
   onClose: () => void;
   onEdit: (task: Task) => void;
 }) {
+  const { can } = usePermissions();
   return (
     <Dialog open={!!task} onClose={onClose} fullWidth maxWidth="sm">
       <Stack direction="row" sx={{ alignItems: "flex-start", px: 3, pt: 2.5, gap: 1 }}>
@@ -1134,7 +1165,7 @@ function TaskDetailDialog({
         <Button onClick={onClose} sx={{ color: "text.secondary" }}>
           閉じる
         </Button>
-        {task && (
+        {task && can("task.edit") && (
           <Button
             variant="contained"
             startIcon={<EditOutlinedIcon />}
@@ -1152,14 +1183,12 @@ function TaskDetailDialog({
 function TaskDialog({
   state,
   members,
-  groups,
   groupId,
   onClose,
   onSaved,
 }: {
   state: DialogState;
   members: MemberSummary[];
-  groups: Group[];
   groupId: string | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -1172,7 +1201,6 @@ function TaskDialog({
   const [dueDate, setDueDate] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [labels, setLabels] = useState<string[]>([]);
-  const [targetGroup, setTargetGroup] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1186,9 +1214,8 @@ function TaskDialog({
     setDueDate(task?.dueDate ?? "");
     setAssigneeId(task?.assigneeId ?? "");
     setLabels(task?.labels ?? []);
-    setTargetGroup(task?.groupId ?? groupId ?? "");
     setError(null);
-  }, [state, groupId]);
+  }, [state]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -1203,7 +1230,7 @@ function TaskDialog({
       dueDate: dueDate || null,
       assigneeId: assigneeId || null,
       labels,
-      ...(state.mode === "create" ? { groupId: targetGroup || null } : {}),
+      ...(state.mode === "create" ? { groupId } : {}),
     });
     try {
       if (state.mode === "edit") {
@@ -1366,27 +1393,6 @@ function TaskDialog({
                   </MenuItem>
                 ))}
               </TextField>
-              {state?.mode === "create" && groups.length > 0 && (
-                <TextField
-                  select
-                  value={targetGroup}
-                  onChange={(event) => setTargetGroup(event.target.value)}
-                  sx={{ ...boxedInput, minWidth: 170 }}
-                  slotProps={{
-                    select: {
-                      renderValue: (value) =>
-                        groups.find((group) => group.id === value)?.name,
-                      inputProps: { "aria-label": "グループ" },
-                    },
-                  }}
-                >
-                  {groups.map((group) => (
-                    <MenuItem key={group.id} value={group.id}>
-                      {group.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              )}
             </Stack>
 
             <Box>

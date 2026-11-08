@@ -28,6 +28,7 @@ import {
 import { api } from "./api";
 import { LabelChips, LabelEditor } from "./Labels";
 import { Empty, PageHeader } from "./PageHeader";
+import { usePermissions } from "./permissions";
 
 type Editing = { mode: "create" } | { mode: "edit"; event: CalendarEvent } | null;
 
@@ -47,6 +48,7 @@ export function EventsPage({
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
+  const { can } = usePermissions();
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
   const load = useCallback(async () => {
@@ -94,14 +96,16 @@ export function EventsPage({
         title="出欠"
         description="イベントを作成し、出席・欠席・未定を回答します"
         action={
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => setEditing({ mode: "create" })}
-            sx={{ height: 38 }}
-          >
-            イベント
-          </Button>
+          can("event.create") ? (
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => setEditing({ mode: "create" })}
+              sx={{ height: 38 }}
+            >
+              イベント
+            </Button>
+          ) : undefined
         }
       />
 
@@ -123,6 +127,7 @@ export function EventsPage({
               key={event.id}
               title="ダブルクリックで編集"
               onDoubleClick={(target) => {
+                if (!can("event.edit")) return;
                 if ((target.target as HTMLElement).closest("button")) return;
                 setEditing({ mode: "edit", event });
               }}
@@ -172,34 +177,40 @@ export function EventsPage({
                   </Typography>
                 </Box>
 
-                <IconButton
-                  size="small"
-                  aria-label="編集"
-                  onClick={() => setEditing({ mode: "edit", event })}
-                >
-                  <EditOutlinedIcon fontSize="small" />
-                </IconButton>
-                <IconButton
-                  size="small"
-                  aria-label="削除"
-                  onClick={() => void remove(event)}
-                  sx={{ color: "text.secondary" }}
-                >
-                  <DeleteOutlinedIcon fontSize="small" />
-                </IconButton>
+                {can("event.edit") && (
+                  <IconButton
+                    size="small"
+                    aria-label="編集"
+                    onClick={() => setEditing({ mode: "edit", event })}
+                  >
+                    <EditOutlinedIcon fontSize="small" />
+                  </IconButton>
+                )}
+                {can("event.delete") && (
+                  <IconButton
+                    size="small"
+                    aria-label="削除"
+                    onClick={() => void remove(event)}
+                    sx={{ color: "text.secondary" }}
+                  >
+                    <DeleteOutlinedIcon fontSize="small" />
+                  </IconButton>
+                )}
               </Stack>
 
-              <ButtonGroup size="small" sx={{ mt: 1.5 }}>
-                {ATTENDANCE_STATUSES.map((status) => (
-                  <Button
-                    key={status}
-                    variant={mine?.status === status ? "contained" : "outlined"}
-                    onClick={() => void answer(event.id, status)}
-                  >
-                    {ATTENDANCE_LABELS[status]}
-                  </Button>
-                ))}
-              </ButtonGroup>
+              {can("event.attend") && (
+                <ButtonGroup size="small" sx={{ mt: 1.5 }}>
+                  {ATTENDANCE_STATUSES.map((status) => (
+                    <Button
+                      key={status}
+                      variant={mine?.status === status ? "contained" : "outlined"}
+                      onClick={() => void answer(event.id, status)}
+                    >
+                      {ATTENDANCE_LABELS[status]}
+                    </Button>
+                  ))}
+                </ButtonGroup>
+              )}
             </Card>
           );
         })}
