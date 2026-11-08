@@ -241,7 +241,6 @@ export const tasks = sqliteTable("tasks", {
   status: text("status", { enum: TASK_STATUSES }).notNull().default("todo"),
   priority: text("priority", { enum: PRIORITIES }).notNull().default("medium"),
   dueDate: text("due_date"),
-  assigneeId: text("assignee_id").references(() => user.id),
   position: real("position").notNull(),
   labels: text("labels").notNull().default("[]"),
   groupId: text("group_id"),
@@ -252,6 +251,22 @@ export const tasks = sqliteTable("tasks", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   deletedAt: integer("deleted_at", { mode: "timestamp" }),
 });
+
+export const taskAssignees = sqliteTable(
+  "task_assignees",
+  {
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.userId] }),
+    index("task_assignees_user_idx").on(table.userId),
+  ],
+);
 
 export const groups = sqliteTable("groups", {
   id: text("id").primaryKey(),
