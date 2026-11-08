@@ -142,19 +142,24 @@ export async function labelFiles(
     })
     .from(attachments)
     .where(and(...eligible))
-    .orderBy(asc(attachments.createdAt))
+    .orderBy(asc(sql`coalesce(${attachments.updatedAt}, ${attachments.createdAt})`))
     .limit(MAX_FILES);
 
   const suggestions: LabelResult["suggestions"] = [];
   for (const file of files) {
     const text = await firstText(db, file);
     const next = await suggestForFile(env, user, file, candidates, text);
-    if (next.length === 0) continue;
+    // shortcut: updatedAt を進めて空結果のファイルを後ろに回す。ラベル検査専用の列が必要になったら追加する。
+    const now = new Date();
+    if (next.length === 0) {
+      await db.update(attachments).set({ updatedAt: now }).where(eq(attachments.id, file.id));
+      continue;
+    }
 
     const merged = mergeLabels(parseLabels(file.suggestedLabels), next);
     await db
       .update(attachments)
-      .set({ suggestedLabels: JSON.stringify(merged), updatedAt: new Date() })
+      .set({ suggestedLabels: JSON.stringify(merged), updatedAt: now })
       .where(eq(attachments.id, file.id));
     suggestions.push({ fileId: file.id, filename: file.filename, labels: merged });
   }
