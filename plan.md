@@ -33,6 +33,13 @@
 - 確認後も `role=guest` / `status=pending`。オーナーが `/members` で承認すると `role=member` / `status=active`。
 - `OWNER_EMAIL` のメールは作成時に `owner` かつ `active` (メール確認は必要)。
 - ロール: `owner` / `facilitator` / `member` / `guest`。owner のみメンバー管理・設定・ロールバック。
+- 操作権限は 2 段階で決める。定義の正は `src/shared/permissions.ts`。
+  - 全体設定 (owner): ロールごと・操作ごとの上限を `role_permissions` に保存する。未設定は既定値。
+  - グループ設定 (facilitator / owner): メンバーごとに `view` / `edit` / `manage` を
+    `group_member_levels` に保存する。facilitator はそのグループで常に `manage`。
+  - 実効権限 = 全体設定 ∩ グループ段階。owner は常に全権限、guest はなし。
+  - エクスポートは既定で owner のみ。
+- グループなしのコンテンツは廃止。既存行は `g1` に移行し、`group_id` は必須。
 - 停止 (`suspended`) は即座に API 403。再有効化はオーナーのみ。
 - セッションは httpOnly cookie。全 API で認証と `emailVerified` をチェック。
 
@@ -49,10 +56,14 @@
 - `search_cache` (key, group_id, payload, created_at)
 - `tally_snapshots` (id, form_id, fetched_at, payload)
 - `notifications` (id, user_id, type, payload, read_at)
+- `role_permissions` (role, permission, allowed) — ロール別の操作上限
+- `group_member_levels` (group_id, user_id, level[view|edit|manage]) — グループ内の段階
 - `audit_logs` (id, actor_id, action, entity_type, entity_id, before, after, created_at)
 - `sessions` / `accounts` (better-auth)
 
 論理削除は `deleted_at`。参照は常に `deleted_at IS NULL`。
+`tasks` / `decisions` / `events` / `attachments` / `messages` / `minutes` / `file_chunks` の
+`group_id` は必須 (グループなしのコンテンツは持たない)。
 
 ## リアルタイム同期
 - `GET /api/ws` → TeamRoom DO に接続。
@@ -87,6 +98,7 @@
 8. **LLM ラベリング**: アップロード時に Workers AI (Clef-flash) でラベル候補を生成し、人間が確定。失敗時はキーワード候補。
 9. **Markdown エクスポート**: チェックボックスで対象を選び、時系列の markdown を出力。
 10. **go-with-me**: グループのファイル本文を検索し、関連する抜粋を Markdown でコピーする。D1 の LIKE で候補を絞り、Clef-flash で上位 10 チャンクを並べ替える。24 時間キャッシュし、ユーザーごとに AI をオフできる。手動ラベル付きファイルはラベリングに送らない。
+11. **権限**: 全体設定 (owner) でロール別・操作ごとの上限、グループ設定 (facilitator) でメンバーごとの `閲覧のみ` / `編集可` / `管理可` を設定する。実効権限は両者の積で、mutation は `can()` で判定し拒否は 403。エクスポートは既定で owner のみ。グループなしのコンテンツは廃止し、既存は `g1` に移行する。
 
 ## マイルストーン
 - **M0 足場** (実装済み): Workers + React + D1、better-auth、Resend メール認証、オーナー承認、Kanban の CRUD。完了条件: 登録 → メール確認 → 承認 → タスク操作が通る。
@@ -95,6 +107,7 @@
 - **M3 情報集約** (実装済み): ファイル + Tally + 通知。
 - **M4 自動化** (実装済み): LLM ラベリング + markdown エクスポート。
 - **M5 go-with-me** (実装済み): ファイル本文の検索 + Clef-flash + D1 LIKE + 24h キャッシュ + ユーザーごとの AI オフ + 手動ラベルの尊重。カスタムラベルモデルは Phase 2 で未実装。
+- **M6 権限** (実装済み): `role_permissions` + `group_member_levels` + `src/shared/permissions.ts` の解決器、API / 画面の `can()` 判定、グループ必須化と `g1` への移行。
 
 ## 非目標 (初期)
 - LINE ボットによる自動タスク追加

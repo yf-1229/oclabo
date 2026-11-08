@@ -21,6 +21,7 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 - 新規登録は `guest`/`pending`。owner の承認で `member`/`active` になる。
 - `OWNER_EMAIL` のアカウントだけ作成時に `owner`/`active`。未設定だとオーナーが作れない。
 - `.dev.vars` は gitignore。`BETTER_AUTH_URL` は `.dev.vars` が `wrangler.jsonc` の `vars` を上書きする。
+- 権限は `src/shared/permissions.ts` が正。mutation を追加したら `can()` を呼ぶ。`group_id` は必須。
 
 ## 構造
 - `src/worker/` — Hono の入口 (`index.ts`)、better-auth、middleware、routes、Drizzle スキーマ
@@ -33,9 +34,9 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 API の確認は `npm run dev` を起動して `curl localhost:5173/api/health`。
 
 ## 現状
-M0〜M4 実装済み。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
+M0〜M6 実装済み。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
 リアルタイム同期、出欠、LINE 履歴・議事録、R2 ファイル、Tally、通知、LLM ラベル候補、
-markdown エクスポート。セキュリティ確認は `SECURITY.md`。
+markdown エクスポート、go-with-me、ロール別 + グループ段階の権限。セキュリティ確認は `SECURITY.md`。
 
 - `TEAM_ROOM` (DO) と `FILES` (R2) は `wrangler.jsonc` で定義。ローカルでも動く。
 - mutation 後は `recordAudit` + `broadcast` を呼ぶ。新規 entity を追加するときは
