@@ -59,7 +59,11 @@ async function restore(db: Db, entityType: AuditEntityType, row: Row) {
         description: (row.description as string | null) ?? null,
         status: row.status as "todo" | "doing" | "done",
         priority: row.priority as "high" | "medium" | "low",
-        dueDate: (row.dueDate as string | null) ?? null,
+        dueDate: row.dueDate
+          ? String(row.dueDate).length === 10
+            ? `${row.dueDate}T23:59`
+            : String(row.dueDate)
+          : null,
         position: Number(row.position),
         updatedAt: now,
         deletedAt: null,

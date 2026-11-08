@@ -1,11 +1,11 @@
 import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
-import { news, user } from "../db/schema";
+import { news, notifications, user } from "../db/schema";
 import { scrubUserId, visibleUserIdSet } from "../groups";
 import { requireUser } from "../middleware";
-import { notify } from "../notify";
 import { can } from "../permissions";
+import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { newsInput, newsPatch } from "../validation";
 
@@ -60,11 +60,19 @@ newsRoutes.post("/", async (c) => {
           ne(user.id, c.get("user").id),
         ),
       );
-    for (const recipient of recipients) {
-      await notify(db, recipient.id, "news_posted", {
-        newsId: created.id,
-        title: created.title,
-      });
+    if (recipients.length > 0) {
+      const payload = JSON.stringify({ newsId: created.id, title: created.title });
+      const createdAt = new Date();
+      await db.insert(notifications).values(
+        recipients.map((recipient) => ({
+          id: crypto.randomUUID(),
+          userId: recipient.id,
+          type: "news_posted",
+          payload,
+          createdAt,
+        })),
+      );
+      await broadcast(c.env, { entity: "notification", id: "news", action: "create" });
     }
   } catch {
     // 通知失敗で投稿を失敗させない

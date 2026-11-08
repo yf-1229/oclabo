@@ -1449,6 +1449,7 @@ function TaskDialog({
                 <Button
                   size="small"
                   sx={{ minWidth: 0, px: 0.75 }}
+                  disabled={loadingCandidates}
                   onClick={() => setAssigneeIds(candidates.map((member) => member.id))}
                 >
                   全員
@@ -1458,6 +1459,7 @@ function TaskDialog({
                     key={role}
                     size="small"
                     sx={{ minWidth: 0, px: 0.75 }}
+                    disabled={loadingCandidates}
                     onClick={() => selectRole(role)}
                   >
                     {ROLE_LABELS[role]}

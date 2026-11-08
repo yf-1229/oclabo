@@ -74,7 +74,8 @@ exportRoutes.post("/", async (c) => {
             taskAssignees.taskId,
             taskRows.slice(i, i + 100).map((row) => row.id),
           ),
-        )),
+        )
+        .orderBy(taskAssignees.userId)),
     );
   }
   const assigneesByTask = new Map<string, string[]>();

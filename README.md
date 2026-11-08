@@ -76,7 +76,7 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
   `migrations/0012_task_assignees.sql` で移行済み。
 - 期限は JST の `YYYY-MM-DDTHH:mm`。日付だけの既存値は `T23:59` に補完される。
 - 担当に設定されると `task_assigned`、期限が変わると `task_due_changed` が届く。
-  期限超過 (`task_overdue`) は受信箱を開いたときに遅延生成する。
+  期限が今日です (`task_due`) と期限超過 (`task_overdue`) は受信箱を開いたときに遅延生成する。
 - お知らせを投稿すると、承認済みのメンバー全員 (guest と投稿者を除く) に
   `news_posted` が届く。
 

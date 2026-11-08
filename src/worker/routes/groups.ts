@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
-import { groupMemberLevels, groupMembers, groups, user } from "../db/schema";
+import { groupMemberLevels, groupMembers, groups, taskAssignees, tasks, user } from "../db/schema";
 import { assignedGroupIds, seesAllGroups } from "../groups";
 import { requireOwner, requireUser } from "../middleware";
 import { canManageGroup } from "../permissions";
@@ -149,12 +149,16 @@ groupRoutes.delete("/:id/members/:userId", requireOwner, async (c) => {
   const db = getDb(c.env.DB);
   const groupId = c.req.param("id");
   const userId = c.req.param("userId");
+  const groupTaskIds = db.select({ id: tasks.id }).from(tasks).where(eq(tasks.groupId, groupId));
   await db.batch([
     db.delete(groupMembers).where(
       and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)),
     ),
     db.delete(groupMemberLevels).where(
       and(eq(groupMemberLevels.groupId, groupId), eq(groupMemberLevels.userId, userId)),
+    ),
+    db.delete(taskAssignees).where(
+      and(eq(taskAssignees.userId, userId), inArray(taskAssignees.taskId, groupTaskIds)),
     ),
   ]);
   await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
