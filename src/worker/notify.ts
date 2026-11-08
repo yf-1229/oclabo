@@ -1,4 +1,5 @@
 import { and, eq, isNull, ne } from "drizzle-orm";
+import { nowJst } from "../shared/time";
 import { getDb } from "./db/client";
 import { notifications, taskAssignees, tasks } from "./db/schema";
 
@@ -21,13 +22,12 @@ export async function notify(
 
 /** Create deadline notifications lazily when the user opens their inbox. */
 export async function syncDueNotifications(db: Db, userId: string) {
-  const today = new Date().toISOString().slice(0, 10);
   const assigned = await db
     .select({ taskId: taskAssignees.taskId })
     .from(taskAssignees)
     .where(eq(taskAssignees.userId, userId));
-  const assignedIds = new Set(assigned.map((row) => row.taskId));
-  if (assignedIds.size === 0) return;
+  const ids = new Set(assigned.map((row) => row.taskId));
+  if (ids.size === 0) return;
 
   const due = await db
     .select({ id: tasks.id, title: tasks.title, dueDate: tasks.dueDate })
@@ -45,11 +45,16 @@ export async function syncDueNotifications(db: Db, userId: string) {
     }),
   );
 
+  const now = nowJst();
   for (const task of due) {
-    if (!assignedIds.has(task.id) || !task.dueDate) continue;
-    const dueDay = task.dueDate.slice(0, 10);
-    if (dueDay > today) continue;
-    const type = dueDay < today ? "task_overdue" : "task_due";
+    if (!ids.has(task.id) || !task.dueDate) continue;
+    const type =
+      task.dueDate < now
+        ? "task_overdue"
+        : task.dueDate.slice(0, 10) === now.slice(0, 10)
+          ? "task_due"
+          : null;
+    if (!type) continue;
     const key = `${type}:${task.id}:${task.dueDate}`;
     if (seen.has(key)) continue;
     await notify(db, userId, type, {

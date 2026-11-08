@@ -7,8 +7,8 @@ const bundle: ExportBundle = {
       title: "議事録を共有",
       status: "doing",
       priority: "high",
-      dueDate: "2026-11-10",
-      assigneeId: "u1",
+      dueDate: "2026-11-10T18:00",
+      assigneeIds: ["u1", "u2"],
     },
   ],
   decisions: [{ title: "会議は金曜", body: "毎週金曜に固定", decidedAt: "2026-11-01" }],
@@ -29,6 +29,7 @@ describe("buildMarkdown", () => {
     const markdown = buildMarkdown(["tasks", "events"], bundle);
     expect(markdown).toContain("## タスク");
     expect(markdown).toContain("議事録を共有");
+    expect(markdown).toContain("山田、佐藤");
     expect(markdown).toContain("山田: 出席");
     expect(markdown).toContain("佐藤: 欠席 (出張)");
     expect(markdown).not.toContain("## 議事録");

@@ -1,5 +1,6 @@
 import { ATTENDANCE_LABELS, type AttendanceStatus, type ExportType } from "../shared/domain";
 import { PRIORITY_LABELS, TASK_STATUS_LABELS, type Priority, type TaskStatus } from "../shared/tasks";
+import { formatDue } from "../shared/time";
 
 export type ExportBundle = {
   tasks: Array<{
@@ -7,7 +8,7 @@ export type ExportBundle = {
     status: TaskStatus;
     priority: Priority;
     dueDate: string | null;
-    assigneeId: string | null;
+    assigneeIds: string[];
   }>;
   decisions: Array<{ title: string; body: string; decidedAt: string }>;
   events: Array<{ id: string; title: string; startsAt: string; location: string | null }>;
@@ -26,9 +27,10 @@ function taskSection(bundle: ExportBundle) {
     heading,
     "",
     ...bundle.tasks.map((task) => {
-      const assignee = task.assigneeId ? (bundle.members[task.assigneeId] ?? "不明") : "未割当";
-      const due = task.dueDate ? ` / 期限 ${task.dueDate}` : "";
-      return `- [${TASK_STATUS_LABELS[task.status]}] ${line(task.title)} (${PRIORITY_LABELS[task.priority]} / ${assignee}${due})`;
+      const assignees =
+        task.assigneeIds.map((id) => bundle.members[id] ?? "不明").join("、") || "未割当";
+      const due = task.dueDate ? ` / 期限 ${formatDue(task.dueDate)}` : "";
+      return `- [${TASK_STATUS_LABELS[task.status]}] ${line(task.title)} (${PRIORITY_LABELS[task.priority]} / ${assignees}${due})`;
     }),
     "",
   ].join("\n");

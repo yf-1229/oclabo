@@ -62,9 +62,8 @@ exportRoutes.post("/", async (c) => {
         )
         .orderBy(desc(tasks.createdAt))
     : [];
-  // Task 4 で複数担当のエクスポートに置き換える。それまでは先頭の担当だけ返す。
-  const taskAssigneeRows: Array<typeof taskAssignees.$inferSelect> = [];
   // D1 は 1 クエリ 100 バインドまでなので分割する。
+  const taskAssigneeRows: Array<typeof taskAssignees.$inferSelect> = [];
   for (let i = 0; i < taskRows.length; i += 100) {
     taskAssigneeRows.push(
       ...(await db
@@ -78,13 +77,15 @@ exportRoutes.post("/", async (c) => {
         )),
     );
   }
-  const firstAssignee = new Map<string, string>();
+  const assigneesByTask = new Map<string, string[]>();
   for (const row of taskAssigneeRows) {
-    if (!firstAssignee.has(row.taskId)) firstAssignee.set(row.taskId, row.userId);
+    const ids = assigneesByTask.get(row.taskId) ?? [];
+    ids.push(row.userId);
+    assigneesByTask.set(row.taskId, ids);
   }
 
   const bundle: ExportBundle = {
-    tasks: taskRows.map(({ id, ...row }) => ({ ...row, assigneeId: firstAssignee.get(id) ?? null })),
+    tasks: taskRows.map(({ id, ...row }) => ({ ...row, assigneeIds: assigneesByTask.get(id) ?? [] })),
     decisions: types.includes("decisions")
       ? await db
           .select({ title: decisions.title, body: decisions.body, decidedAt: decisions.decidedAt })
