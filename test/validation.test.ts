@@ -1,6 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { parseTaskInput, parseTaskPatch } from "../src/worker/tasks/validation";
 import { suggestLabelsByKeyword } from "../src/worker/files/labels";
+import { goWithMeSearchInput } from "../src/worker/validation";
 
 describe("suggestLabelsByKeyword", () => {
   test("テキストからキーワードでラベル候補を返す", () => {
@@ -146,5 +147,22 @@ describe("域の入力検証", () => {
     expect(eventInput.safeParse({ title: "x", startsAt: "2026-99-99" }).success).toBe(false);
     expect(eventInput.safeParse({ title: "x", startsAt: "2026-11-06T25:00" }).success).toBe(false);
     expect(eventInput.safeParse({ title: "x", startsAt: "2026-11-06T23:59" }).success).toBe(true);
+  });
+});
+
+describe("goWithMeSearchInput", () => {
+  it("defaults limit and labels", () => {
+    const result = goWithMeSearchInput.safeParse({ query: "予算" });
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject({ labels: [], limit: 20 });
+  });
+
+  it("rejects an empty query and too many labels", () => {
+    expect(goWithMeSearchInput.safeParse({ query: " " }).success).toBe(false);
+    expect(goWithMeSearchInput.safeParse({ query: "", labels: ["予算"] }).success).toBe(true);
+    expect(
+      goWithMeSearchInput.safeParse({ query: "x", labels: Array.from({ length: 11 }, (_, i) => `l${i}`) })
+        .success,
+    ).toBe(false);
   });
 });

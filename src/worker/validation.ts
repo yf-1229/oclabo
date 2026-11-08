@@ -312,5 +312,32 @@ export const newsPatch = z
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "no fields to update" });
 
+export const goWithMeSearchInput = z
+  .object({
+    query: z.string().trim().max(2000).default(""),
+    groupId: z.string().trim().min(1).max(100).nullish().transform((v) => v ?? null),
+    labels: labels.max(10).default([]),
+    limit: z.number().int().min(1).max(50).default(20),
+  })
+  .strict()
+  .refine((value) => value.query.length > 0 || value.labels.length > 0, {
+    message: "query_or_labels_required",
+  });
+
+export const goWithMeReindexInput = z
+  .object({
+    groupId: z.string().trim().min(1).max(100).nullish().transform((v) => v ?? null),
+  })
+  .strict();
+
+export const goWithMeLabelInput = z
+  .object({
+    groupId: z.string().trim().min(1).max(100).nullish().transform((v) => v ?? null),
+    fileIds: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
+    labels: labels.max(10).default([]),
+    force: z.boolean().default(false),
+  })
+  .strict();
+
 export type TaskInput = z.infer<typeof taskInput>;
 export type TaskPatch = z.infer<typeof taskPatch>;

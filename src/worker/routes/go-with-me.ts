@@ -1,0 +1,171 @@
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { Hono } from "hono";
+import { DEFAULT_LABELS } from "../../shared/ai";
+import type { SessionUser } from "../../shared/tasks";
+import { indexFile } from "../ai/index";
+import { searchGoWithMe } from "../ai/search";
+import { getDb } from "../db/client";
+import { attachments } from "../db/schema";
+import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
+import { requireStaff, requireUser } from "../middleware";
+import type { App } from "../types";
+import { goWithMeReindexInput, goWithMeSearchInput } from "../validation";
+
+type Db = ReturnType<typeof getDb>;
+
+function parseLabels(value: string): string[] {
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+async function groupFilter(
+  db: Db,
+  user: SessionUser,
+  groupId: string | null,
+  includeNull: boolean,
+): Promise<SQL | undefined> {
+  if (groupId) {
+    return includeNull
+      ? or(eq(attachments.groupId, groupId), isNull(attachments.groupId))
+      : eq(attachments.groupId, groupId);
+  }
+  if (seesAllGroups(user)) return undefined;
+  const ids = await assignedGroupIds(db, user.id);
+  return ids.length
+    ? or(inArray(attachments.groupId, ids), isNull(attachments.groupId))
+    : isNull(attachments.groupId);
+}
+
+async function countFiles(db: Db, filters: SQL[], indexed: boolean): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(attachments)
+    .where(
+      and(
+        ...filters,
+        indexed ? isNotNull(attachments.indexedAt) : isNull(attachments.indexedAt),
+      ),
+    );
+  return Number(row?.count ?? 0);
+}
+
+export const goWithMeRoutes = new Hono<App>();
+
+goWithMeRoutes.use("*", requireUser);
+
+goWithMeRoutes.get("/labels", async (c) => {
+  const db = getDb(c.env.DB);
+  const user = c.get("user");
+  const groupId = parseGroupId(c.req.query("groupId"));
+  if (groupId && !(await canAccessGroup(db, user, groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const filters = [isNull(attachments.deletedAt)];
+  const group = await groupFilter(db, user, groupId, true);
+  if (group) filters.push(group);
+
+  const rows = await db
+    .select({ labels: attachments.labels })
+    .from(attachments)
+    .where(and(...filters));
+
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    for (const label of parseLabels(row.labels)) {
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+  }
+  const labels = [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ja"));
+
+  return c.json({ labels, defaults: DEFAULT_LABELS });
+});
+
+goWithMeRoutes.get("/status", async (c) => {
+  const db = getDb(c.env.DB);
+  const user = c.get("user");
+  const groupId = parseGroupId(c.req.query("groupId"));
+  if (groupId && !(await canAccessGroup(db, user, groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const filters = [isNull(attachments.deletedAt)];
+  const group = await groupFilter(db, user, groupId, false);
+  if (group) filters.push(group);
+
+  return c.json({
+    indexed: await countFiles(db, filters, true),
+    pending: await countFiles(db, filters, false),
+  });
+});
+
+goWithMeRoutes.post("/search", async (c) => {
+  const parsed = goWithMeSearchInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const db = getDb(c.env.DB);
+  if (parsed.data.groupId && !(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  try {
+    return c.json(await searchGoWithMe(c.env, c.get("user"), parsed.data));
+  } catch (error) {
+    if (error instanceof Error && error.message === "forbidden") {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    throw error;
+  }
+});
+
+goWithMeRoutes.post("/reindex", requireStaff, async (c) => {
+  const parsed = goWithMeReindexInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const db = getDb(c.env.DB);
+  const user = c.get("user");
+  if (parsed.data.groupId && !(await canAccessGroup(db, user, parsed.data.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const filters = [isNull(attachments.deletedAt), isNull(attachments.indexedAt)];
+  const group = await groupFilter(db, user, parsed.data.groupId, false);
+  if (group) filters.push(group);
+
+  const files = await db
+    .select({ id: attachments.id })
+    .from(attachments)
+    .where(and(...filters))
+    .orderBy(asc(attachments.createdAt))
+    .limit(3);
+
+  for (const file of files) await indexFile(c.env, file.id);
+
+  const remaining = await countFiles(db, filters, false);
+  let processed = files.length;
+  if (files.length > 0) {
+    const [stillPending] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(attachments)
+      .where(
+        and(
+          inArray(
+            attachments.id,
+            files.map((file) => file.id),
+          ),
+          isNull(attachments.indexedAt),
+        ),
+      );
+    processed = files.length - Number(stillPending?.count ?? 0);
+  }
+
+  return c.json({ processed, remaining });
+});
