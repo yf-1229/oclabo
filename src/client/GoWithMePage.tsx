@@ -26,7 +26,12 @@ const SOURCE_LABELS: Record<AiFileResult["source"], string> = {
   keyword: "キーワード",
 };
 
-type Suggestion = { fileId: string; filename: string; labels: string[] };
+type Suggestion = {
+  fileId: string;
+  filename: string;
+  labels: string[];
+  confirmed?: string[];
+};
 
 export function GoWithMePage({
   groupId,
@@ -53,6 +58,7 @@ export function GoWithMePage({
   const [cached, setCached] = useState(false);
   const [reindexing, setReindexing] = useState(false);
   const [labeling, setLabeling] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
 
   const canManage = role === "owner" || role === "facilitator";
@@ -238,6 +244,7 @@ export function GoWithMePage({
   }
 
   async function confirmSuggestion(fileId: string, labels: string[]) {
+    setConfirming(fileId);
     setError(null);
     setNotice(null);
     try {
@@ -250,6 +257,34 @@ export function GoWithMePage({
       onChanged();
     } catch {
       setError("ラベルを確定できませんでした");
+    } finally {
+      setConfirming(null);
+    }
+  }
+
+  async function confirmOne(suggestion: Suggestion, label: string) {
+    const next = [...new Set([...(suggestion.confirmed ?? []), label])];
+    setConfirming(suggestion.fileId);
+    setError(null);
+    setNotice(null);
+    try {
+      await api(`/files/${suggestion.fileId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ labels: next }),
+      });
+      setSuggestions((current) =>
+        current.flatMap((item) => {
+          if (item.fileId !== suggestion.fileId) return [item];
+          const labels = item.labels.filter((candidate) => candidate !== label);
+          return labels.length === 0 ? [] : [{ ...item, labels, confirmed: next }];
+        }),
+      );
+      setNotice("ラベルを確定しました");
+      onChanged();
+    } catch {
+      setError("ラベルを確定できませんでした");
+    } finally {
+      setConfirming(null);
     }
   }
 
@@ -366,7 +401,13 @@ export function GoWithMePage({
                 {suggestions.map((suggestion) => (
                   <Box
                     key={suggestion.fileId}
-                    sx={{ p: 1.5, border: "1px solid", borderColor: "divider" }}
+                    sx={{
+                      p: 1.5,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      pointerEvents: confirming === suggestion.fileId ? "none" : "auto",
+                      opacity: confirming === suggestion.fileId ? 0.6 : 1,
+                    }}
                   >
                     <Stack
                       direction="row"
@@ -387,7 +428,12 @@ export function GoWithMePage({
                       </Typography>
                       <Button
                         size="small"
-                        onClick={() => void confirmSuggestion(suggestion.fileId, suggestion.labels)}
+                        onClick={() =>
+                          void confirmSuggestion(suggestion.fileId, [
+                            ...(suggestion.confirmed ?? []),
+                            ...suggestion.labels,
+                          ])
+                        }
                       >
                         すべて確定
                       </Button>
@@ -396,7 +442,7 @@ export function GoWithMePage({
                       <LabelChips
                         labels={[]}
                         suggested={suggestion.labels}
-                        onAccept={(label) => void confirmSuggestion(suggestion.fileId, [label])}
+                        onAccept={(label) => void confirmOne(suggestion, label)}
                       />
                     </Box>
                   </Box>
