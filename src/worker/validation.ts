@@ -61,13 +61,7 @@ export const taskInput = z
       .nullish()
       .transform((v) => v ?? null),
     labels: labels.default([]),
-    groupId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .nullish()
-      .transform((v) => v ?? null),
+    groupId: z.string().trim().min(1).max(100),
   })
   .strict();
 
@@ -90,14 +84,7 @@ export const taskPatch = z
       .transform((v) => v ?? null)
       .optional(),
     labels: labels.optional(),
-    groupId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .nullish()
-      .transform((v) => v ?? null)
-      .optional(),
+    groupId: z.string().trim().min(1).max(100).optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "no fields to update" });
@@ -109,13 +96,7 @@ export const decisionInput = z
     decidedAt: isoDate,
     pinned: z.boolean().default(false),
     labels: labels.default([]),
-    groupId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .nullish()
-      .transform((v) => v ?? null),
+    groupId: z.string().trim().min(1).max(100),
   })
   .strict();
 
@@ -140,13 +121,7 @@ export const eventInput = z
     location: nullableText(TEXT_LIMITS.title),
     description: nullableText(TEXT_LIMITS.taskDescription),
     labels: labels.default([]),
-    groupId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .nullish()
-      .transform((v) => v ?? null),
+    groupId: z.string().trim().min(1).max(100),
   })
   .strict();
 

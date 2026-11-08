@@ -9,13 +9,17 @@ const maxOf = (schema: { safeParse: (v: unknown) => { success: boolean } }, buil
 
 describe("validation limits match shared constants", () => {
   it("task description", () => {
-    maxOf(taskInput, (n) => ({ title: "t", description: "a".repeat(n) }), TEXT_LIMITS.taskDescription);
+    maxOf(
+      taskInput,
+      (n) => ({ title: "t", description: "a".repeat(n), groupId: "g1" }),
+      TEXT_LIMITS.taskDescription,
+    );
   });
 
   it("decision body", () => {
     maxOf(
       decisionInput,
-      (n) => ({ title: "t", body: "a".repeat(n), decidedAt: "2026-01-01" }),
+      (n) => ({ title: "t", body: "a".repeat(n), decidedAt: "2026-01-01", groupId: "g1" }),
       TEXT_LIMITS.decisionBody,
     );
   });

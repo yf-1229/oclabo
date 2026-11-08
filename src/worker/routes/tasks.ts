@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
@@ -13,6 +13,7 @@ import {
 } from "../groups";
 import { requireUser } from "../middleware";
 import { notify } from "../notify";
+import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { parseTaskInput, parseTaskPatch } from "../tasks/validation";
@@ -63,7 +64,7 @@ async function validAssignee(
   return !!member;
 }
 
-/** Group filter for list endpoints: members see only their groups (plus global rows). */
+/** Group filter for list endpoints: members see only their groups. */
 async function groupCondition(
   db: ReturnType<typeof getDb>,
   current: App["Variables"]["user"],
@@ -75,7 +76,7 @@ async function groupCondition(
   }
   if (seesAllGroups(current)) return undefined;
   const ids = await assignedGroupIds(db, current.id);
-  return ids.length ? or(inArray(tasks.groupId, ids), isNull(tasks.groupId)) : isNull(tasks.groupId);
+  return ids.length ? inArray(tasks.groupId, ids) : eq(tasks.groupId, "");
 }
 
 taskRoutes.get("/", async (c) => {
@@ -103,11 +104,11 @@ taskRoutes.post("/", async (c) => {
   }
 
   const db = getDb(c.env.DB);
+  if (!(await can(db, c.get("user"), parsed.data.groupId, "task.create"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
   if (!(await validAssignee(db, c.get("user"), parsed.data.assigneeId))) {
     return c.json({ error: "invalid_assignee" }, 400);
-  }
-  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
-    return c.json({ error: "forbidden" }, 403);
   }
 
   const { labels, ...rest } = parsed.data;
@@ -148,12 +149,13 @@ taskRoutes.patch("/:id", async (c) => {
   const id = c.req.param("id");
   const before = (await currentRow(db, "task", id)) as Row | undefined;
   if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+  if (!(await can(db, c.get("user"), before.groupId, "task.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
   if (
     parsed.data.groupId !== undefined &&
-    !(await canAccessGroup(db, c.get("user"), parsed.data.groupId))
+    parsed.data.groupId !== before.groupId &&
+    !(await can(db, c.get("user"), parsed.data.groupId, "task.edit"))
   ) {
     return c.json({ error: "forbidden" }, 403);
   }
@@ -205,7 +207,7 @@ taskRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
   const before = (await currentRow(db, "task", id)) as Row | undefined;
   if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+  if (!(await can(db, c.get("user"), before.groupId, "task.delete"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
@@ -12,6 +12,7 @@ import {
   visibleUserIdSet,
 } from "../groups";
 import { requireUser } from "../middleware";
+import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { decisionInput, decisionPatch } from "../validation";
@@ -46,9 +47,7 @@ async function groupCondition(
   }
   if (seesAllGroups(current)) return undefined;
   const ids = await assignedGroupIds(db, current.id);
-  return ids.length
-    ? or(inArray(decisions.groupId, ids), isNull(decisions.groupId))
-    : isNull(decisions.groupId);
+  return ids.length ? inArray(decisions.groupId, ids) : eq(decisions.groupId, "");
 }
 
 decisionRoutes.get("/", async (c) => {
@@ -75,7 +74,7 @@ decisionRoutes.post("/", async (c) => {
   }
 
   const db = getDb(c.env.DB);
-  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+  if (!(await can(db, c.get("user"), parsed.data.groupId, "decision.create"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -108,7 +107,7 @@ decisionRoutes.patch("/:id", async (c) => {
   const id = c.req.param("id");
   const before = (await currentRow(db, "decision", id)) as Row | undefined;
   if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+  if (!(await can(db, c.get("user"), before.groupId, "decision.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -135,7 +134,7 @@ decisionRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
   const before = (await currentRow(db, "decision", id)) as Row | undefined;
   if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+  if (!(await can(db, c.get("user"), before.groupId, "decision.delete"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 

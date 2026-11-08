@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
@@ -12,6 +12,7 @@ import {
   visibleUserIdSet,
 } from "../groups";
 import { requireUser } from "../middleware";
+import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { attendanceInput, eventInput, eventPatch } from "../validation";
@@ -46,7 +47,7 @@ async function groupCondition(
   }
   if (seesAllGroups(current)) return undefined;
   const ids = await assignedGroupIds(db, current.id);
-  return ids.length ? or(inArray(events.groupId, ids), isNull(events.groupId)) : isNull(events.groupId);
+  return ids.length ? inArray(events.groupId, ids) : eq(events.groupId, "");
 }
 
 eventRoutes.get("/", async (c) => {
@@ -88,7 +89,7 @@ eventRoutes.post("/", async (c) => {
   }
 
   const db = getDb(c.env.DB);
-  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+  if (!(await can(db, c.get("user"), parsed.data.groupId, "event.create"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -121,7 +122,7 @@ eventRoutes.patch("/:id", async (c) => {
   const id = c.req.param("id");
   const before = (await currentRow(db, "event", id)) as Row | undefined;
   if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+  if (!(await can(db, c.get("user"), before.groupId, "event.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -148,7 +149,7 @@ eventRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
   const before = (await currentRow(db, "event", id)) as Row | undefined;
   if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+  if (!(await can(db, c.get("user"), before.groupId, "event.delete"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -173,7 +174,7 @@ eventRoutes.put("/:id/attendance", async (c) => {
     .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
     .limit(1);
   if (!event) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), event.groupId))) {
+  if (!(await can(db, c.get("user"), event.groupId, "event.attend"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 

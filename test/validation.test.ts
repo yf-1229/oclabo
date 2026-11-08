@@ -17,7 +17,7 @@ describe("suggestLabelsByKeyword", () => {
 
 describe("parseTaskInput", () => {
   test("title を trim し、priority の既定値は medium、status の既定値は todo", () => {
-    const result = parseTaskInput({ title: "  議事録を共有  " });
+    const result = parseTaskInput({ title: "  議事録を共有  ", groupId: "g1" });
     expect(result.success).toBe(true);
     expect(result.data).toEqual({
       title: "議事録を共有",
@@ -27,12 +27,12 @@ describe("parseTaskInput", () => {
       dueDate: null,
       assigneeId: null,
       labels: [],
-      groupId: null,
+      groupId: "g1",
     });
   });
 
   test("作成時に status を指定できる", () => {
-    const result = parseTaskInput({ title: "x", status: "doing" });
+    const result = parseTaskInput({ title: "x", status: "doing", groupId: "g1" });
     expect(result.success).toBe(true);
     expect(result.data?.status).toBe("doing");
   });
@@ -46,8 +46,8 @@ describe("parseTaskInput", () => {
   });
 
   test("dueDate は YYYY-MM-DD のみ受け付ける", () => {
-    expect(parseTaskInput({ title: "x", dueDate: "2026-11-30" }).success).toBe(true);
-    expect(parseTaskInput({ title: "x", dueDate: "2026/11/30" }).success).toBe(false);
+    expect(parseTaskInput({ title: "x", dueDate: "2026-11-30", groupId: "g1" }).success).toBe(true);
+    expect(parseTaskInput({ title: "x", dueDate: "2026/11/30", groupId: "g1" }).success).toBe(false);
   });
 });
 
@@ -75,10 +75,10 @@ describe("域の入力検証", () => {
   test("決定事項は日付と真偽値を検証する", async () => {
     const { decisionInput } = await import("../src/worker/validation");
     expect(
-      decisionInput.safeParse({ title: "方針", decidedAt: "2026-11-06" }).success,
+      decisionInput.safeParse({ title: "方針", decidedAt: "2026-11-06", groupId: "g1" }).success,
     ).toBe(true);
     expect(
-      decisionInput.safeParse({ title: "方針", decidedAt: "2026/11/06" }).success,
+      decisionInput.safeParse({ title: "方針", decidedAt: "2026/11/06", groupId: "g1" }).success,
     ).toBe(false);
   });
 
@@ -142,11 +142,38 @@ describe("域の入力検証", () => {
 
   test("暦に存在しない日付・時刻は拒否する", async () => {
     const { decisionInput, eventInput } = await import("../src/worker/validation");
-    expect(decisionInput.safeParse({ title: "x", decidedAt: "2026-02-31" }).success).toBe(false);
-    expect(decisionInput.safeParse({ title: "x", decidedAt: "2026-11-06" }).success).toBe(true);
-    expect(eventInput.safeParse({ title: "x", startsAt: "2026-99-99" }).success).toBe(false);
-    expect(eventInput.safeParse({ title: "x", startsAt: "2026-11-06T25:00" }).success).toBe(false);
-    expect(eventInput.safeParse({ title: "x", startsAt: "2026-11-06T23:59" }).success).toBe(true);
+    expect(
+      decisionInput.safeParse({ title: "x", decidedAt: "2026-02-31", groupId: "g1" }).success,
+    ).toBe(false);
+    expect(
+      decisionInput.safeParse({ title: "x", decidedAt: "2026-11-06", groupId: "g1" }).success,
+    ).toBe(true);
+    expect(eventInput.safeParse({ title: "x", startsAt: "2026-99-99", groupId: "g1" }).success).toBe(
+      false,
+    );
+    expect(
+      eventInput.safeParse({ title: "x", startsAt: "2026-11-06T25:00", groupId: "g1" }).success,
+    ).toBe(false);
+    expect(
+      eventInput.safeParse({ title: "x", startsAt: "2026-11-06T23:59", groupId: "g1" }).success,
+    ).toBe(true);
+  });
+});
+
+describe("group is required", () => {
+  test("タスク・決定事項・イベントは groupId 必須", async () => {
+    const { decisionInput, eventInput } = await import("../src/worker/validation");
+    expect(parseTaskInput({ title: "x" }).success).toBe(false);
+    expect(parseTaskInput({ title: "x", groupId: null }).success).toBe(false);
+    expect(parseTaskInput({ title: "x", groupId: "g1" }).success).toBe(true);
+    expect(decisionInput.safeParse({ title: "x", decidedAt: "2026-11-08" }).success).toBe(false);
+    expect(
+      decisionInput.safeParse({ title: "x", decidedAt: "2026-11-08", groupId: "g1" }).success,
+    ).toBe(true);
+    expect(eventInput.safeParse({ title: "x", startsAt: "2026-11-08T10:00" }).success).toBe(false);
+    expect(
+      eventInput.safeParse({ title: "x", startsAt: "2026-11-08T10:00", groupId: "g1" }).success,
+    ).toBe(true);
   });
 });
 
