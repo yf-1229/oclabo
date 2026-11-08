@@ -1,9 +1,10 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
-import { news } from "../db/schema";
+import { news, user } from "../db/schema";
 import { scrubUserId, visibleUserIdSet } from "../groups";
 import { requireUser } from "../middleware";
+import { notify } from "../notify";
 import { can } from "../permissions";
 import type { App } from "../types";
 import { newsInput, newsPatch } from "../validation";
@@ -46,6 +47,29 @@ newsRoutes.post("/", async (c) => {
       updatedAt: now,
     })
     .returning();
+  if (!created) return c.json({ error: "internal_error" }, 500);
+
+  try {
+    const recipients = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(
+        and(
+          eq(user.status, "active"),
+          ne(user.role, "guest"),
+          ne(user.id, c.get("user").id),
+        ),
+      );
+    for (const recipient of recipients) {
+      await notify(db, recipient.id, "news_posted", {
+        newsId: created.id,
+        title: created.title,
+      });
+    }
+  } catch {
+    // 通知失敗で投稿を失敗させない
+  }
+
   return c.json({ news: created }, 201);
 });
 

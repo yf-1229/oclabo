@@ -20,6 +20,7 @@ const typeLabels: Record<string, string> = {
   task_due: "期限が今日です",
   task_due_changed: "期限が変更されました",
   task_overdue: "期限を過ぎています",
+  news_posted: "お知らせが投稿されました",
 };
 
 export function NotificationsDrawer({
