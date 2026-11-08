@@ -46,7 +46,8 @@
 
 ## データモデル (D1)
 - `users` (id, email, name, role, status, email_verified, ai_enabled, created_at)
-- `tasks` (id, title, description, status[todo|doing|done], priority[high|medium|low], due_date, assignee_id, position, created_by, created_at, updated_at, deleted_at)
+- `tasks` (id, title, description, status[todo|doing|done], priority[high|medium|low], due_date[YYYY-MM-DDTHH:mm (JST)], position, created_by, created_at, updated_at, deleted_at)
+- `task_assignees` (task_id, user_id) — タスクの担当者 (複数)。`tasks.assignee_id` は旧列で 0012 で移行済み
 - `decisions` (id, title, body, decided_at, pinned, created_by)
 - `events` (id, title, starts_at, ends_at, location, description)
 - `attendance` (event_id, user_id, status[yes|no|maybe], comment)
@@ -56,7 +57,7 @@
 - `file_chunks` (id, file_id, group_id, chunk_index, text, char_count, kind, created_at)
 - `search_cache` (key, group_id, payload, created_at)
 - `tally_snapshots` (id, form_id, fetched_at, payload)
-- `notifications` (id, user_id, type, payload, read_at)
+- `notifications` (id, user_id, type[task_assigned|task_due|task_due_changed|task_overdue|news_posted], payload, read_at)
 - `role_permissions` (role, permission, allowed) — ロール別の操作上限
 - `group_member_levels` (group_id, user_id, level[view|edit|manage]) — グループ内の段階
 - `audit_logs` (id, actor_id, action, entity_type, entity_id, before, after, created_at)
@@ -90,13 +91,13 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 - 全ページ右上に「決定事項」固定ボタン → 最新5件のドロワー
 
 ## 機能と受け入れ条件
-1. **Kanban**: カードに期限・優先度・担当。ドラッグ&ドロップで移動し、他ユーザーへ1秒以内に反映。フィルタは担当・優先度・期限切れ。追加/編集/削除は手動。
+1. **Kanban**: カードに期限 (JST の日時)・優先度・担当 (複数)。ドラッグ&ドロップで移動し、他ユーザーへ1秒以内に反映。フィルタは担当・優先度・期限切れ。追加/編集/削除は手動。
 2. **決定事項**: 一覧・詳細・ピン留め。全ページから最新5件を開ける。
 3. **出欠**: イベント作成、メンバーが yes/no/maybe で回答、集計表示。
 4. **会話ログ・議事録**: LINE のトーク履歴 `.txt` をアップロードして取り込む。日時・送信者・本文に分解して保存し、raw ファイルは R2 に残す。同じファイルはハッシュで重複判定。議事録は markdown 貼り付けまたは `.md`/`.txt` アップロードで作成し、イベントに紐付け可能。期間・送信者・キーワードで絞り込める。
 5. **ファイル**: アップロード (上限 25MB)、一覧、ラベル付け。
 6. **Tally**: 手動更新ボタンで取得、最終取得日時を表示、結果をスナップショット保存。
-7. **通知**: アプリ内通知のみ。タスクの期限・担当変更が対象。
+7. **通知**: アプリ内通知のみ。タスクの担当・期限変更、期限超過、お知らせ投稿が対象。
 8. **LLM ラベリング**: アップロード時に Workers AI (Clef-flash) でラベル候補を生成し、人間が確定。失敗時はキーワード候補。
 9. **Markdown エクスポート**: チェックボックスで対象を選び、時系列の markdown を出力。
 10. **go-with-me**: グループのファイル本文を検索し、関連する抜粋を Markdown でコピーする。D1 の LIKE で候補を絞り、Clef-flash で上位 10 チャンクを並べ替える。24 時間キャッシュし、ユーザーごとに AI をオフできる。手動ラベル付きファイルはラベリングに送らない。
