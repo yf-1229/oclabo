@@ -262,6 +262,20 @@ export const groups = sqliteTable("groups", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
+export const groupMemberLevels = sqliteTable(
+  "group_member_levels",
+  {
+    groupId: text("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    level: text("level", { enum: ["view", "edit", "manage"] }).notNull().default("manage"),
+  },
+  (table) => [primaryKey({ columns: [table.groupId, table.userId] })],
+);
+
 export const groupMembers = sqliteTable(
   "group_members",
   {
@@ -287,3 +301,13 @@ export const news = sqliteTable("news", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   deletedAt: integer("deleted_at", { mode: "timestamp" }),
 });
+
+export const rolePermissions = sqliteTable(
+  "role_permissions",
+  {
+    role: text("role").notNull(),
+    permission: text("permission").notNull(),
+    allowed: integer("allowed", { mode: "boolean" }).notNull().default(false),
+  },
+  (table) => [primaryKey({ columns: [table.role, table.permission] })],
+);
