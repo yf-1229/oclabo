@@ -62,11 +62,31 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
 - ログイン後は `/home` をタブで切り替える (ホーム = 自分のタスク + お知らせ / グループ / オーナーは メンバー / 全体設定)。各タブにアイコン付き。
 - PC では画面幅を全体まで使う (Container を maxWidth={false} + 左右 padding。md 以上は 32px)。
 - 全体設定の Markdown エクスポートはグループ設定側にのみ表示 (ホームの全体設定では非表示)。
-- グループの中身は左の縦タブで ボード / 決定事項 / 出欠 / ログ / ファイル (+ オーナー: 履歴 / メンバー / 設定)。
+- グループの中身は左の縦タブで ボード / 決定事項 / 出欠 / ログ / ファイル / go-with-me (+ オーナー: 履歴 / メンバー / 設定)。
   モバイルでは上部の横スクロールタブになる。
 - ボードのタスク・ファイル・決定事項・イベントにはラベルを付けられ、`/api/labels/suggest` で自動候補を出せる
   (`LLM_API_URL` 未設定時はキーワードのフォールバック)。
 - 文書 (Markdown) は Notion 風のブロックエディタで編集し、入力はオートセーブされる。
+
+## go-with-me (ファイル内容の検索)
+
+グループのファイル本文から関連する抜粋を集め、Markdown としてコピーする。グループ画面の
+「go-with-me」タブで使う。
+
+- 検索は D1 の `LIKE` で候補を絞り、上位 10 チャンク (各 1,000 文字) を Cloudflare Workers AI の
+  Clef-flash で並べ替える。Workers AI が失敗し、`LLM_SYSTEMONE_URL` が設定されていれば
+  Experiential Labs の `/v1/systemone` を試す。どちらも使えないときはキーワードスコアで表示する。
+- 結果は 24 時間 `search_cache` に保存し、ファイルの追加・更新・削除で無効化する。
+- `AI` binding は `wrangler.jsonc` の `"ai": { "binding": "AI" }` で定義済み。API キーは不要。
+  `wrangler.jsonc` を変えたら `npm run types` で `worker-configuration.d.ts` を再生成する。
+- `npm run db:migrate` で `migrations/0010_go_with_me.sql` (`file_chunks` / `search_cache` /
+  `attachments.indexed_at` / `user.ai_enabled`) を適用する。本番は `npm run db:migrate:remote`。
+- Workers Free 前提。Workers AI の無料枠 (10,000 Neurons/日) を超えると Workers AI はエラーを返し、
+  課金は発生しない。その場合はキーワード検索にフォールバックする。
+- ユーザーごとに ホーム → マイ設定 →「AIを使う」でオフにできる。オフのときはキーワード検索のみになり、
+  コピーする抜粋は手動で選ぶ。
+- ラベル一括提案は `labels = '[]'` のファイルだけを対象にする。手動で付けたラベルは上書きせず、
+  ラベリングのために AI へ送らない。
 
 ## 本番デプロイ
 
@@ -85,6 +105,7 @@ npx wrangler secret put TALLY_API_KEY
 npx wrangler secret put TALLY_FORM_ID
 npx wrangler secret put LLM_API_URL
 npx wrangler secret put LLM_API_KEY
+npx wrangler secret put LLM_SYSTEMONE_URL  # go-with-me の第2候補 (未設定なら Workers AI のみ)
 npm run db:migrate:remote
 npm run deploy
 ```
@@ -98,18 +119,21 @@ TeamRoom Durable Object の migration は `wrangler deploy` 時に適用され�
 
 - Tally: `TALLY_API_KEY` と `TALLY_FORM_ID` を設定すると、`/settings` の「更新」で
   `https://api.tally.so/forms/{id}/submissions` を取得してスナップショット保存する。
-- LLM ラベリング: `LLM_API_URL` (と必要なら `LLM_API_KEY`) を設定すると、ファイル名と MIME を送り
-  `{ "labels": string[] }` を受け取って候補にする。未設定なら候補なし。
+- LLM ラベリング: `LLM_API_URL` (と必要なら `LLM_API_KEY`) を設定すると、ラベル候補を外部 API から
+  取得する。未設定時はキーワード候補にフォールバックする。go-with-me のラベル一括提案は
+  Workers AI の Clef-flash を使う。
 
 ## 実装状況
 
-M0〜M4 を実装済み。セキュリティ確認は [`SECURITY.md`](./SECURITY.md)。
+M0〜M5 を実装済み。セキュリティ確認は [`SECURITY.md`](./SECURITY.md)。
 
 - M0: メール認証、オーナー承認、Kanban
 - M1: 決定事項、audit_logs とロールバック、Durable Object によるリアルタイム同期
 - M2: 出欠、メンバー管理、LINE 履歴 (.txt) 取り込み、議事録 (markdown / .md / .txt)
 - M3: R2 ファイル共有 (25MB)、Tally スナップショット、アプリ内通知
 - M4: LLM ラベル候補 (任意設定)、markdown エクスポート
+- M5: go-with-me (ファイル本文の検索、Clef-flash による並べ替え、24h キャッシュ、
+  ユーザーごとの AI オフ、手動ラベルの尊重)
 
 リアルタイム同期は `GET /api/ws` → TeamRoom Durable Object。書き込みは D1 が正で、
 再接続時は各画面が全量を再取得する。

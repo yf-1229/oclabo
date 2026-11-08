@@ -30,7 +30,7 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 - SQL は Drizzle のパラメータバインドのみ。`q` は LIKE のワイルドカード以外に影響しない。
 - 通知・出欠は本人の行だけを更新。他人の通知既読や出欠は変更できない。
 - 監査ログは owner のみ閲覧。ロールバックは「新しい mutation」として記録し、履歴を消さない。
-- 秘密情報は Worker の secret / `.dev.vars` のみ。LLM にはファイル名と MIME だけを送り、本文は送らない。
+- 秘密情報は Worker の secret / `.dev.vars` のみ。本文は Cloudflare Workers AI (Clef-flash, Zero data retention) 内でのみ処理する。Experiential Labs を設定した場合だけ `/v1/systemone` に本文を送る。手動ラベル付きファイルはラベリングのために AI に送らない。
 - React は本文をエスケープして描画し、`dangerouslySetInnerHTML` を使っていない。
 - 500 は汎用 JSON を返し、スタックはサーバーログのみ。
 
@@ -53,7 +53,7 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 
 - 本番では `BETTER_AUTH_SECRET` を 32 バイト以上の乱数にする。
 - `OWNER_EMAIL` を実在のオーナーに設定し、メール確認を完了させる。
-- `TALLY_API_KEY` / `TALLY_FORM_ID` / `LLM_API_URL` / `LLM_API_KEY` は secret で渡す。
+- `TALLY_API_KEY` / `TALLY_FORM_ID` / `LLM_API_URL` / `LLM_API_KEY` / `LLM_SYSTEMONE_URL` は secret で渡す。
 - Resend の送信ドメインを認証する。
 - Cloudflare の WAF / Rate limiting を `/api/auth/*` に追加する。
 - `.dev.vars` と `.wrangler/` を配布物に含めない (`.gitignore` 済み)。
@@ -71,7 +71,7 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 - メンバーは Tally 更新・履歴・管理 API で 403。オーナーは自分を停止できない (400)。
 - 通知: 期限超過と担当変更を生成し、本人のみ既読にできる。read-all も本人のみ。
 - ロールバック: task create の取り消しと復元、attachment labels の復元を実測。
-- LLM ラベリングはモックで確認。送信は filename と MIME のみ。返却値は trim・型検証・10 件上限。
+- 既存の LLM ラベリング (`/api/labels/suggest`) はモックで確認。送信は filename と MIME のみ。返却値は trim・型検証・10 件上限。
 - sign-in の 11 回目で 429 (better-auth rate limit)。
 - Sentry `is:unresolved` (30 日) は 0 件。
 - `npm run typecheck` / `npm test` (17 件) / `npm run build` はすべて成功。

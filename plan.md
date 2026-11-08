@@ -21,7 +21,7 @@
 | ファイル | R2 + 署名付き URL | 本体は D1 に入れない |
 | 認証 | better-auth (D1) + Resend メール認証 | メール確認とオーナー承認を自前で作らない |
 | メール送信 | Resend | Workers から HTTP で送れる |
-| LLM | Experiential Labs API | 指定済み。secret はサーバ側のみ |
+| LLM | Cloudflare Workers AI (Clef-flash) + Experiential Labs フォールバック | 本文検索とラベリング。secret はサーバ側のみ |
 | テスト | Vitest + Playwright (主要導線のみ) | 過剰に厚くしない |
 | パッケージ管理 | npm | 単一アプリ。pnpm は環境に無い |
 
@@ -37,14 +37,16 @@
 - セッションは httpOnly cookie。全 API で認証と `emailVerified` をチェック。
 
 ## データモデル (D1)
-- `users` (id, email, name, role, status, email_verified, created_at)
+- `users` (id, email, name, role, status, email_verified, ai_enabled, created_at)
 - `tasks` (id, title, description, status[todo|doing|done], priority[high|medium|low], due_date, assignee_id, position, created_by, created_at, updated_at, deleted_at)
 - `decisions` (id, title, body, decided_at, pinned, created_by)
 - `events` (id, title, starts_at, ends_at, location, description)
 - `attendance` (event_id, user_id, status[yes|no|maybe], comment)
 - `messages` (id, conversation_id, sender_name, body, sent_at, source_file_key, imported_by)
 - `minutes` (id, title, held_at, event_id, body_markdown, source_file_key, created_by)
-- `attachments` (id, r2_key, filename, content_type, size, labels, uploaded_by)
+- `attachments` (id, r2_key, filename, content_type, size, labels, indexed_at, uploaded_by)
+- `file_chunks` (id, file_id, group_id, chunk_index, text, char_count, kind, created_at)
+- `search_cache` (key, group_id, payload, created_at)
 - `tally_snapshots` (id, form_id, fetched_at, payload)
 - `notifications` (id, user_id, type, payload, read_at)
 - `audit_logs` (id, actor_id, action, entity_type, entity_id, before, after, created_at)
@@ -82,8 +84,9 @@
 5. **ファイル**: アップロード (上限 25MB)、一覧、ラベル付け。
 6. **Tally**: 手動更新ボタンで取得、最終取得日時を表示、結果をスナップショット保存。
 7. **通知**: アプリ内通知のみ。タスクの期限・担当変更が対象。
-8. **LLM ラベリング**: アップロード時に Experiential Labs でラベル候補を生成し、人間が確定。
+8. **LLM ラベリング**: アップロード時に Workers AI (Clef-flash) でラベル候補を生成し、人間が確定。失敗時はキーワード候補。
 9. **Markdown エクスポート**: チェックボックスで対象を選び、時系列の markdown を出力。
+10. **go-with-me**: グループのファイル本文を検索し、関連する抜粋を Markdown でコピーする。D1 の LIKE で候補を絞り、Clef-flash で上位 10 チャンクを並べ替える。24 時間キャッシュし、ユーザーごとに AI をオフできる。手動ラベル付きファイルはラベリングに送らない。
 
 ## マイルストーン
 - **M0 足場** (実装済み): Workers + React + D1、better-auth、Resend メール認証、オーナー承認、Kanban の CRUD。完了条件: 登録 → メール確認 → 承認 → タスク操作が通る。
@@ -91,11 +94,11 @@
 - **M2 チーム運営** (実装済み): 出欠 + メンバー管理 + LINE 履歴/議事録の取り込みと閲覧。
 - **M3 情報集約** (実装済み): ファイル + Tally + 通知。
 - **M4 自動化** (実装済み): LLM ラベリング + markdown エクスポート。
+- **M5 go-with-me** (実装済み): ファイル本文の検索 + Clef-flash + D1 LIKE + 24h キャッシュ + ユーザーごとの AI オフ + 手動ラベルの尊重。カスタムラベルモデルは Phase 2 で未実装。
 
 ## 非目標 (初期)
 - LINE ボットによる自動タスク追加
 - ネイティブアプリ、多言語、チーム外への公開
-- ファイル内容の全文検索
 - LINE API による自動同期 (個人アカウントに公式 API が無いため、手動 `.txt` 取り込みのみ)
 - docx / PDF からの本文抽出 (初期は markdown / txt のみ)
 
@@ -108,7 +111,7 @@
 6. 実際のメンバー数と同時利用のピーク。
 
 ## リスク
-- Experiential Labs / Tally の API 仕様が未確認。M3〜M4 の見積もりは実 API 確認後に確定する。
+- Experiential Labs / Tally の API 仕様が未確認。M3〜M5 の見積もりは実 API 確認後に確定する。
 - LINE のトーク履歴は OS/バージョンで書式が異なる。パーサはベストエフォートとし、raw を R2 に残して再解析できるようにする。
 - D1 の同時書き込みは DO 直列化で緩和するが、DO 単一インスタンスが性能上限になる。規模拡大時に分割を検討。
 
