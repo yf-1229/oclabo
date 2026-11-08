@@ -5,9 +5,9 @@ export const PRIORITIES = ["high", "medium", "low"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
-  todo: "予定",
-  doing: "進行中",
-  done: "完了",
+  todo: "📋 予定",
+  doing: "🚧 進行中",
+  done: "✅ 完了",
 };
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
