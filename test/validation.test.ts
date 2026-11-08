@@ -38,11 +38,13 @@ describe("parseTaskInput", () => {
   });
 
   test("空の title は拒否する", () => {
-    expect(parseTaskInput({ title: "   " }).success).toBe(false);
+    expect(parseTaskInput({ title: "   ", groupId: "g1" }).success).toBe(false);
   });
 
   test("未知のフィールドは拒否する (createdBy の上書き防止)", () => {
-    expect(parseTaskInput({ title: "x", createdBy: "attacker" }).success).toBe(false);
+    expect(parseTaskInput({ title: "x", createdBy: "attacker", groupId: "g1" }).success).toBe(
+      false,
+    );
   });
 
   test("dueDate は YYYY-MM-DD のみ受け付ける", () => {

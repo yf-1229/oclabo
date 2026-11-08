@@ -1375,12 +1375,11 @@ function TaskDialog({
                   slotProps={{
                     select: {
                       renderValue: (value) =>
-                        groups.find((group) => group.id === value)?.name ?? "全体",
+                        groups.find((group) => group.id === value)?.name,
                       inputProps: { "aria-label": "グループ" },
                     },
                   }}
                 >
-                  <MenuItem value="">全体 (グループなし)</MenuItem>
                   {groups.map((group) => (
                     <MenuItem key={group.id} value={group.id}>
                       {group.name}
