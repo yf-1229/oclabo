@@ -69,9 +69,7 @@ async function eventExists(
   groupId: string | null,
 ) {
   if (!eventId) return true;
-  const groupFilter = groupId
-    ? or(isNull(events.groupId), eq(events.groupId, groupId))
-    : undefined;
+  const groupFilter = groupId ? eq(events.groupId, groupId) : undefined;
   const [row] = await db
     .select({ id: events.id })
     .from(events)

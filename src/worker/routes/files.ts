@@ -267,14 +267,17 @@ fileRoutes.patch("/order", async (c) => {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const db = getDb(c.env.DB);
-  const rows = parsed.data.ids.length
-    ? await db
-        .select({ groupId: attachments.groupId })
-        .from(attachments)
-        .where(inArray(attachments.id, parsed.data.ids))
-    : [];
+  // D1 は 1 文 100 パラメータまでなので、id を 100 件ずつに分けてグループを引く。
+  const groupIds = new Set<string | null>();
+  for (let index = 0; index < parsed.data.ids.length; index += 100) {
+    const rows = await db
+      .select({ groupId: attachments.groupId })
+      .from(attachments)
+      .where(inArray(attachments.id, parsed.data.ids.slice(index, index + 100)));
+    for (const row of rows) groupIds.add(row.groupId);
+  }
   // 同じグループの id が並ぶので、グループ単位で 1 回だけ権限を見る。
-  for (const groupId of new Set(rows.map((row) => row.groupId))) {
+  for (const groupId of groupIds) {
     if (!(await can(db, c.get("user"), groupId, "file.edit"))) {
       return c.json({ error: "forbidden" }, 403);
     }
