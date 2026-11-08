@@ -1,3 +1,5 @@
+import { beginBusy } from "./busy";
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -14,14 +16,19 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set("content-type", "application/json");
   }
 
-  const res = await fetch(`/api${path}`, { ...init, headers });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as {
-      error?: string;
-      issues?: Array<{ path: Array<string | number>; message: string }>;
-    } | null;
-    throw new ApiError(res.status, body?.error ?? "request_failed", body?.issues ?? []);
-  }
+  const end = beginBusy();
+  try {
+    const res = await fetch(`/api${path}`, { ...init, headers });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as {
+        error?: string;
+        issues?: Array<{ path: Array<string | number>; message: string }>;
+      } | null;
+      throw new ApiError(res.status, body?.error ?? "request_failed", body?.issues ?? []);
+    }
 
-  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+    return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+  } finally {
+    end();
+  }
 }
