@@ -48,6 +48,7 @@ import {
   type Task,
   type TaskStatus,
 } from "../shared/tasks";
+import { nowJst, toDateTimeInput } from "../shared/time";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
@@ -61,6 +62,12 @@ const priorityColor: Record<Priority, string> = {
   high: "#B3453A",
   medium: "#B4771E",
   low: "#8E8B7E",
+};
+
+const ROLE_LABELS: Record<MemberSummary["role"], string> = {
+  owner: "オーナー",
+  facilitator: "ファシリテーター",
+  member: "メンバー",
 };
 
 /** Notion 風の罫線なし入力。ラベルは placeholder で示す。 */
@@ -1202,6 +1209,8 @@ function TaskDialog({
   const [status, setStatus] = useState<TaskStatus>("todo");
   const [dueDate, setDueDate] = useState("");
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  const [candidates, setCandidates] = useState<MemberSummary[]>([]);
+  const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [labels, setLabels] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1213,11 +1222,49 @@ function TaskDialog({
     setDescription(task?.description ?? "");
     setPriority(task?.priority ?? "medium");
     setStatus(task?.status ?? (state.mode === "create" ? state.status : "todo"));
-    setDueDate(task?.dueDate ?? "");
+    setDueDate(toDateTimeInput(task?.dueDate ?? null));
     setAssigneeIds(task?.assigneeIds ?? []);
     setLabels(task?.labels ?? []);
     setError(null);
   }, [state]);
+
+  useEffect(() => {
+    if (!state || state.mode === "view") return;
+    let cancelled = false;
+    // 取得に失敗したらボードのメンバー一覧をそのまま使う
+    setCandidates(members);
+    setLoadingCandidates(true);
+    api<{ members: MemberSummary[] }>(
+      `/members${groupId ? `?groupId=${encodeURIComponent(groupId)}` : ""}`,
+    )
+      .then((data) => {
+        if (!cancelled) setCandidates(data.members);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingCandidates(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state, groupId, members]);
+
+  function setQuickDue(kind: "today" | "tomorrow" | "weekend" | "none") {
+    if (kind === "none") {
+      setDueDate("");
+      return;
+    }
+    const [date = "", time = ""] = dueDate.split("T");
+    const [year = 0, month = 0, day = 0] = (date || nowJst().slice(0, 10)).split("-").map(Number);
+    const at = new Date(Date.UTC(year, month - 1, day));
+    const add = kind === "today" ? 0 : kind === "tomorrow" ? 1 : (6 - at.getUTCDay() + 7) % 7;
+    at.setUTCDate(at.getUTCDate() + add);
+    setDueDate(`${at.toISOString().slice(0, 10)}T${time || "18:00"}`);
+  }
+
+  function selectRole(role: MemberSummary["role"]) {
+    setAssigneeIds(candidates.filter((member) => member.role === role).map((member) => member.id));
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -1297,15 +1344,35 @@ function TaskDialog({
 
             <Divider />
 
+            <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", rowGap: 0.75 }}>
+              {(
+                [
+                  ["today", "今日"],
+                  ["tomorrow", "明日"],
+                  ["weekend", "今週末"],
+                  ["none", "なし"],
+                ] as const
+              ).map(([kind, text]) => (
+                <Chip
+                  key={kind}
+                  size="small"
+                  variant="outlined"
+                  label={text}
+                  onClick={() => setQuickDue(kind)}
+                  sx={{ borderColor: "divider" }}
+                />
+              ))}
+            </Stack>
+
             <Stack
               direction="row"
               sx={{ flexWrap: "wrap", gap: 1, alignItems: "center" }}
             >
               <TextField
-                type="date"
+                type="datetime-local"
                 value={dueDate}
                 onChange={(event) => setDueDate(event.target.value)}
-                sx={{ ...boxedInput, minWidth: 176 }}
+                sx={{ ...boxedInput, minWidth: 210 }}
                 slotProps={{
                   htmlInput: { "aria-label": "期限" },
                   input: {
@@ -1370,34 +1437,79 @@ function TaskDialog({
                   </MenuItem>
                 ))}
               </TextField>
-              <TextField
-                select
-                value={assigneeIds[0] ?? ""}
-                onChange={(event) =>
-                  setAssigneeIds(event.target.value ? [event.target.value] : [])
-                }
-                sx={{ ...boxedInput, minWidth: 170 }}
-                slotProps={{
-                  select: {
-                    renderValue: (value) =>
-                      members.find((member) => member.id === value)?.name ?? "未割当",
-                    inputProps: { "aria-label": "担当" },
-                  },
-                  input: {
-                    startAdornment: (
-                      <PersonOutlinedIcon sx={{ fontSize: 18, mr: 1, color: "text.secondary" }} />
-                    ),
-                  },
+            </Stack>
+
+            <Box>
+              <Stack
+                direction="row"
+                sx={{ alignItems: "center", flexWrap: "wrap", columnGap: 1, rowGap: 0.5, mb: 0.75 }}
+              >
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                  担当
+                </Typography>
+                <Button
+                  size="small"
+                  sx={{ minWidth: 0, px: 0.75 }}
+                  onClick={() => setAssigneeIds(candidates.map((member) => member.id))}
+                >
+                  全員
+                </Button>
+                {(["owner", "facilitator", "member"] as const).map((role) => (
+                  <Button
+                    key={role}
+                    size="small"
+                    sx={{ minWidth: 0, px: 0.75 }}
+                    onClick={() => selectRole(role)}
+                  >
+                    {ROLE_LABELS[role]}
+                  </Button>
+                ))}
+                <Button
+                  size="small"
+                  sx={{ minWidth: 0, px: 0.75 }}
+                  onClick={() => setAssigneeIds([])}
+                >
+                  クリア
+                </Button>
+              </Stack>
+              <Box
+                sx={{
+                  border: "1px solid",
+                  borderColor: "divider",
+                  maxHeight: 200,
+                  overflow: "auto",
+                  px: 1,
+                  py: 0.5,
                 }}
               >
-                <MenuItem value="">未割当</MenuItem>
-                {members.map((member) => (
-                  <MenuItem key={member.id} value={member.id}>
-                    {member.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Stack>
+                {candidates.length === 0 ? (
+                  <Typography variant="caption" color="text.secondary">
+                    {loadingCandidates ? "読み込み中..." : "候補がありません"}
+                  </Typography>
+                ) : (
+                  candidates.map((member) => (
+                    <FormControlLabel
+                      key={member.id}
+                      sx={{ display: "flex", ml: 0 }}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={assigneeIds.includes(member.id)}
+                          onChange={(event) =>
+                            setAssigneeIds((prev) =>
+                              event.target.checked
+                                ? [...prev, member.id]
+                                : prev.filter((id) => id !== member.id),
+                            )
+                          }
+                        />
+                      }
+                      label={`${member.name} (${ROLE_LABELS[member.role]})`}
+                    />
+                  ))
+                )}
+              </Box>
+            </Box>
 
             <Box>
               <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mb: 1 }}>
