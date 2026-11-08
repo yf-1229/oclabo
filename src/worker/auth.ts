@@ -109,6 +109,7 @@ function build(env: Bindings) {
       additionalFields: {
         role: { type: "string", required: false, defaultValue: "member", input: false },
         status: { type: "string", required: false, defaultValue: "pending", input: false },
+        aiEnabled: { type: "boolean", required: false, defaultValue: true, input: false },
       },
     },
     databaseHooks: {

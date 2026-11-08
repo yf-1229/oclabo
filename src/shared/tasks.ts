@@ -43,4 +43,5 @@ export type SessionUser = {
   role: AppRole;
   status: "pending" | "active" | "suspended";
   emailVerified: boolean;
+  aiEnabled: boolean;
 };

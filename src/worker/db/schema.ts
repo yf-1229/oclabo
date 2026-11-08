@@ -1,4 +1,12 @@
-import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import { PRIORITIES, TASK_STATUSES } from "../../shared/tasks";
 
 export const user = sqliteTable("user", {
@@ -13,6 +21,7 @@ export const user = sqliteTable("user", {
   status: text("status", { enum: ["pending", "active", "suspended"] })
     .notNull()
     .default("pending"),
+  aiEnabled: integer("ai_enabled", { mode: "boolean" }).notNull().default(true),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
@@ -156,7 +165,43 @@ export const attachments = sqliteTable("attachments", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }),
   deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  indexedAt: integer("indexed_at", { mode: "timestamp" }),
 });
+
+export const fileChunks = sqliteTable(
+  "file_chunks",
+  {
+    id: text("id").primaryKey(),
+    fileId: text("file_id")
+      .notNull()
+      .references(() => attachments.id, { onDelete: "cascade" }),
+    groupId: text("group_id"),
+    chunkIndex: integer("chunk_index").notNull(),
+    text: text("text").notNull(),
+    charCount: integer("char_count").notNull(),
+    kind: text("kind", { enum: ["body", "metadata"] }).notNull().default("body"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("file_chunks_file_chunk_idx").on(table.fileId, table.chunkIndex),
+    index("file_chunks_file_idx").on(table.fileId),
+    index("file_chunks_group_idx").on(table.groupId),
+  ],
+);
+
+export const searchCache = sqliteTable(
+  "search_cache",
+  {
+    key: text("key").primaryKey(),
+    groupId: text("group_id"),
+    payload: text("payload").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    index("search_cache_group_idx").on(table.groupId),
+    index("search_cache_created_idx").on(table.createdAt),
+  ],
+);
 
 export const tallySnapshots = sqliteTable("tally_snapshots", {
   id: text("id").primaryKey(),
