@@ -26,13 +26,8 @@ async function groupFilter(
   db: Db,
   user: SessionUser,
   groupId: string | null,
-  includeNull: boolean,
 ): Promise<SQL | undefined> {
-  if (groupId) {
-    return includeNull
-      ? or(eq(attachments.groupId, groupId), isNull(attachments.groupId))
-      : eq(attachments.groupId, groupId);
-  }
+  if (groupId) return or(eq(attachments.groupId, groupId), isNull(attachments.groupId));
   if (seesAllGroups(user)) return undefined;
   const ids = await assignedGroupIds(db, user.id);
   return ids.length
@@ -66,7 +61,7 @@ goWithMeRoutes.get("/labels", async (c) => {
   }
 
   const filters = [isNull(attachments.deletedAt)];
-  const group = await groupFilter(db, user, groupId, true);
+  const group = await groupFilter(db, user, groupId);
   if (group) filters.push(group);
 
   const rows = await db
@@ -96,7 +91,7 @@ goWithMeRoutes.get("/status", async (c) => {
   }
 
   const filters = [isNull(attachments.deletedAt)];
-  const group = await groupFilter(db, user, groupId, false);
+  const group = await groupFilter(db, user, groupId);
   if (group) filters.push(group);
 
   return c.json({
@@ -137,7 +132,7 @@ goWithMeRoutes.post("/reindex", requireStaff, async (c) => {
   }
 
   const filters = [isNull(attachments.deletedAt), isNull(attachments.indexedAt)];
-  const group = await groupFilter(db, user, parsed.data.groupId, false);
+  const group = await groupFilter(db, user, parsed.data.groupId);
   if (group) filters.push(group);
 
   const files = await db

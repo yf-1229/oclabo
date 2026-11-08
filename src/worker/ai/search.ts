@@ -91,7 +91,7 @@ function like(column: SQLWrapper, pattern: string): SQL {
 }
 
 function chunkGroupFilter(groupId: string | null, groupIds: string[] | null): SQL | undefined {
-  if (groupId) return eq(fileChunks.groupId, groupId);
+  if (groupId) return or(eq(fileChunks.groupId, groupId), isNull(fileChunks.groupId));
   if (groupIds === null) return undefined;
   return groupIds.length
     ? or(inArray(fileChunks.groupId, groupIds), isNull(fileChunks.groupId))
@@ -102,7 +102,7 @@ function attachmentGroupFilter(
   groupId: string | null,
   groupIds: string[] | null,
 ): SQL | undefined {
-  if (groupId) return eq(attachments.groupId, groupId);
+  if (groupId) return or(eq(attachments.groupId, groupId), isNull(attachments.groupId));
   if (groupIds === null) return undefined;
   return groupIds.length
     ? or(inArray(attachments.groupId, groupIds), isNull(attachments.groupId))
