@@ -159,13 +159,7 @@ export const minuteInput = z
       .nullish()
       .transform((v) => v ?? null),
     bodyMarkdown: z.string().min(1).max(TEXT_LIMITS.minuteBody),
-    groupId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .nullish()
-      .transform((v) => v ?? null),
+    groupId: z.string().trim().min(1).max(100),
   })
   .strict();
 
@@ -196,13 +190,7 @@ export const fileDocumentInput = z
   .object({
     filename: title,
     bodyMarkdown: z.string().max(TEXT_LIMITS.documentBody).default(""),
-    groupId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .nullish()
-      .transform((v) => v ?? null),
+    groupId: z.string().trim().min(1).max(100),
   })
   .strict();
 
@@ -212,13 +200,7 @@ export const fileLinkInput = z
     url: httpUrl,
     status: z.enum(TASK_STATUSES).default("todo"),
     labels: labels.default([]),
-    groupId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .nullish()
-      .transform((v) => v ?? null),
+    groupId: z.string().trim().min(1).max(100),
   })
   .strict();
 
@@ -297,7 +279,7 @@ export const newsPatch = z
 export const goWithMeSearchInput = z
   .object({
     query: z.string().trim().max(2000).default(""),
-    groupId: z.string().trim().min(1).max(100).nullish().transform((v) => v ?? null),
+    groupId: z.string().trim().min(1).max(100),
     labels: labels.max(10).default([]),
     limit: z.number().int().min(1).max(50).default(20),
   })
@@ -308,13 +290,13 @@ export const goWithMeSearchInput = z
 
 export const goWithMeReindexInput = z
   .object({
-    groupId: z.string().trim().min(1).max(100).nullish().transform((v) => v ?? null),
+    groupId: z.string().trim().min(1).max(100),
   })
   .strict();
 
 export const goWithMeLabelInput = z
   .object({
-    groupId: z.string().trim().min(1).max(100).nullish().transform((v) => v ?? null),
+    groupId: z.string().trim().min(1).max(100),
     fileIds: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
     labels: labels.max(10).default([]),
     force: z.boolean().default(false),

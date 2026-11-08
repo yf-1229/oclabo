@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { DEFAULT_LABELS, mergeLabels, pickCandidateLabels } from "../../shared/ai";
 import type { SessionUser } from "../../shared/tasks";
 import { getDb } from "../db/client";
@@ -43,12 +43,10 @@ async function groupFilter(
   user: SessionUser,
   groupId: string | null,
 ): Promise<SQL | undefined> {
-  if (groupId) return or(eq(attachments.groupId, groupId), isNull(attachments.groupId));
+  if (groupId) return eq(attachments.groupId, groupId);
   if (seesAllGroups(user)) return undefined;
   const ids = await assignedGroupIds(db, user.id);
-  return ids.length
-    ? or(inArray(attachments.groupId, ids), isNull(attachments.groupId))
-    : isNull(attachments.groupId);
+  return ids.length ? inArray(attachments.groupId, ids) : eq(attachments.groupId, "");
 }
 
 /** Group labels by frequency; ties are ordered like GET /labels. */

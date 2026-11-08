@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteFileChunks, indexFile } from "../ai/index";
 import { currentRow, recordAudit } from "../audit";
@@ -16,6 +16,7 @@ import {
   visibleUserIdSet,
 } from "../groups";
 import { requireUser } from "../middleware";
+import { can } from "../permissions";
 import { uploadRateLimited } from "../ratelimit";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -87,9 +88,7 @@ fileRoutes.get("/", async (c) => {
     group = eq(attachments.groupId, groupId);
   } else if (!seesAllGroups(c.get("user"))) {
     const ids = await assignedGroupIds(db, c.get("user").id);
-    group = ids.length
-      ? or(inArray(attachments.groupId, ids), isNull(attachments.groupId))
-      : isNull(attachments.groupId);
+    group = ids.length ? inArray(attachments.groupId, ids) : eq(attachments.groupId, "");
   }
 
   const filters = [isNull(attachments.deletedAt)];
@@ -144,8 +143,9 @@ fileRoutes.post("/", async (c) => {
   const id = crypto.randomUUID();
   const r2Key = `attachments/${id}`;
   const groupId = parseGroupId(form?.get("groupId"));
+  if (!groupId) return c.json({ error: "group_required" }, 400);
   const db = getDb(c.env.DB);
-  if (!(await canAccessGroup(db, c.get("user"), groupId))) {
+  if (!(await can(db, c.get("user"), groupId, "file.upload"))) {
     return c.json({ error: "forbidden" }, 403);
   }
   await c.env.FILES.put(r2Key, file.stream(), {
@@ -190,13 +190,13 @@ fileRoutes.post("/document", async (c) => {
   }
   const id = crypto.randomUUID();
   const r2Key = `attachments/${id}`;
-  await putBody(c.env, r2Key, parsed.data.bodyMarkdown);
 
   const now = new Date();
   const db = getDb(c.env.DB);
-  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+  if (!(await can(db, c.get("user"), parsed.data.groupId, "file.upload"))) {
     return c.json({ error: "forbidden" }, 403);
   }
+  await putBody(c.env, r2Key, parsed.data.bodyMarkdown);
   const [created] = await db
     .insert(attachments)
     .values({
@@ -231,7 +231,7 @@ fileRoutes.post("/link", async (c) => {
   }
   const now = new Date();
   const db = getDb(c.env.DB);
-  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+  if (!(await can(db, c.get("user"), parsed.data.groupId, "file.upload"))) {
     return c.json({ error: "forbidden" }, 403);
   }
   const [created] = await db
@@ -267,15 +267,15 @@ fileRoutes.patch("/order", async (c) => {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const db = getDb(c.env.DB);
-  if (!seesAllGroups(c.get("user"))) {
-    const rows = parsed.data.ids.length
-      ? await db
-          .select({ id: attachments.id, groupId: attachments.groupId })
-          .from(attachments)
-          .where(inArray(attachments.id, parsed.data.ids))
-      : [];
-    const allowed = new Set(await assignedGroupIds(db, c.get("user").id));
-    if (rows.some((row) => row.groupId && !allowed.has(row.groupId))) {
+  const rows = parsed.data.ids.length
+    ? await db
+        .select({ groupId: attachments.groupId })
+        .from(attachments)
+        .where(inArray(attachments.id, parsed.data.ids))
+    : [];
+  // 同じグループの id が並ぶので、グループ単位で 1 回だけ権限を見る。
+  for (const groupId of new Set(rows.map((row) => row.groupId))) {
+    if (!(await can(db, c.get("user"), groupId, "file.edit"))) {
       return c.json({ error: "forbidden" }, 403);
     }
   }
@@ -301,7 +301,7 @@ fileRoutes.patch("/:id", async (c) => {
     | (typeof attachments.$inferSelect)
     | undefined;
   if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), before.groupId))) {
+  if (!(await can(db, c.get("user"), before.groupId, "file.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -369,13 +369,14 @@ fileRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
   const before = await currentRow(db, "attachment", id);
   if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), (before as { groupId?: string | null }).groupId ?? null))) {
+  const groupId = (before as { groupId?: string | null }).groupId ?? null;
+  if (!(await can(db, c.get("user"), groupId, "file.delete"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
   await db.update(attachments).set({ deletedAt: new Date() }).where(eq(attachments.id, id));
   await recordAudit(db, c.get("user").id, "delete", "attachment", id, before, null);
-  await deleteFileChunks(c.env, id, (before as { groupId?: string | null }).groupId ?? null);
+  await deleteFileChunks(c.env, id, groupId);
   await broadcast(c.env, { entity: "attachment", id, action: "delete" });
   return c.body(null, 204);
 });

@@ -29,10 +29,3 @@ export const requireOwner = createMiddleware<App>(async (c, next) => {
   if (c.get("user").role !== "owner") return c.json({ error: "forbidden" }, 403);
   await next();
 });
-
-/** Owner or facilitator: manage announcements and every group. */
-export const requireStaff = createMiddleware<App>(async (c, next) => {
-  const role = c.get("user").role;
-  if (role !== "owner" && role !== "facilitator") return c.json({ error: "forbidden" }, 403);
-  await next();
-});

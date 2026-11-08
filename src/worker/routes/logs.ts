@@ -12,6 +12,7 @@ import {
 } from "../groups";
 import { parseLineHistory } from "../logs/line";
 import { requireUser } from "../middleware";
+import { can } from "../permissions";
 import { uploadRateLimited } from "../ratelimit";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -45,9 +46,7 @@ async function messageGroupCondition(
   }
   if (seesAllGroups(current)) return undefined;
   const ids = await assignedGroupIds(db, current.id);
-  return ids.length
-    ? or(inArray(messages.groupId, ids), isNull(messages.groupId))
-    : isNull(messages.groupId);
+  return ids.length ? inArray(messages.groupId, ids) : eq(messages.groupId, "");
 }
 
 async function minuteGroupCondition(
@@ -61,9 +60,7 @@ async function minuteGroupCondition(
   }
   if (seesAllGroups(current)) return undefined;
   const ids = await assignedGroupIds(db, current.id);
-  return ids.length
-    ? or(inArray(minutes.groupId, ids), isNull(minutes.groupId))
-    : isNull(minutes.groupId);
+  return ids.length ? inArray(minutes.groupId, ids) : eq(minutes.groupId, "");
 }
 
 async function eventExists(
@@ -145,20 +142,16 @@ logRoutes.post("/messages/import", async (c) => {
   const raw = await file.arrayBuffer();
   const hash = await sha256Hex(raw);
   const groupId = parseGroupId(form?.get("groupId"));
+  if (!groupId) return c.json({ error: "group_required" }, 400);
   const db = getDb(c.env.DB);
-  if (!(await canAccessGroup(db, c.get("user"), groupId))) {
+  if (!(await can(db, c.get("user"), groupId, "log.import"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
   const [duplicate] = await db
     .select({ id: messages.id })
     .from(messages)
-    .where(
-      and(
-        eq(messages.sourceHash, hash),
-        groupId ? eq(messages.groupId, groupId) : isNull(messages.groupId),
-      ),
-    )
+    .where(and(eq(messages.sourceHash, hash), eq(messages.groupId, groupId)))
     .limit(1);
   if (duplicate) return c.json({ error: "duplicate_file", hash }, 409);
 
@@ -171,7 +164,7 @@ logRoutes.post("/messages/import", async (c) => {
       .replace(/\.[^.]+$/, "")
       .trim()
       .slice(0, 100) || hash.slice(0, 12);
-  const sourceFileKey = `line/${groupId ?? "global"}/${hash}.txt`;
+  const sourceFileKey = `line/${groupId}/${hash}.txt`;
   await c.env.FILES.put(sourceFileKey, raw, {
     httpMetadata: { contentType: "text/plain; charset=utf-8" },
   });
@@ -198,12 +191,7 @@ logRoutes.post("/messages/import", async (c) => {
   } catch (error) {
     await db
       .delete(messages)
-      .where(
-        and(
-          eq(messages.sourceHash, hash),
-          groupId ? eq(messages.groupId, groupId) : isNull(messages.groupId),
-        ),
-      );
+      .where(and(eq(messages.sourceHash, hash), eq(messages.groupId, groupId)));
     await c.env.FILES.delete(sourceFileKey);
     throw error;
   }
@@ -276,7 +264,7 @@ logRoutes.post("/minutes", async (c) => {
     if (!parsed.success) {
       return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
     }
-    if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+    if (!(await can(db, c.get("user"), parsed.data.groupId, "log.edit"))) {
       return c.json({ error: "forbidden" }, 403);
     }
     if (!(await eventExists(db, parsed.data.eventId, parsed.data.groupId))) {
@@ -306,7 +294,7 @@ logRoutes.post("/minutes", async (c) => {
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
-  if (!(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+  if (!(await can(db, c.get("user"), parsed.data.groupId, "log.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
   if (!(await eventExists(db, parsed.data.eventId, parsed.data.groupId))) {
@@ -339,7 +327,7 @@ logRoutes.patch("/minutes/:id", async (c) => {
     .where(and(eq(minutes.id, id), isNull(minutes.deletedAt)))
     .limit(1);
   if (!existing) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), existing.groupId))) {
+  if (!(await can(db, c.get("user"), existing.groupId, "log.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
   if (!(await eventExists(db, parsed.data.eventId ?? null, existing.groupId))) {
@@ -365,7 +353,7 @@ logRoutes.delete("/minutes/:id", async (c) => {
     .where(and(eq(minutes.id, id), isNull(minutes.deletedAt)))
     .limit(1);
   if (!existing) return c.json({ error: "not_found" }, 404);
-  if (!(await canAccessGroup(db, c.get("user"), existing.groupId))) {
+  if (!(await can(db, c.get("user"), existing.groupId, "log.delete"))) {
     return c.json({ error: "forbidden" }, 403);
   }
   const [deleted] = await db

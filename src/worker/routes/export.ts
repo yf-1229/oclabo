@@ -1,10 +1,11 @@
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
 import { attendance, decisions, events, messages, minutes, tasks, user } from "../db/schema";
 import { buildMarkdown, type ExportBundle } from "../export";
-import { assignedGroupIds, canAccessGroup, seesAllGroups, visibleMemberIds } from "../groups";
+import { assignedGroupIds, seesAllGroups, visibleMemberIds } from "../groups";
 import { requireUser } from "../middleware";
+import { can } from "../permissions";
 import type { App } from "../types";
 import { exportInput } from "../validation";
 
@@ -21,10 +22,11 @@ exportRoutes.post("/", async (c) => {
   const db = getDb(c.env.DB);
   const types = parsed.data.types;
   const groupId = parsed.data.groupId;
-  if (!(await canAccessGroup(db, c.get("user"), groupId))) {
+  const current = c.get("user");
+  // groupId が null の全体エクスポートは owner のみ (can が owner 以外を false にする)。
+  if (!(await can(db, current, groupId, "export.run"))) {
     return c.json({ error: "forbidden" }, 403);
   }
-  const current = c.get("user");
   const memberGroupIds = seesAllGroups(current) ? null : await assignedGroupIds(db, current.id);
   const visibleUserIds = await visibleMemberIds(db, current);
   const visibleUsers = visibleUserIds ? new Set(visibleUserIds) : null;
@@ -95,8 +97,8 @@ exportRoutes.post("/", async (c) => {
                 ? eq(events.groupId, groupId)
                 : memberGroupIds
                   ? memberGroupIds.length
-                    ? or(inArray(events.groupId, memberGroupIds), isNull(events.groupId))
-                    : isNull(events.groupId)
+                    ? inArray(events.groupId, memberGroupIds)
+                    : eq(events.groupId, "")
                   : undefined,
               visibleUsers ? inArray(attendance.userId, [...visibleUsers]) : undefined,
             ),
@@ -111,8 +113,8 @@ exportRoutes.post("/", async (c) => {
               ? eq(messages.groupId, groupId)
               : memberGroupIds
                 ? memberGroupIds.length
-                  ? or(inArray(messages.groupId, memberGroupIds), isNull(messages.groupId))
-                  : isNull(messages.groupId)
+                  ? inArray(messages.groupId, memberGroupIds)
+                  : eq(messages.groupId, "")
                 : undefined,
           )
           .orderBy(desc(messages.sentAt))

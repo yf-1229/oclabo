@@ -93,22 +93,18 @@ function like(column: SQLWrapper, pattern: string): SQL {
 }
 
 function chunkGroupFilter(groupId: string | null, groupIds: string[] | null): SQL | undefined {
-  if (groupId) return or(eq(fileChunks.groupId, groupId), isNull(fileChunks.groupId));
+  if (groupId) return eq(fileChunks.groupId, groupId);
   if (groupIds === null) return undefined;
-  return groupIds.length
-    ? or(inArray(fileChunks.groupId, groupIds), isNull(fileChunks.groupId))
-    : isNull(fileChunks.groupId);
+  return groupIds.length ? inArray(fileChunks.groupId, groupIds) : eq(fileChunks.groupId, "");
 }
 
 function attachmentGroupFilter(
   groupId: string | null,
   groupIds: string[] | null,
 ): SQL | undefined {
-  if (groupId) return or(eq(attachments.groupId, groupId), isNull(attachments.groupId));
+  if (groupId) return eq(attachments.groupId, groupId);
   if (groupIds === null) return undefined;
-  return groupIds.length
-    ? or(inArray(attachments.groupId, groupIds), isNull(attachments.groupId))
-    : isNull(attachments.groupId);
+  return groupIds.length ? inArray(attachments.groupId, groupIds) : eq(attachments.groupId, "");
 }
 
 function termConditions(terms: string[]): SQL[] {

@@ -100,13 +100,20 @@ describe("域の入力検証", () => {
 
   test("共有リンクは http(s) のみ受け付け、ラベルを持てる", async () => {
     const { fileLinkInput } = await import("../src/worker/validation");
-    expect(fileLinkInput.safeParse({ title: "x", url: "javascript:alert(1)" }).success).toBe(false);
-    expect(fileLinkInput.safeParse({ title: "x", url: "https://example.com" }).success).toBe(true);
-    expect(fileLinkInput.safeParse({ title: "x", url: "not a url" }).success).toBe(false);
+    expect(
+      fileLinkInput.safeParse({ title: "x", url: "javascript:alert(1)", groupId: "g1" }).success,
+    ).toBe(false);
+    expect(
+      fileLinkInput.safeParse({ title: "x", url: "https://example.com", groupId: "g1" }).success,
+    ).toBe(true);
+    expect(
+      fileLinkInput.safeParse({ title: "x", url: "not a url", groupId: "g1" }).success,
+    ).toBe(false);
     const parsed = fileLinkInput.safeParse({
       title: "x",
       url: "https://example.com",
       labels: ["資料"],
+      groupId: "g1",
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) expect(parsed.data.labels).toEqual(["資料"]);
@@ -135,9 +142,13 @@ describe("域の入力検証", () => {
   test("文書本文は 200000 文字まで", async () => {
     const { fileDocumentInput, filePatch } = await import("../src/worker/validation");
     expect(
-      fileDocumentInput.safeParse({ filename: "a.md", bodyMarkdown: "a".repeat(200001) }).success,
+      fileDocumentInput.safeParse({
+        filename: "a.md",
+        bodyMarkdown: "a".repeat(200001),
+        groupId: "g1",
+      }).success,
     ).toBe(false);
-    expect(fileDocumentInput.safeParse({ filename: "a.md" }).success).toBe(true);
+    expect(fileDocumentInput.safeParse({ filename: "a.md", groupId: "g1" }).success).toBe(true);
     expect(filePatch.safeParse({ bodyMarkdown: "ok" }).success).toBe(true);
     expect(filePatch.safeParse({}).success).toBe(false);
   });
@@ -181,17 +192,22 @@ describe("group is required", () => {
 
 describe("goWithMeSearchInput", () => {
   it("defaults limit and labels", () => {
-    const result = goWithMeSearchInput.safeParse({ query: "予算" });
+    const result = goWithMeSearchInput.safeParse({ query: "予算", groupId: "g1" });
     expect(result.success).toBe(true);
     expect(result.data).toMatchObject({ labels: [], limit: 20 });
   });
 
   it("rejects an empty query and too many labels", () => {
-    expect(goWithMeSearchInput.safeParse({ query: " " }).success).toBe(false);
-    expect(goWithMeSearchInput.safeParse({ query: "", labels: ["予算"] }).success).toBe(true);
+    expect(goWithMeSearchInput.safeParse({ query: " ", groupId: "g1" }).success).toBe(false);
+    expect(goWithMeSearchInput.safeParse({ query: "", labels: ["予算"], groupId: "g1" }).success).toBe(
+      true,
+    );
     expect(
-      goWithMeSearchInput.safeParse({ query: "x", labels: Array.from({ length: 11 }, (_, i) => `l${i}`) })
-        .success,
+      goWithMeSearchInput.safeParse({
+        query: "x",
+        labels: Array.from({ length: 11 }, (_, i) => `l${i}`),
+        groupId: "g1",
+      }).success,
     ).toBe(false);
   });
 });
@@ -224,5 +240,30 @@ describe("permission inputs", () => {
     const { memberLevelInput } = await import("../src/worker/validation");
     expect(memberLevelInput.safeParse({ level: "view" }).success).toBe(true);
     expect(memberLevelInput.safeParse({ level: "admin" }).success).toBe(false);
+  });
+});
+
+describe("file and minute group is required", () => {
+  test("文書・リンク・議事録・go-with-me は groupId 必須", async () => {
+    const {
+      fileDocumentInput,
+      fileLinkInput,
+      goWithMeLabelInput,
+      goWithMeReindexInput,
+      goWithMeSearchInput,
+      minuteInput,
+    } = await import("../src/worker/validation");
+    expect(fileDocumentInput.safeParse({ filename: "a.md" }).success).toBe(false);
+    expect(fileDocumentInput.safeParse({ filename: "a.md", groupId: "g1" }).success).toBe(true);
+    expect(fileLinkInput.safeParse({ title: "x", url: "https://example.com" }).success).toBe(false);
+    expect(
+      fileLinkInput.safeParse({ title: "x", url: "https://example.com", groupId: "g1" }).success,
+    ).toBe(true);
+    expect(
+      minuteInput.safeParse({ title: "x", heldAt: "2026-11-08", bodyMarkdown: "b" }).success,
+    ).toBe(false);
+    expect(goWithMeSearchInput.safeParse({ query: "x" }).success).toBe(false);
+    expect(goWithMeReindexInput.safeParse({}).success).toBe(false);
+    expect(goWithMeLabelInput.safeParse({}).success).toBe(false);
   });
 });

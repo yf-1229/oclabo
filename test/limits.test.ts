@@ -27,12 +27,16 @@ describe("validation limits match shared constants", () => {
   it("minute body", () => {
     maxOf(
       minuteInput,
-      (n) => ({ title: "t", heldAt: "2026-01-01", bodyMarkdown: "a".repeat(n) }),
+      (n) => ({ title: "t", heldAt: "2026-01-01", bodyMarkdown: "a".repeat(n), groupId: "g1" }),
       TEXT_LIMITS.minuteBody,
     );
   });
 
   it("document body", () => {
-    maxOf(fileDocumentInput, (n) => ({ filename: "f", bodyMarkdown: "a".repeat(n) }), TEXT_LIMITS.documentBody);
+    maxOf(
+      fileDocumentInput,
+      (n) => ({ filename: "f", bodyMarkdown: "a".repeat(n), groupId: "g1" }),
+      TEXT_LIMITS.documentBody,
+    );
   });
 });

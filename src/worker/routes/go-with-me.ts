@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { DEFAULT_LABELS } from "../../shared/ai";
 import type { SessionUser } from "../../shared/tasks";
@@ -8,7 +8,8 @@ import { searchGoWithMe } from "../ai/search";
 import { getDb } from "../db/client";
 import { attachments } from "../db/schema";
 import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
-import { requireStaff, requireUser } from "../middleware";
+import { requireUser } from "../middleware";
+import { can } from "../permissions";
 import type { App } from "../types";
 import { goWithMeLabelInput, goWithMeReindexInput, goWithMeSearchInput } from "../validation";
 
@@ -28,12 +29,10 @@ async function groupFilter(
   user: SessionUser,
   groupId: string | null,
 ): Promise<SQL | undefined> {
-  if (groupId) return or(eq(attachments.groupId, groupId), isNull(attachments.groupId));
+  if (groupId) return eq(attachments.groupId, groupId);
   if (seesAllGroups(user)) return undefined;
   const ids = await assignedGroupIds(db, user.id);
-  return ids.length
-    ? or(inArray(attachments.groupId, ids), isNull(attachments.groupId))
-    : isNull(attachments.groupId);
+  return ids.length ? inArray(attachments.groupId, ids) : eq(attachments.groupId, "");
 }
 
 async function countFiles(db: Db, filters: SQL[], indexed: boolean): Promise<number> {
@@ -107,7 +106,7 @@ goWithMeRoutes.post("/search", async (c) => {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const db = getDb(c.env.DB);
-  if (parsed.data.groupId && !(await canAccessGroup(db, c.get("user"), parsed.data.groupId))) {
+  if (!(await can(db, c.get("user"), parsed.data.groupId, "goWithMe.search"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -121,14 +120,14 @@ goWithMeRoutes.post("/search", async (c) => {
   }
 });
 
-goWithMeRoutes.post("/reindex", requireStaff, async (c) => {
+goWithMeRoutes.post("/reindex", async (c) => {
   const parsed = goWithMeReindexInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const db = getDb(c.env.DB);
   const user = c.get("user");
-  if (parsed.data.groupId && !(await canAccessGroup(db, user, parsed.data.groupId))) {
+  if (!(await can(db, user, parsed.data.groupId, "goWithMe.reindex"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -166,14 +165,14 @@ goWithMeRoutes.post("/reindex", requireStaff, async (c) => {
   return c.json({ processed, remaining });
 });
 
-goWithMeRoutes.post("/label", requireStaff, async (c) => {
+goWithMeRoutes.post("/label", async (c) => {
   const parsed = goWithMeLabelInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const db = getDb(c.env.DB);
   const user = c.get("user");
-  if (parsed.data.groupId && !(await canAccessGroup(db, user, parsed.data.groupId))) {
+  if (!(await can(db, user, parsed.data.groupId, "goWithMe.label"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 

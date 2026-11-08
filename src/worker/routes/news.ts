@@ -3,7 +3,8 @@ import { Hono } from "hono";
 import { getDb } from "../db/client";
 import { news } from "../db/schema";
 import { scrubUserId, visibleUserIdSet } from "../groups";
-import { requireStaff, requireUser } from "../middleware";
+import { requireUser } from "../middleware";
+import { can } from "../permissions";
 import type { App } from "../types";
 import { newsInput, newsPatch } from "../validation";
 
@@ -25,13 +26,17 @@ newsRoutes.get("/", async (c) => {
   });
 });
 
-newsRoutes.post("/", requireStaff, async (c) => {
+newsRoutes.post("/", async (c) => {
   const parsed = newsInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
+  const db = getDb(c.env.DB);
+  if (!(await can(db, c.get("user"), null, "news.create"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
   const now = new Date();
-  const [created] = await getDb(c.env.DB)
+  const [created] = await db
     .insert(news)
     .values({
       id: crypto.randomUUID(),
@@ -44,12 +49,15 @@ newsRoutes.post("/", requireStaff, async (c) => {
   return c.json({ news: created }, 201);
 });
 
-newsRoutes.patch("/:id", requireStaff, async (c) => {
+newsRoutes.patch("/:id", async (c) => {
   const parsed = newsPatch.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const db = getDb(c.env.DB);
+  if (!(await can(db, c.get("user"), null, "news.edit"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
   const [updated] = await db
     .update(news)
     .set({ ...parsed.data, updatedAt: new Date() })
@@ -60,8 +68,12 @@ newsRoutes.patch("/:id", requireStaff, async (c) => {
   return c.json({ news: { ...updated, createdBy: scrubUserId(updated.createdBy, visible) } });
 });
 
-newsRoutes.delete("/:id", requireStaff, async (c) => {
-  const [deleted] = await getDb(c.env.DB)
+newsRoutes.delete("/:id", async (c) => {
+  const db = getDb(c.env.DB);
+  if (!(await can(db, c.get("user"), null, "news.delete"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const [deleted] = await db
     .update(news)
     .set({ deletedAt: new Date(), updatedAt: new Date() })
     .where(and(eq(news.id, c.req.param("id")), isNull(news.deletedAt)))
