@@ -1,4 +1,4 @@
-# oclabo - OSAKA共創LABO チーム用データ包括管理システム
+# oclabo - チーム用データ包括管理システム
 
 ## 概要
 チームの決定事項・タスク・出欠・共有ファイル・会話ログを一か所で管理する社内 Web アプリ。すべての変更は履歴に残り、オーナーが任意の操作をロールバックできる。リアルタイム同期。
@@ -145,3 +145,49 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 - すべてのボード要素へラベル機能を追加(Jevか機械学習で自動ラベリングもしたい)
 - 階層で、/:紹介や使い方を書いたホーム、/login：ログイン、/home: 全体へのお知らせなど、/groups/(n):チームn番の中身を表示。
 - 一般メンバーは、/groupsのうち割り当てられたものしかアクセス不可。ファシリテーターはすべて可能。
+
+# TODO-02
+
+1. アカウント削除（マイ設定）
+サーバー
+- DELETE /api/me を追加（requireUser）。本文の email がログイン中のメールと一致しなければ 400。
+- オーナーは 400 cannot_delete_owner（譲渡機能がないため）。
+- ユーザー行は残して匿名化:
+- name → 「退会したユーザー」
+- email → deleted-<id>@deleted.invalid（到達不能・一意）
+- image → null、status → suspended、aiEnabled → false
+- session と account を削除してログイン手段を消す。通知とグループ所属も削除。
+- タスクの assigneeId は null に。出欠・タスク・ファイル・議事録・決定などのコンテンツは残す。
+- 履歴に user / delete を記録。ロールバックは不可（サーバーで拒否、履歴画面で「戻す」を出さない）。
+- /api/admin/users から退会済み（@deleted.invalid）を除外。
+UI（マイ設定）
+- 危険区域カードに「アカウントを削除」ボタン。
+- 確認ダイアログで自分のメールアドレスを入力させ、一致するまで削除ボタンを無効化。
+- 削除後は window.location.assign("/") でリロード（セッションはサーバー側で消える）。
+- オーナーにはボタンを出さず「オーナーは削除できません」と表示。
+2. ニックネーム変更（マイ設定）
+- meSettingsInput を { aiEnabled?, name? }（少なくとも1つ必須）に変更。
+- PATCH /api/me で name を trim・1〜50文字で更新。aiEnabled と同時でも可。
+- マイ設定にプロフィールカード（テキスト欄＋保存）。保存後 onUserChanged で即反映。
+3. 管理画面の ID 表示
+- MemberSection の各行、メールの下に member.id を等幅・小さめで表示。
+4. ボードの絞り込み削除
+- Board.tsx の担当/優先度/ラベル/期限切れのみの Stack を削除。
+- 関連する assignee / priority / label / overdueOnly / allLabels / visible も削除し、列には tasks をそのまま渡す。
+- 不要になる Checkbox / FormControlLabel の import を削除。サーバー変更なし。
+触るファイル
+- src/worker/index.ts（DELETE /api/me、PATCH 拡張）
+- src/worker/validation.ts
+- src/worker/routes/admin.ts
+- src/worker/routes/history.ts
+- src/shared/domain.ts（監査種別に user、退会メール接尾辞）
+- src/client/PersonalSettingsPage.tsx
+- src/client/sections/MemberSection.tsx
+- src/client/Board.tsx
+- src/client/HistoryPage.tsx
+- test/validation.test.ts
+マイグレーションは不要です。確認は npm run typecheck && npm test && npm run build。
+追加で、メンバーをidで検索も含めて
+
+# TODO03
+同時編集

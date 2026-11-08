@@ -94,9 +94,6 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
           <Typography variant="h3" sx={{ fontSize: 30, color: "primary.main" }}>
             oclabo
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            OSAKA共創LABO チームワークスペース
-          </Typography>
         </Box>
 
         <Paper
