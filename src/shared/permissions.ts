@@ -65,9 +65,9 @@ export const LEVELS = ["view", "edit", "manage"] as const;
 export type PermissionLevel = (typeof LEVELS)[number];
 
 export const LEVEL_LABELS: Record<PermissionLevel, string> = {
-  view: "閲覧",
-  edit: "編集",
-  manage: "管理",
+  view: "閲覧のみ",
+  edit: "編集可",
+  manage: "管理可",
 };
 
 const VIEW_PERMISSIONS: PermissionKey[] = ["event.attend", "goWithMe.search"];

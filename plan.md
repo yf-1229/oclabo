@@ -32,14 +32,15 @@
 - メール内のリンクで本人確認 → `emailVerified=true`。未確認の間は確認待ち画面のみ表示。
 - 確認後も `role=guest` / `status=pending`。オーナーが `/members` で承認すると `role=member` / `status=active`。
 - `OWNER_EMAIL` のメールは作成時に `owner` かつ `active` (メール確認は必要)。
-- ロール: `owner` / `facilitator` / `member` / `guest`。owner のみメンバー管理・設定・ロールバック。
+- ロール: `owner` / `facilitator` / `member` / `guest`。メンバー承認・グループの作成/編集/削除・
+  全体設定・ロールバックは owner のみ。グループ内メンバーの権限段階はそのグループの facilitator も設定できる。
 - 操作権限は 2 段階で決める。定義の正は `src/shared/permissions.ts`。
   - 全体設定 (owner): ロールごと・操作ごとの上限を `role_permissions` に保存する。未設定は既定値。
   - グループ設定 (facilitator / owner): メンバーごとに `view` / `edit` / `manage` を
     `group_member_levels` に保存する。facilitator はそのグループで常に `manage`。
   - 実効権限 = 全体設定 ∩ グループ段階。owner は常に全権限、guest はなし。
   - エクスポートは既定で owner のみ。
-- グループなしのコンテンツは廃止。既存行は `g1` に移行し、`group_id` は必須。
+- グループなしのコンテンツは廃止。既存行は `g1` に移行し、`group_id` はアプリ層で必須。
 - 停止 (`suspended`) は即座に API 403。再有効化はオーナーのみ。
 - セッションは httpOnly cookie。全 API で認証と `emailVerified` をチェック。
 
@@ -63,7 +64,8 @@
 
 論理削除は `deleted_at`。参照は常に `deleted_at IS NULL`。
 `tasks` / `decisions` / `events` / `attachments` / `messages` / `minutes` / `file_chunks` の
-`group_id` は必須 (グループなしのコンテンツは持たない)。
+`group_id` はアプリ層で必須 (グループなしのコンテンツは持たない)。DB 列は nullable のままで、
+migration は既存行を `g1` に埋める (`file_chunks` は親 attachment のグループに合わせる)。
 
 ## リアルタイム同期
 - `GET /api/ws` → TeamRoom DO に接続。
