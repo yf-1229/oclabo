@@ -4,6 +4,7 @@ import { getDb } from "../db/client";
 import { tallySnapshots } from "../db/schema";
 import { requireOwner, requireUser } from "../middleware";
 import type { App } from "../types";
+import { MAX_IMPORT_BYTES } from "../../shared/limits";
 
 export const tallyRoutes = new Hono<App>();
 
@@ -46,7 +47,16 @@ tallyRoutes.post("/refresh", async (c) => {
     return c.json({ error: "tally_fetch_failed" }, 502);
   }
 
-  const payload = (await res.text()).slice(0, 5 * 1024 * 1024);
+  const declared = Number(res.headers.get("content-length") ?? 0);
+  if (declared > MAX_IMPORT_BYTES) {
+    console.error(JSON.stringify({ event: "tally_response_too_large", declared }));
+    return c.json({ error: "tally_response_too_large" }, 502);
+  }
+  const payload = await res.text();
+  if (payload.length > MAX_IMPORT_BYTES) {
+    console.error(JSON.stringify({ event: "tally_response_too_large", length: payload.length }));
+    return c.json({ error: "tally_response_too_large" }, 502);
+  }
   await getDb(c.env.DB).insert(tallySnapshots).values({
     id: crypto.randomUUID(),
     formId,

@@ -23,7 +23,9 @@ import {
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Attachment, AttachmentDetail } from "../shared/domain";
 import { buildMarkdownBundle, isSpreadsheetFile } from "../shared/files";
+import { formatBytes, MAX_FILE_BYTES } from "../shared/limits";
 import { api } from "./api";
+import { describeError } from "./errors";
 import { LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
 import { Empty, PageHeader } from "./PageHeader";
@@ -65,8 +67,8 @@ export function FilesPage({
   async function upload(file: File) {
     setError(null);
     setNotice(null);
-    if (file.size > 25 * 1024 * 1024) {
-      setError("上限は 25MB です");
+    if (file.size > MAX_FILE_BYTES) {
+      setError(`上限は ${formatBytes(MAX_FILE_BYTES)} です`);
       return;
     }
     const form = new FormData();
@@ -76,8 +78,8 @@ export function FilesPage({
       await api("/files", { method: "POST", body: form });
       setNotice(`${file.name} をアップロードしました`);
       await load();
-    } catch {
-      setError("アップロードできませんでした");
+    } catch (err) {
+      setError(describeError(err, "アップロードできませんでした"));
     }
   }
 

@@ -12,12 +12,11 @@ import {
 } from "../groups";
 import { parseLineHistory } from "../logs/line";
 import { requireUser } from "../middleware";
+import { uploadRateLimited } from "../ratelimit";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { minuteInput, minutePatch } from "../validation";
-
-const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-const MAX_MINUTE_BYTES = 1024 * 1024;
+import { MAX_IMPORT_BYTES, MAX_MINUTE_BYTES } from "../../shared/limits";
 
 export const logRoutes = new Hono<App>();
 
@@ -135,6 +134,7 @@ logRoutes.get("/messages/senders", async (c) => {
 });
 
 logRoutes.post("/messages/import", async (c) => {
+  if (await uploadRateLimited(c)) return c.json({ error: "rate_limited" }, 429);
   const declared = Number(c.req.header("content-length") ?? 0);
   if (declared > MAX_IMPORT_BYTES + 1024 * 1024) return c.json({ error: "file_too_large" }, 413);
   const form = await c.req.formData().catch(() => null);

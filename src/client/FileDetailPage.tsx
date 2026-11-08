@@ -7,8 +7,10 @@ import { Alert, Box, Chip, IconButton, MenuItem, Stack, TextField, Typography } 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AttachmentDetail } from "../shared/domain";
 import { isSpreadsheetFile } from "../shared/files";
+import { TEXT_LIMITS } from "../shared/limits";
 import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from "../shared/tasks";
 import { api } from "./api";
+import { describeError } from "./errors";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { SpreadsheetPreview } from "./SpreadsheetPreview";
 
@@ -39,6 +41,7 @@ export function FileDetailPage({
   const [status, setStatus] = useState<TaskStatus>("todo");
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const saved = useRef({ filename: "", status: "todo" as TaskStatus, body: "" });
 
@@ -100,10 +103,14 @@ export function FileDetailPage({
       void api(`/files/${file.id}`, { method: "PATCH", body: JSON.stringify(payload) })
         .then(() => {
           saved.current = snapshot;
+          setSaveError(null);
           setSaveState("saved");
           onChanged();
         })
-        .catch(() => setSaveState("error"));
+        .catch((err) => {
+          setSaveError(describeError(err, "保存できませんでした"));
+          setSaveState("error");
+        });
     }, 700);
     return () => clearTimeout(timer);
   }, [file, filename, status, body, editable, onChanged]);
@@ -122,6 +129,8 @@ export function FileDetailPage({
 
   const spreadsheet = isSpreadsheetFile(file.filename, file.contentType);
   const image = file.contentType.startsWith("image/");
+  // 抽出時の切り詰めは保存していないので、上限ちょうどの長さで判定する。
+  const truncated = file.bodyTruncated ?? (file.bodyMarkdown?.length ?? 0) >= TEXT_LIMITS.documentBody;
   const kind = file.url
     ? "共有リンク"
     : spreadsheet
@@ -182,13 +191,19 @@ export function FileDetailPage({
         </Alert>
       )}
 
+      {saveState === "error" && saveError && (
+        <Alert severity="error" sx={{ mb: 1.5 }}>
+          {saveError}
+        </Alert>
+      )}
+
       <Stack spacing={1}>
         <TextField
           value={filename}
           onChange={(event) => setFilename(event.target.value)}
           placeholder="タイトル"
           fullWidth
-          slotProps={{ htmlInput: { "aria-label": "タイトル" } }}
+          slotProps={{ htmlInput: { "aria-label": "タイトル", maxLength: TEXT_LIMITS.title } }}
           sx={{
             ...plainInput,
             "& input": { fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" },
@@ -223,7 +238,19 @@ export function FileDetailPage({
 
         <Box sx={{ mt: 1 }}>
           {file.editable ? (
-            <MarkdownEditor value={body} onChange={setBody} placeholder="書く…" />
+            <>
+              {truncated && (
+                <Alert severity="warning">
+                  本文は {TEXT_LIMITS.documentBody.toLocaleString()} 文字で切り詰められています
+                </Alert>
+              )}
+              <MarkdownEditor
+                value={body}
+                onChange={setBody}
+                placeholder="書く…"
+                maxLength={TEXT_LIMITS.documentBody}
+              />
+            </>
           ) : spreadsheet ? (
             <SpreadsheetPreview attachment={file} />
           ) : image ? (

@@ -111,7 +111,11 @@ export type Attachment = {
   deletedAt: string | null;
 };
 
-export type AttachmentDetail = Attachment & { bodyMarkdown: string | null };
+export type AttachmentDetail = Attachment & {
+  bodyMarkdown: string | null;
+  /** 抽出時に上限で切り詰められた場合 true。既存レコードは undefined。 */
+  bodyTruncated?: boolean;
+};
 
 export type Notification = {
   id: string;

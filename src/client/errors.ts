@@ -1,0 +1,39 @@
+import { formatBytes, formatChars, MAX_BODY_CHARS, MAX_FILE_BYTES } from "../shared/limits";
+import { ApiError } from "./api";
+
+const FIELD_LABELS: Record<string, string> = {
+  title: "タイトル",
+  filename: "タイトル",
+  body: "本文",
+  bodyMarkdown: "本文",
+  description: "説明",
+  comment: "コメント",
+  url: "URL",
+  labels: "ラベル",
+  location: "場所",
+};
+
+const MESSAGES: Record<string, string> = {
+  file_too_large: `ファイルの上限は ${formatBytes(MAX_FILE_BYTES)} です`,
+  unsupported_file_type: "実行ファイルはアップロードできません",
+  content_type_mismatch: "画像として開けないファイルです",
+  empty_file: "空のファイルです",
+  invalid_url: "URL が正しくないか、許可されていない形式です",
+  invalid_body: "入力内容を確認してください",
+  rate_limited: "操作が多すぎます。少し待ってからやり直してください",
+};
+
+/** API エラーを画面に出せる日本語にする。未知のエラーは fallback。 */
+export function describeError(error: unknown, fallback: string): string {
+  if (!(error instanceof ApiError)) return fallback;
+  const known = MESSAGES[error.code];
+  if (known) return known;
+
+  const tooLong = error.issues.find((issue) => issue.message.includes("too_big"));
+  if (tooLong) {
+    const field = String(tooLong.path[0] ?? "");
+    const label = FIELD_LABELS[field] ?? "入力";
+    return `${label}が長すぎます（上限 ${formatChars(MAX_BODY_CHARS)} 程度）`;
+  }
+  return fallback;
+}

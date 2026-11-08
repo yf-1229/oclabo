@@ -71,11 +71,13 @@ export function MarkdownEditor({
   onChange,
   placeholder = "書く…",
   minHeight = 320,
+  maxLength,
 }: {
   value: string;
   onChange: (next: string) => void;
   placeholder?: string;
   minHeight?: number;
+  maxLength?: number;
 }) {
   const [blocks, setBlocks] = useState<Block[]>(() => parseBlocks(value));
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -99,16 +101,18 @@ export function MarkdownEditor({
 
   const emit = useCallback(
     (nextBlocks: Block[], record = true) => {
+      const next = serializeBlocks(nextBlocks);
+      // 上限超過は入力させない (サーバー側の zod と同じ値)。
+      if (maxLength !== undefined && next.length > maxLength) return;
       if (record) {
         past.current = [...past.current.slice(-99), lastEmitted.current];
         future.current = [];
       }
-      const next = serializeBlocks(nextBlocks);
       lastEmitted.current = next;
       setBlocks(nextBlocks);
       onChange(next);
     },
-    [onChange],
+    [onChange, maxLength],
   );
 
   function updateText(id: string, text: string) {
@@ -217,6 +221,14 @@ export function MarkdownEditor({
           </span>
         </Tooltip>
         <Box sx={{ flexGrow: 1 }} />
+        {maxLength !== undefined && (
+          <Typography
+            variant="caption"
+            color={value.length > maxLength ? "error" : "text.secondary"}
+          >
+            {value.length.toLocaleString()} / {maxLength.toLocaleString()}
+          </Typography>
+        )}
         <Typography variant="caption" color="text.secondary">
           {blocks.length} ブロック
         </Typography>

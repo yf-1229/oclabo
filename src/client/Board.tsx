@@ -38,6 +38,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Attachment, Group, MemberSummary } from "../shared/domain";
 import { hostOf, isSpreadsheetFile, reorderIds } from "../shared/files";
+import { formatBytes, MAX_FILE_BYTES } from "../shared/limits";
 import {
   PRIORITIES,
   PRIORITY_LABELS,
@@ -48,6 +49,7 @@ import {
   type TaskStatus,
 } from "../shared/tasks";
 import { api } from "./api";
+import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
 import { PageHeader } from "./PageHeader";
@@ -184,8 +186,8 @@ export function Board({
   async function uploadFile(file: File) {
     setError(null);
     setNotice(null);
-    if (file.size > 25 * 1024 * 1024) {
-      setError("ファイルの上限は 25MB です");
+    if (file.size > MAX_FILE_BYTES) {
+      setError(`ファイルの上限は ${formatBytes(MAX_FILE_BYTES)} です`);
       return;
     }
     const form = new FormData();
@@ -195,8 +197,8 @@ export function Board({
       await api("/files", { method: "POST", body: form });
       setNotice(`${file.name} をボードに追加しました`);
       await load();
-    } catch {
-      setError("ファイルをアップロードできませんでした");
+    } catch (err) {
+      setError(describeError(err, "ファイルをアップロードできませんでした"));
     }
   }
 
@@ -772,8 +774,8 @@ function LinkDialog({
         });
       }
       await onSaved();
-    } catch {
-      setError("保存できませんでした。URL を確認してください。");
+    } catch (err) {
+      setError(describeError(err, "保存できませんでした。URL を確認してください。"));
     }
   }
 

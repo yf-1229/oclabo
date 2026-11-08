@@ -19,6 +19,7 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Decision } from "../shared/domain";
+import { TEXT_LIMITS } from "../shared/limits";
 import { api } from "./api";
 import { LabelChips, LabelEditor } from "./Labels";
 import { Empty, PageHeader } from "./PageHeader";
@@ -252,6 +253,8 @@ function DecisionDialog({
               multiline
               minRows={6}
               fullWidth
+              slotProps={{ htmlInput: { maxLength: TEXT_LIMITS.decisionBody } }}
+              helperText={`${body.length.toLocaleString()} / ${TEXT_LIMITS.decisionBody.toLocaleString()}`}
             />
             <Box>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>

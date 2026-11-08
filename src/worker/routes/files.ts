@@ -6,6 +6,7 @@ import { getDb } from "../db/client";
 import { attachments } from "../db/schema";
 import { extractBody } from "../files/extract";
 import { suggestLabels } from "../files/labels";
+import { isExecutable, sniffType } from "../files/sniff";
 import {
   assignedGroupIds,
   canAccessGroup,
@@ -15,11 +16,11 @@ import {
   visibleUserIdSet,
 } from "../groups";
 import { requireUser } from "../middleware";
+import { uploadRateLimited } from "../ratelimit";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { fileDocumentInput, fileLinkInput, fileOrderInput, filePatch } from "../validation";
-
-const MAX_FILE_BYTES = 25 * 1024 * 1024;
+import { MAX_FILE_BYTES } from "../../shared/limits";
 
 function parseLabels(value: string): string[] {
   try {
@@ -118,6 +119,7 @@ fileRoutes.get("/:id", async (c) => {
 });
 
 fileRoutes.post("/", async (c) => {
+  if (await uploadRateLimited(c)) return c.json({ error: "rate_limited" }, 429);
   const declared = Number(c.req.header("content-length") ?? 0);
   if (declared > MAX_FILE_BYTES + 1024 * 1024) return c.json({ error: "file_too_large" }, 413);
   const form = await c.req.formData().catch(() => null);
@@ -127,7 +129,18 @@ fileRoutes.post("/", async (c) => {
   if (file.size === 0) return c.json({ error: "empty_file" }, 400);
 
   const filename = (file.name || "file").replace(/[\\/]/g, "_").slice(0, 255);
-  const contentType = file.type || "application/octet-stream";
+  const declaredType = file.type || "application/octet-stream";
+
+  // 申告 MIME ではなく先頭バイトで実体を判定する。
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  if (isExecutable(head)) return c.json({ error: "unsupported_file_type" }, 400);
+  const sniffed = sniffType(head);
+  // 画像を名乗るファイルは実体も画像であること。SVG は先頭バイトで判定できないので通す。
+  if (declaredType.startsWith("image/") && declaredType !== "image/svg+xml") {
+    if (sniffed !== declaredType) return c.json({ error: "content_type_mismatch" }, 400);
+  }
+  const contentType = sniffed ?? declaredType;
+
   const id = crypto.randomUUID();
   const r2Key = `attachments/${id}`;
   const groupId = parseGroupId(form?.get("groupId"));
@@ -140,7 +153,8 @@ fileRoutes.post("/", async (c) => {
   });
 
   const suggested = await suggestLabels(c.env, filename, contentType);
-  const bodyMarkdown = await extractBody(file);
+  const extracted = await extractBody(file);
+  const bodyMarkdown = extracted.bodyMarkdown;
   const now = new Date();
   const [created] = await db
     .insert(attachments)
@@ -166,7 +180,7 @@ fileRoutes.post("/", async (c) => {
   await recordAudit(db, c.get("user").id, "create", "attachment", id, null, created);
   await broadcast(c.env, { entity: "attachment", id, action: "create" });
   c.executionCtx.waitUntil(indexFile(c.env, created!.id));
-  return c.json({ attachment: toSummary(created!, null) }, 201);
+  return c.json({ attachment: toSummary(created!, null), bodyTruncated: extracted.truncated }, 201);
 });
 
 fileRoutes.post("/document", async (c) => {
@@ -337,11 +351,13 @@ fileRoutes.get("/:id/download", async (c) => {
   const markdown = row.contentType.includes("text/markdown");
   const downloadName =
     markdown && !/\.(md|markdown)$/i.test(row.filename) ? `${row.filename}.md` : row.filename;
-
+  // 保存済みの contentType はアップロード時に実体から判定したもの。万一ブラウザが
+  // 解釈してもスクリプトを実行させないよう sandbox を付ける。
   return new Response(object.body, {
     headers: {
       "content-type": row.contentType,
       "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`,
+      "content-security-policy": "default-src 'none'; sandbox",
       "x-content-type-options": "nosniff",
       "cache-control": "private, no-store",
     },

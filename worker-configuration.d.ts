@@ -6,6 +6,7 @@ interface __BaseEnv_Env {
 	oclabo_files: R2Bucket;
 	DB: D1Database;
 	GUEST_RATE_LIMIT: RateLimit;
+	UPLOAD_RATE_LIMIT: RateLimit;
 	AI: Ai;
 	BETTER_AUTH_URL: string;
 	BETTER_AUTH_SECRET: string;

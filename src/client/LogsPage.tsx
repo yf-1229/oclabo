@@ -20,6 +20,7 @@ import type {
   Message as ChatMessage,
   Minute,
 } from "../shared/domain";
+import { TEXT_LIMITS } from "../shared/limits";
 import { api } from "./api";
 import { Empty, PageHeader } from "./PageHeader";
 import { Segmented } from "./Segmented";
@@ -424,6 +425,8 @@ function MinuteDialog({
               minRows={8}
               fullWidth
               disabled={!!file}
+              slotProps={{ htmlInput: { maxLength: TEXT_LIMITS.minuteBody } }}
+              helperText={`${body.length.toLocaleString()} / ${TEXT_LIMITS.minuteBody.toLocaleString()}`}
             />
             <Button component="label" variant="outlined" size="small" sx={{ alignSelf: "flex-start" }}>
               {file ? file.name : ".md / .txt を選択"}

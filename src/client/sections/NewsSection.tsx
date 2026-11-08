@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { News } from "../../shared/domain";
+import { TEXT_LIMITS } from "../../shared/limits";
 import type { AppRole } from "../../shared/tasks";
 import { api } from "../api";
 import { MarkdownEditor } from "../MarkdownEditor";
@@ -208,7 +209,12 @@ function AnnouncementDialog({
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                 本文
               </Typography>
-              <MarkdownEditor value={body} onChange={setBody} minHeight={240} />
+              <MarkdownEditor
+                value={body}
+                onChange={setBody}
+                minHeight={240}
+                maxLength={TEXT_LIMITS.newsBody}
+              />
             </Box>
           </Stack>
         </DialogContent>

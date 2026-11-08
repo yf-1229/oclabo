@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { ATTENDANCE_STATUSES, EXPORT_TYPES } from "../shared/domain";
+import { TEXT_LIMITS } from "../shared/limits";
 import { PRIORITIES, TASK_STATUSES } from "../shared/tasks";
+import { checkUrl } from "../shared/url";
 
-const title = z.string().trim().min(1).max(200);
+const title = z.string().trim().min(1).max(TEXT_LIMITS.title);
 
 function realDate(value: string) {
   const [year, month, day] = value.split("-").map(Number);
@@ -39,12 +41,12 @@ const nullableText = (max: number) =>
     .max(max)
     .nullish()
     .transform((v) => v ?? null);
-const labels = z.array(z.string().trim().min(1).max(40)).max(20);
+const labels = z.array(z.string().trim().min(1).max(TEXT_LIMITS.label)).max(TEXT_LIMITS.labelCount);
 
 export const taskInput = z
   .object({
     title,
-    description: nullableText(5000),
+    description: nullableText(TEXT_LIMITS.taskDescription),
     priority: z.enum(PRIORITIES).default("medium"),
     status: z.enum(TASK_STATUSES).default("todo"),
     dueDate: isoDate
@@ -71,7 +73,7 @@ export const taskInput = z
 export const taskPatch = z
   .object({
     title: title.optional(),
-    description: nullableText(5000).optional(),
+    description: nullableText(TEXT_LIMITS.taskDescription).optional(),
     priority: z.enum(PRIORITIES).optional(),
     dueDate: isoDate
       .nullish()
@@ -102,7 +104,7 @@ export const taskPatch = z
 export const decisionInput = z
   .object({
     title,
-    body: z.string().max(20000).default(""),
+    body: z.string().max(TEXT_LIMITS.decisionBody).default(""),
     decidedAt: isoDate,
     pinned: z.boolean().default(false),
     labels: labels.default([]),
@@ -119,7 +121,7 @@ export const decisionInput = z
 export const decisionPatch = z
   .object({
     title: title.optional(),
-    body: z.string().max(20000).optional(),
+    body: z.string().max(TEXT_LIMITS.decisionBody).optional(),
     decidedAt: isoDate.optional(),
     pinned: z.boolean().optional(),
     labels: labels.optional(),
@@ -134,8 +136,8 @@ export const eventInput = z
     endsAt: isoDateTime
       .nullish()
       .transform((v) => v ?? null),
-    location: nullableText(200),
-    description: nullableText(5000),
+    location: nullableText(TEXT_LIMITS.title),
+    description: nullableText(TEXT_LIMITS.taskDescription),
     labels: labels.default([]),
     groupId: z
       .string()
@@ -155,8 +157,8 @@ export const eventPatch = z
       .nullish()
       .transform((v) => v ?? null)
       .optional(),
-    location: nullableText(200).optional(),
-    description: nullableText(5000).optional(),
+    location: nullableText(TEXT_LIMITS.title).optional(),
+    description: nullableText(TEXT_LIMITS.taskDescription).optional(),
     labels: labels.optional(),
   })
   .strict()
@@ -165,7 +167,7 @@ export const eventPatch = z
 export const attendanceInput = z
   .object({
     status: z.enum(ATTENDANCE_STATUSES),
-    comment: nullableText(500),
+    comment: nullableText(TEXT_LIMITS.attendanceComment),
   })
   .strict();
 
@@ -180,7 +182,7 @@ export const minuteInput = z
       .max(100)
       .nullish()
       .transform((v) => v ?? null),
-    bodyMarkdown: z.string().min(1).max(200000),
+    bodyMarkdown: z.string().min(1).max(TEXT_LIMITS.minuteBody),
     groupId: z
       .string()
       .trim()
@@ -203,7 +205,7 @@ export const minutePatch = z
       .nullish()
       .transform((v) => v ?? null)
       .optional(),
-    bodyMarkdown: z.string().min(1).max(200000).optional(),
+    bodyMarkdown: z.string().min(1).max(TEXT_LIMITS.minuteBody).optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "no fields to update" });
@@ -211,20 +213,13 @@ export const minutePatch = z
 const httpUrl = z
   .string()
   .trim()
-  .max(2000)
-  .refine((value) => {
-    try {
-      const parsed = new URL(value);
-      return parsed.protocol === "http:" || parsed.protocol === "https:";
-    } catch {
-      return false;
-    }
-  });
+  .max(TEXT_LIMITS.url)
+  .refine((value) => checkUrl(value).ok, { message: "invalid_url" });
 
 export const fileDocumentInput = z
   .object({
     filename: title,
-    bodyMarkdown: z.string().max(200000).default(""),
+    bodyMarkdown: z.string().max(TEXT_LIMITS.documentBody).default(""),
     groupId: z
       .string()
       .trim()
@@ -261,7 +256,7 @@ export const fileOrderInput = z
 export const filePatch = z
   .object({
     filename: title.optional(),
-    bodyMarkdown: z.string().max(200000).optional(),
+    bodyMarkdown: z.string().max(TEXT_LIMITS.documentBody).optional(),
     status: z.enum(TASK_STATUSES).optional(),
     labels: labels.optional(),
     url: httpUrl.optional(),
@@ -291,7 +286,7 @@ export const meSettingsInput = z.object({ aiEnabled: z.boolean() }).strict();
 export const groupInput = z
   .object({
     name: title,
-    description: nullableText(500),
+    description: nullableText(TEXT_LIMITS.groupDescription),
   })
   .strict();
 
@@ -305,12 +300,12 @@ export const groupMemberInput = z
 export const newsInput = z
   .object({
     title,
-    body: z.string().max(20000).default(""),
+    body: z.string().max(TEXT_LIMITS.newsBody).default(""),
   })
   .strict();
 
 export const newsPatch = z
-  .object({ title: title.optional(), body: z.string().max(20000).optional() })
+  .object({ title: title.optional(), body: z.string().max(TEXT_LIMITS.newsBody).optional() })
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "no fields to update" });
 

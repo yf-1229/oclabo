@@ -1,17 +1,20 @@
 import { isSpreadsheetFile, isTextualFile } from "../../shared/files";
+import { MAX_BODY_CHARS } from "../../shared/limits";
 
-export const MAX_BODY_CHARS = 200_000;
+export type ExtractedBody = { bodyMarkdown: string | null; truncated: boolean };
 
-function clip(text: string) {
-  return text.length > MAX_BODY_CHARS ? text.slice(0, MAX_BODY_CHARS) : text;
+function clip(text: string): ExtractedBody {
+  if (text.length <= MAX_BODY_CHARS) return { bodyMarkdown: text, truncated: false };
+  return { bodyMarkdown: text.slice(0, MAX_BODY_CHARS), truncated: true };
 }
 
 /**
  * アップロードされたファイルから Markdown 本文を取り出す。
  * 取り出せない形式 (画像・スプレッドシート・Office 等) は null。
  */
-export async function extractBody(file: File): Promise<string | null> {
-  if (isSpreadsheetFile(file.name, file.type) || file.type.startsWith("image/")) return null;
+export async function extractBody(file: File): Promise<ExtractedBody> {
+  const none: ExtractedBody = { bodyMarkdown: null, truncated: false };
+  if (isSpreadsheetFile(file.name, file.type) || file.type.startsWith("image/")) return none;
   try {
     if (file.type === "application/pdf") {
       const { extractText, getDocumentProxy } = await import("unpdf");
@@ -25,12 +28,12 @@ export async function extractBody(file: File): Promise<string | null> {
     }
     if (isTextualFile(file.name, file.type)) {
       const text = new TextDecoder().decode(await file.arrayBuffer());
-      if (text.includes("\0")) return null;
+      if (text.includes("\0")) return none;
       return clip(text);
     }
   } catch {
     // 抽出できなくても添付としては保存する
-    return null;
+    return none;
   }
-  return null;
+  return none;
 }
