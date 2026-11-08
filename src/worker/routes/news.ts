@@ -63,15 +63,17 @@ newsRoutes.post("/", async (c) => {
     if (recipients.length > 0) {
       const payload = JSON.stringify({ newsId: created.id, title: created.title });
       const createdAt = new Date();
-      await db.insert(notifications).values(
-        recipients.map((recipient) => ({
-          id: crypto.randomUUID(),
-          userId: recipient.id,
-          type: "news_posted",
-          payload,
-          createdAt,
-        })),
-      );
+      const rows = recipients.map((recipient) => ({
+        id: crypto.randomUUID(),
+        userId: recipient.id,
+        type: "news_posted",
+        payload,
+        createdAt,
+      }));
+      // D1 allows 100 bound parameters per statement; 5 columns x 20 rows = 100.
+      for (let start = 0; start < rows.length; start += 20) {
+        await db.insert(notifications).values(rows.slice(start, start + 20));
+      }
       await broadcast(c.env, { entity: "notification", id: "news", action: "create" });
     }
   } catch {
