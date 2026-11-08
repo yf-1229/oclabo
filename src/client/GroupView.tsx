@@ -1,3 +1,4 @@
+import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
@@ -30,13 +31,23 @@ import { DecisionsPage } from "./DecisionsPage";
 import { EventsPage } from "./EventsPage";
 import { FileDetailPage } from "./FileDetailPage";
 import { FilesPage } from "./FilesPage";
+import { GoWithMePage } from "./GoWithMePage";
 import { HistoryPage } from "./HistoryPage";
 import { LogsPage } from "./LogsPage";
 import { PageHeader } from "./PageHeader";
 import { SettingsPage } from "./SettingsPage";
 import { VerticalNav } from "./VerticalNav";
 
-type TabKey = "board" | "decisions" | "events" | "logs" | "files" | "history" | "members" | "settings";
+type TabKey =
+  | "board"
+  | "decisions"
+  | "events"
+  | "logs"
+  | "files"
+  | "go-with-me"
+  | "history"
+  | "members"
+  | "settings";
 
 const TAB_LABELS: Record<TabKey, string> = {
   board: "ボード",
@@ -44,6 +55,7 @@ const TAB_LABELS: Record<TabKey, string> = {
   events: "出欠",
   logs: "ログ",
   files: "ファイル",
+  "go-with-me": "go-with-me",
   history: "履歴",
   members: "メンバー",
   settings: "設定",
@@ -55,6 +67,7 @@ const TAB_ICONS: Record<TabKey, typeof DashboardOutlinedIcon> = {
   events: EventAvailableOutlinedIcon,
   logs: ForumOutlinedIcon,
   files: FolderOutlinedIcon,
+  "go-with-me": AutoAwesomeOutlinedIcon,
   history: HistoryOutlinedIcon,
   members: PeopleOutlinedIcon,
   settings: SettingsOutlinedIcon,
@@ -66,12 +79,14 @@ export function GroupView({
   groupId,
   role,
   userId,
+  aiEnabled,
   version,
   onChanged,
 }: {
   groupId: string;
   role: AppRole;
   userId: string;
+  aiEnabled: boolean;
   version: number;
   onChanged: () => void;
 }) {
@@ -103,6 +118,7 @@ export function GroupView({
     "events",
     "logs",
     "files",
+    "go-with-me",
     ...(isOwner ? (["history", "members", "settings"] as TabKey[]) : []),
   ];
 
@@ -188,6 +204,15 @@ export function GroupView({
               {tab === "events" && <EventsPage version={version} userId={userId} groupId={groupId} />}
               {tab === "logs" && <LogsPage version={version} groupId={groupId} />}
               {tab === "files" && <FilesPage version={version} groupId={groupId} onOpenFile={setFileId} />}
+              {tab === "go-with-me" && (
+                <GoWithMePage
+                  groupId={groupId}
+                  role={role}
+                  aiEnabled={aiEnabled}
+                  version={version}
+                  onChanged={onChanged}
+                />
+              )}
               {tab === "history" && isOwner && <HistoryPage version={version} />}
               {tab === "members" && isOwner && <GroupMembersPanel groupId={groupId} />}
               {tab === "settings" && isOwner && <SettingsPage version={version} groupId={groupId} />}

@@ -196,6 +196,7 @@ function AppShell({
           groupId={route.id}
           role={user.role}
           userId={user.id}
+          aiEnabled={user.aiEnabled ?? true}
           version={version}
           onChanged={onChanged}
         />
