@@ -60,15 +60,22 @@ export function GoWithMePage({
   const load = useCallback(async () => {
     try {
       const [labelData, statusData] = await Promise.all([
-        api<{ labels: Array<{ name: string; count: number }> }>(
+        api<{ labels: Array<{ name: string; count: number }>; defaults: string[] }>(
           `/go-with-me/labels?groupId=${encodeURIComponent(groupId)}`,
         ),
         api<{ indexed: number; pending: number }>(
           `/go-with-me/status?groupId=${encodeURIComponent(groupId)}`,
         ),
       ]);
-      setAvailableLabels(labelData.labels);
+      const merged = [...labelData.labels];
+      for (const name of labelData.defaults) {
+        if (!merged.some((label) => label.name === name)) merged.push({ name, count: 0 });
+      }
+      setAvailableLabels(merged);
+      const names = new Set(merged.map((label) => label.name));
+      setSelectedLabels((current) => current.filter((label) => names.has(label)));
       setIndexStatus(statusData);
+      setError(null);
     } catch {
       setError("ラベルとインデックス状況を取得できませんでした");
     }
@@ -93,6 +100,7 @@ export function GoWithMePage({
       return;
     }
     setLoading(true);
+    setCached(false);
     try {
       const data = await api<AiSearchResponse>("/go-with-me/search", {
         method: "POST",
@@ -103,6 +111,7 @@ export function GoWithMePage({
       setCached(data.cached);
       setSelectedChunkIds(new Set());
     } catch {
+      setCached(false);
       setError("検索できませんでした");
     } finally {
       setLoading(false);
@@ -141,7 +150,7 @@ export function GoWithMePage({
     setNotice(null);
     try {
       const bundle = buildAiBundle(
-        query || selectedLabels.join(" / "),
+        query.trim() || selectedLabels.join(" / "),
         results,
         [...selectedChunkIds],
         new Date().toISOString(),
@@ -158,12 +167,14 @@ export function GoWithMePage({
     setError(null);
     setNotice(null);
     let capped = false;
+    let processed = 0;
     try {
       for (let index = 0; index < 34; index += 1) {
         const data = await api<{ processed: number; remaining: number }>("/go-with-me/reindex", {
           method: "POST",
           body: JSON.stringify({ groupId }),
         });
+        processed += data.processed;
         setIndexStatus((current) => ({
           indexed: current.indexed + data.processed,
           pending: data.remaining,
@@ -171,11 +182,13 @@ export function GoWithMePage({
         if (data.remaining === 0 || data.processed === 0) break;
         if (index === 33) capped = true;
       }
-      setNotice(
-        capped
-          ? "インデックス再構築は上限に達しました。もう一度実行してください。"
-          : "インデックスを再構築しました",
-      );
+      if (processed > 0) {
+        setNotice(
+          capped
+            ? "インデックス再構築は上限に達しました。もう一度実行してください。"
+            : "インデックスを再構築しました",
+        );
+      }
     } catch {
       setError("インデックスを再構築できませんでした");
     } finally {
@@ -188,6 +201,7 @@ export function GoWithMePage({
     setError(null);
     setNotice(null);
     let capped = false;
+    let added = 0;
     try {
       for (let index = 0; index < 20; index += 1) {
         const data = await api<{
@@ -198,6 +212,7 @@ export function GoWithMePage({
           method: "POST",
           body: JSON.stringify({ groupId }),
         });
+        added += data.suggestions.length;
         setSuggestions((current) => {
           const merged = [...current];
           for (const suggestion of data.suggestions) {
@@ -208,11 +223,13 @@ export function GoWithMePage({
         if (data.remaining === 0 || data.processed === 0) break;
         if (index === 19) capped = true;
       }
-      setNotice(
-        capped
-          ? "ラベル提案は上限に達しました。もう一度実行してください。"
-          : "ラベル候補を作成しました",
-      );
+      if (added > 0) {
+        setNotice(
+          capped
+            ? "ラベル提案は上限に達しました。もう一度実行してください。"
+            : "ラベル候補を作成しました",
+        );
+      }
     } catch {
       setError("ラベル候補を作成できませんでした");
     } finally {
@@ -277,6 +294,7 @@ export function GoWithMePage({
                   label={`${label.name} (${label.count})`}
                   variant={selected ? "filled" : "outlined"}
                   color={selected ? "primary" : "default"}
+                  aria-pressed={selected}
                   onClick={() => toggleLabel(label.name)}
                 />
               );
