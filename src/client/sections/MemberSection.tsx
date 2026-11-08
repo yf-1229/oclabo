@@ -15,6 +15,7 @@ type Member = {
 /** メンバーの承認・停止。/home に埋め込んで使う (オーナー専用)。 */
 export function MemberSection({ currentUserId }: { currentUserId: string }) {
   const [members, setMembers] = useState<Member[]>([]);
+  const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -59,11 +60,17 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
     }
   }
 
+  const searchTerms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (member: Member) =>
+    searchTerms.every((term) =>
+      [member.name, member.email, member.id].some((field) => field.toLowerCase().includes(term)),
+    );
+
   const groups = [
-    { title: "承認待ち", members: members.filter((m) => m.emailVerified && m.status === "pending") },
-    { title: "メール未確認", members: members.filter((m) => !m.emailVerified) },
-    { title: "有効", members: members.filter((m) => m.emailVerified && m.status === "active") },
-    { title: "停止中", members: members.filter((m) => m.emailVerified && m.status === "suspended") },
+    { title: "承認待ち", members: members.filter((m) => m.emailVerified && m.status === "pending" && matches(m)) },
+    { title: "メール未確認", members: members.filter((m) => !m.emailVerified && matches(m)) },
+    { title: "有効", members: members.filter((m) => m.emailVerified && m.status === "active" && matches(m)) },
+    { title: "停止中", members: members.filter((m) => m.emailVerified && m.status === "suspended" && matches(m)) },
   ];
 
   return (
@@ -83,6 +90,14 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
       >
         <Typography variant="h6">メンバー</Typography>
         <Box sx={{ flexGrow: 1 }} />
+        <TextField
+          size="small"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="名前・メール・IDで検索"
+          slotProps={{ htmlInput: { "aria-label": "メンバーを検索" } }}
+          sx={{ width: { xs: 140, sm: 220 } }}
+        />
         <Button onClick={() => void load()} sx={{ color: "text.secondary" }}>
           更新
         </Button>
@@ -188,6 +203,12 @@ function MemberRow({
         </Stack>
         <Typography variant="body2" color="text.secondary" noWrap>
           {member.email}
+        </Typography>
+        <Typography
+          variant="caption"
+          sx={{ display: "block", fontFamily: "monospace", fontSize: 11, wordBreak: "break-all", color: "text.secondary" }}
+        >
+          {member.id}
         </Typography>
       </Box>
 

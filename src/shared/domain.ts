@@ -15,8 +15,20 @@ export const AUDIT_ENTITY_TYPES = [
   "event",
   "attendance",
   "attachment",
+  "user",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
+
+/** 退会済みユーザーのメールアドレスの接尾辞 (到達不能・一意)。 */
+export const DELETED_USER_EMAIL_SUFFIX = "@deleted.invalid";
+
+export function deletedUserEmail(id: string) {
+  return `deleted-${id}${DELETED_USER_EMAIL_SUFFIX}`;
+}
+
+export function isDeletedUserEmail(email: string) {
+  return email.endsWith(DELETED_USER_EMAIL_SUFFIX);
+}
 
 export const EXPORT_TYPES = ["tasks", "decisions", "events", "messages", "minutes"] as const;
 export type ExportType = (typeof EXPORT_TYPES)[number];

@@ -20,6 +20,7 @@ const entityLabels: Record<string, string> = {
   event: "イベント",
   attendance: "出欠",
   attachment: "ファイル",
+  user: "ユーザー",
 };
 
 const actionLabels: Record<string, string> = {
@@ -32,7 +33,7 @@ const actionLabels: Record<string, string> = {
 function summary(log: HistoryLog) {
   const row = (log.after ?? log.before) as Record<string, unknown> | null;
   if (!row) return log.entityId;
-  const title = row.title ?? row.filename ?? row.status;
+  const title = row.title ?? row.filename ?? row.name ?? row.status;
   return typeof title === "string" ? title : log.entityId;
 }
 
@@ -87,14 +88,16 @@ export function HistoryPage({ version }: { version: number }) {
                   {new Date(log.createdAt).toLocaleString("ja-JP")}
                 </Typography>
               </Box>
-              <Button
-                size="small"
-                startIcon={<RestoreIcon fontSize="small" />}
-                onClick={() => void rollback(log)}
-                sx={{ minWidth: 0 }}
-              >
-                戻す
-              </Button>
+              {log.entityType !== "user" && (
+                <Button
+                  size="small"
+                  startIcon={<RestoreIcon fontSize="small" />}
+                  onClick={() => void rollback(log)}
+                  sx={{ minWidth: 0 }}
+                >
+                  戻す
+                </Button>
+              )}
             </Stack>
           </Card>
         ))}

@@ -1,9 +1,19 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { getAuth, signInGuest } from "./auth";
+import { recordAudit } from "./audit";
 import { getDb } from "./db/client";
-import { user } from "./db/schema";
+import {
+  account,
+  groupMemberLevels,
+  groupMembers,
+  notifications,
+  session,
+  taskAssignees,
+  user,
+} from "./db/schema";
 import { requireSession, requireUser } from "./middleware";
+import { broadcast } from "./realtime";
 import { securityHeaders, verifyOrigin } from "./security";
 import { adminRoutes } from "./routes/admin";
 import { decisionRoutes } from "./routes/decisions";
@@ -22,7 +32,8 @@ import { permissionRoutes } from "./routes/permissions";
 import { tallyRoutes } from "./routes/tally";
 import { taskRoutes } from "./routes/tasks";
 import type { App } from "./types";
-import { meSettingsInput } from "./validation";
+import { meDeleteInput, meSettingsInput } from "./validation";
+import { deletedUserEmail, isDeletedUserEmail } from "../shared/domain";
 
 export { TeamRoom } from "./room";
 
@@ -46,12 +57,84 @@ app.get("/api/me", requireSession, (c) => c.json({ user: c.get("user") }));
 app.patch("/api/me", requireUser, async (c) => {
   const parsed = meSettingsInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  const { aiEnabled, name } = parsed.data;
   const [updated] = await getDb(c.env.DB)
     .update(user)
-    .set({ aiEnabled: parsed.data.aiEnabled, updatedAt: new Date() })
+    .set({
+      ...(aiEnabled !== undefined ? { aiEnabled } : {}),
+      ...(name !== undefined ? { name } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(user.id, c.get("user").id))
     .returning();
   return c.json({ user: updated });
+});
+
+app.delete("/api/me", requireUser, async (c) => {
+  const me = c.get("user");
+  if (me.role === "owner") return c.json({ error: "cannot_delete_owner" }, 400);
+
+  const parsed = meDeleteInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  if (parsed.data.email.toLowerCase() !== me.email.toLowerCase()) {
+    return c.json({ error: "email_mismatch" }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+  const [current] = await db.select().from(user).where(eq(user.id, me.id)).limit(1);
+  if (!current) return c.json({ error: "not_found" }, 404);
+  if (isDeletedUserEmail(current.email)) return c.json({ error: "not_found" }, 404);
+
+  const before = {
+    name: current.name,
+    email: current.email,
+    image: current.image,
+    status: current.status,
+    aiEnabled: current.aiEnabled,
+  };
+  const now = new Date();
+  const [updated] = await db
+    .update(user)
+    .set({
+      name: "退会したユーザー",
+      email: deletedUserEmail(me.id),
+      image: null,
+      status: "suspended",
+      aiEnabled: false,
+      updatedAt: now,
+    })
+    .where(eq(user.id, me.id))
+    .returning();
+  if (!updated) return c.json({ error: "not_found" }, 404);
+
+  await db.batch([
+    db.delete(session).where(eq(session.userId, me.id)),
+    db.delete(account).where(eq(account.userId, me.id)),
+    db.delete(notifications).where(eq(notifications.userId, me.id)),
+    db.delete(groupMembers).where(eq(groupMembers.userId, me.id)),
+    db.delete(groupMemberLevels).where(eq(groupMemberLevels.userId, me.id)),
+    db.delete(taskAssignees).where(eq(taskAssignees.userId, me.id)),
+  ]);
+  // 旧列 tasks.assignee_id はスキーマから外れているため生 SQL で NULL に戻す。
+  await db.run(sql`UPDATE tasks SET assignee_id = NULL WHERE assignee_id = ${me.id}`);
+
+  await recordAudit(
+    db,
+    me.id,
+    "delete",
+    "user",
+    me.id,
+    before,
+    {
+      name: updated.name,
+      email: updated.email,
+      image: updated.image,
+      status: updated.status,
+      aiEnabled: updated.aiEnabled,
+    },
+  );
+  await broadcast(c.env, { entity: "user", id: me.id, action: "delete" });
+  return c.json({ ok: true });
 });
 
 app.get("/api/ws", requireUser, async (c) => {

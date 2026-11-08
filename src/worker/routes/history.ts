@@ -77,6 +77,7 @@ historyRoutes.post("/:id/rollback", async (c) => {
   if (!log) return c.json({ error: "not_found" }, 404);
 
   const type = log.entityType as AuditEntityType;
+  if (type === "user") return c.json({ error: "rollback_not_allowed" }, 400);
   if (!AUDIT_ENTITY_TYPES.includes(type)) return c.json({ error: "unsupported_entity" }, 400);
 
   const before = await rowFor(db, type, log.entityId);

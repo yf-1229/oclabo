@@ -242,10 +242,36 @@ describe("goWithMeSearchInput", () => {
 import { meSettingsInput } from "../src/worker/validation";
 
 describe("meSettingsInput", () => {
-  it("accepts only a boolean aiEnabled", () => {
+  it("accepts aiEnabled and a trimmed 1-50 char name, at least one required", () => {
     expect(meSettingsInput.safeParse({ aiEnabled: false }).success).toBe(true);
+    expect(meSettingsInput.safeParse({ name: "  さかな  " }).success).toBe(true);
+    const parsed = meSettingsInput.safeParse({ name: "  さかな  ", aiEnabled: true });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.name).toBe("さかな");
     expect(meSettingsInput.safeParse({ aiEnabled: "no" }).success).toBe(false);
     expect(meSettingsInput.safeParse({}).success).toBe(false);
+    expect(meSettingsInput.safeParse({ name: "   " }).success).toBe(false);
+    expect(meSettingsInput.safeParse({ name: "a".repeat(51) }).success).toBe(false);
+  });
+});
+
+describe("meDeleteInput", () => {
+  it("accepts only an email string", async () => {
+    const { meDeleteInput } = await import("../src/worker/validation");
+    expect(meDeleteInput.safeParse({ email: "a@example.com" }).success).toBe(true);
+    expect(meDeleteInput.safeParse({}).success).toBe(false);
+    expect(meDeleteInput.safeParse({ email: "" }).success).toBe(false);
+    expect(meDeleteInput.safeParse({ email: "a@example.com", extra: true }).success).toBe(false);
+  });
+});
+
+describe("deleted user email", () => {
+  it("builds a unique unreachable address and detects it", async () => {
+    const { deletedUserEmail, isDeletedUserEmail } = await import("../src/shared/domain");
+    const email = deletedUserEmail("u1");
+    expect(email).toBe("deleted-u1@deleted.invalid");
+    expect(isDeletedUserEmail(email)).toBe(true);
+    expect(isDeletedUserEmail("u1@example.com")).toBe(false);
   });
 });
 

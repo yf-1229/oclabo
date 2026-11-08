@@ -239,7 +239,24 @@ export const permissionMatrixInput = z
 
 export const memberLevelInput = z.object({ level: z.enum(LEVELS) }).strict();
 
-export const meSettingsInput = z.object({ aiEnabled: z.boolean() }).strict();
+export const meSettingsInput = z
+  .object({
+    aiEnabled: z.boolean().optional(),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(50)
+      .optional(),
+  })
+  .strict()
+  .refine((value) => value.aiEnabled !== undefined || value.name !== undefined, {
+    message: "no fields to update",
+  });
+
+export const meDeleteInput = z
+  .object({ email: z.string().trim().min(1).max(255) })
+  .strict();
 
 export const groupInput = z
   .object({

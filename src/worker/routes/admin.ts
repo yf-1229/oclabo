@@ -1,6 +1,7 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, notLike } from "drizzle-orm";
 import { Hono } from "hono";
 import { DEFAULT_ROLE_PERMISSIONS, diffPermissions } from "../../shared/permissions";
+import { DELETED_USER_EMAIL_SUFFIX } from "../../shared/domain";
 import { getDb } from "../db/client";
 import { rolePermissions, user as users } from "../db/schema";
 import { requireOwner, requireUser } from "../middleware";
@@ -24,7 +25,11 @@ const userColumns = {
 };
 
 adminRoutes.get("/users", async (c) => {
-  const rows = await getDb(c.env.DB).select(userColumns).from(users);
+  const rows = await getDb(c.env.DB)
+    .select(userColumns)
+    .from(users)
+    // 退会済み (匿名化された) ユーザーは管理対象から外す
+    .where(notLike(users.email, `%${DELETED_USER_EMAIL_SUFFIX}`));
   return c.json({ users: rows });
 });
 
