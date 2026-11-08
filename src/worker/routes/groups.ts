@@ -1,11 +1,13 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
-import { groupMembers, groups, user } from "../db/schema";
+import { groupMemberLevels, groupMembers, groups, user } from "../db/schema";
 import { assignedGroupIds, seesAllGroups } from "../groups";
 import { requireOwner, requireUser } from "../middleware";
+import { canManageGroup } from "../permissions";
+import { broadcast } from "../realtime";
 import type { App } from "../types";
-import { groupInput, groupMemberInput } from "../validation";
+import { groupInput, groupMemberInput, memberLevelInput } from "../validation";
 
 export const groupRoutes = new Hono<App>();
 
@@ -144,10 +146,79 @@ groupRoutes.post("/:id/members", requireOwner, async (c) => {
 });
 
 groupRoutes.delete("/:id/members/:userId", requireOwner, async (c) => {
-  await getDb(c.env.DB)
-    .delete(groupMembers)
-    .where(
-      and(eq(groupMembers.groupId, c.req.param("id")), eq(groupMembers.userId, c.req.param("userId"))),
-    );
+  const db = getDb(c.env.DB);
+  const groupId = c.req.param("id");
+  const userId = c.req.param("userId");
+  await db.delete(groupMembers).where(
+    and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)),
+  );
+  await db.delete(groupMemberLevels).where(
+    and(eq(groupMemberLevels.groupId, groupId), eq(groupMemberLevels.userId, userId)),
+  );
   return c.body(null, 204);
+});
+
+groupRoutes.get("/:id/permissions", async (c) => {
+  const db = getDb(c.env.DB);
+  const groupId = c.req.param("id");
+  if (!(await canManageGroup(db, c.get("user"), groupId))) return c.json({ error: "forbidden" }, 403);
+  const rows = await db
+    .select({
+      userId: groupMembers.userId,
+      groupRole: groupMembers.role,
+      name: user.name,
+      email: user.email,
+      globalRole: user.role,
+    })
+    .from(groupMembers)
+    .leftJoin(user, eq(user.id, groupMembers.userId))
+    .where(eq(groupMembers.groupId, groupId));
+  const levels = await db.select().from(groupMemberLevels).where(eq(groupMemberLevels.groupId, groupId));
+  const levelByUser = new Map(levels.map((row) => [row.userId, row.level]));
+  const actor = c.get("user");
+  return c.json({
+    members: rows.map((row) => ({
+      userId: row.userId,
+      name: row.name ?? "不明",
+      email: row.email ?? "",
+      globalRole: row.globalRole ?? "member",
+      groupRole: row.groupRole,
+      level: row.groupRole === "facilitator" ? "manage" : (levelByUser.get(row.userId) ?? "manage"),
+      editable:
+        row.userId !== actor.id &&
+        row.groupRole !== "facilitator" &&
+        (actor.role === "owner" || row.globalRole === "member"),
+    })),
+  });
+});
+
+groupRoutes.put("/:id/members/:userId/level", async (c) => {
+  const parsed = memberLevelInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  const db = getDb(c.env.DB);
+  const groupId = c.req.param("id");
+  const userId = c.req.param("userId");
+  const actor = c.get("user");
+  if (!(await canManageGroup(db, actor, groupId))) return c.json({ error: "forbidden" }, 403);
+  if (userId === actor.id) return c.json({ error: "cannot_change_self" }, 400);
+  const [target] = await db
+    .select({ groupRole: groupMembers.role, globalRole: user.role })
+    .from(groupMembers)
+    .leftJoin(user, eq(user.id, groupMembers.userId))
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
+    .limit(1);
+  if (!target) return c.json({ error: "not_found" }, 404);
+  if (target.groupRole === "facilitator") return c.json({ error: "forbidden" }, 403);
+  if (actor.role !== "owner" && target.globalRole !== "member") {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  await db
+    .insert(groupMemberLevels)
+    .values({ groupId, userId, level: parsed.data.level })
+    .onConflictDoUpdate({
+      target: [groupMemberLevels.groupId, groupMemberLevels.userId],
+      set: { level: parsed.data.level },
+    });
+  await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
+  return c.json({ ok: true });
 });
