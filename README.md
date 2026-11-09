@@ -127,7 +127,7 @@ npx wrangler secret put OWNER_EMAIL
 npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put RESEND_API_KEY  # 旧アカウントのメール確認を残す場合のみ
-npx wrangler secret put EMAIL_FROM   # 例: oclabo <noreply@oclabo.branchead.com>
+npx wrangler secret put EMAIL_FROM   # 例: oclabo <noreply@mail.branchead.com>
 npx wrangler r2 bucket create oclabo-files
 # 任意: Tally / LLM
 npx wrangler secret put TALLY_API_KEY

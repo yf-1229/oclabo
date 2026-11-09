@@ -1,0 +1,105 @@
+import { describe, expect, test } from "vitest";
+import {
+  inferColumnLabels,
+  inferRole,
+  toDate,
+  toNumber,
+  type ColumnRole,
+} from "../src/shared/labels";
+
+const rows = (values: string[][]) => values;
+
+describe("toDate / toNumber", () => {
+  test("ISO / スラッシュ / 日本語日付", () => {
+    expect(toDate("2024-01-15")).toBe(Date.UTC(2024, 0, 15));
+    expect(toDate("2024/1/5 10:00")).toBe(Date.UTC(2024, 0, 5));
+    expect(toDate("2024年1月15日")).toBe(Date.UTC(2024, 0, 15));
+    expect(toDate("月曜日")).toBeNull();
+  });
+
+  test("数値の正規化", () => {
+    expect(toNumber("1,234")).toBe(1234);
+    expect(toNumber("1,234円")).toBe(1234);
+    expect(toNumber("abc")).toBeNull();
+    expect(toNumber("")).toBeNull();
+  });
+});
+
+describe("inferRole", () => {
+  const cases: Array<{ name: string; values: string[]; expected: ColumnRole }> = [
+    {
+      name: "回答ID",
+      values: ["r1", "r2", "r3", "r4", "r5"],
+      expected: "id",
+    },
+    {
+      name: "回答日",
+      values: ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04"],
+      expected: "date",
+    },
+    {
+      name: "性別",
+      values: ["男性", "女性", "男性", "女性", "その他"],
+      expected: "category",
+    },
+    {
+      name: "price",
+      values: ["100", "250", "1,200", "80"],
+      expected: "amount",
+    },
+    {
+      name: "利用回数",
+      values: ["1", "3", "2", "1", "5"],
+      expected: "scale",
+    },
+    {
+      name: "知ったきっかけ (複数選択)",
+      values: ["SNS;友人", "SNS", "友人;TV", "TV", "SNS;TV;友人"],
+      expected: "multi",
+    },
+    {
+      name: "自由記述",
+      values: ["改善してほしい点は特にありませんでした", "使いにくい", "また利用したいです", "特に無し"],
+      expected: "freetext",
+    },
+  ];
+
+  for (const { name, values, expected } of cases) {
+    test(`${name} → ${expected}`, () => {
+      expect(inferRole(name, values, values.length)).toBe(expected);
+    });
+  }
+
+  test("尺度の数字列は scale として扱う (数量と誤判定させない)", () => {
+    const values = ["1", "2", "3", "4", "5", "4", "3"];
+    expect(inferRole("満足度", values, values.length)).toBe("scale");
+  });
+});
+
+describe("inferColumnLabels", () => {
+  test("品質フラグ: 欠損と型ゆれ", () => {
+    const labels = inferColumnLabels(
+      ["日付", "金額", "カテゴリ"],
+      rows([
+        ["2024-01-01", "100", "A"],
+        ["", "200", "B"],
+        ["2024-01-03", "非数字", "A"],
+      ]),
+    );
+    expect(labels[0]!.quality).toContain("missing");
+    expect(labels[1]!.quality).toContain("formatMismatch");
+    expect(labels[2]!.role).toBe("category");
+  });
+
+  test("全列にラベルが付く", () => {
+    const labels = inferColumnLabels(
+      ["id", "回答日", "性別"],
+      rows([
+        ["1", "2024-01-01", "男性"],
+        ["2", "2024-01-02", "女性"],
+      ]),
+    );
+    expect(labels).toHaveLength(3);
+    expect(labels.map((label) => label.role)).toEqual(["id", "date", "category"]);
+  });
+});

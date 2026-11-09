@@ -1,0 +1,165 @@
+/** アンケートCSVの列ラベリング（役割・品質・意味の推定）。純粋関数のみ。 */
+
+export type ColumnRole =
+  | "id"
+  | "date"
+  | "category"
+  | "amount"
+  | "quantity"
+  | "scale"
+  | "multi"
+  | "freetext";
+
+export const COLUMN_ROLES: ColumnRole[] = [
+  "id",
+  "date",
+  "category",
+  "amount",
+  "quantity",
+  "scale",
+  "multi",
+  "freetext",
+];
+
+export const ROLE_LABELS: Record<ColumnRole, string> = {
+  id: "ID",
+  date: "日付",
+  category: "カテゴリ",
+  amount: "数値(金額)",
+  quantity: "数値(数量)",
+  scale: "尺度",
+  multi: "複数選択",
+  freetext: "フリーテキスト",
+};
+
+export type QualityFlag = "missing" | "duplicate" | "formatMismatch";
+
+export const QUALITY_LABELS: Record<QualityFlag, string> = {
+  missing: "欠損あり",
+  duplicate: "重複あり",
+  formatMismatch: "型ゆれ",
+};
+
+export type ColumnLabel = {
+  name: string;
+  role: ColumnRole;
+  quality: QualityFlag[];
+};
+
+const SAMPLE_ROWS = 200;
+
+const DATE_PATTERNS = [
+  /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(\s|T|$)/,
+  /^\d{4}年\d{1,2}月\d{1,2}日/,
+  /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\s/,
+];
+
+const MULTI_SEPARATORS = [";", "、", "|", "\t"];
+
+export function toDate(cell: string): number | null {
+  const trimmed = cell.trim();
+  if (!trimmed) return null;
+  for (const pattern of DATE_PATTERNS) {
+    if (!pattern.test(trimmed)) continue;
+    const normalized = trimmed.replace(/年|月/g, "-").replace(/日/g, "");
+    const match = normalized.match(/^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})/);
+    if (!match) continue;
+    let year = Number(match[1]);
+    let month = Number(match[2]);
+    let day = Number(match[3]);
+    if (year < 100) year += year < 70 ? 2000 : 1900;
+    if (month < 1 || month > 12 || day < 1 || day > 31) continue;
+    return Date.UTC(year, month - 1, day);
+  }
+  return null;
+}
+
+export function toNumber(value: string): number | null {
+  const trimmed = value.trim().replace(/,/g, "").replace(/[円%￥]/g, "");
+  if (!trimmed || trimmed === "-") return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function sample(rows: string[][], index: number): string[] {
+  const values: string[] = [];
+  const limit = Math.min(rows.length, SAMPLE_ROWS);
+  for (let i = 0; i < limit; i++) values.push(rows[i]![index] ?? "");
+  return values;
+}
+
+const ID_NAME = /^(.*[^a-zA-Z0-9]|)(id|no|number|code|key|uuid|番号|連番|コード)$/i;
+const DATE_NAME = /(date|time|day|created|updated|日付|日時|時刻|回答日|登録日|更新日)/i;
+const AMOUNT_NAME = /(price|amount|cost|fee|sales|revenue|金額|価格|単価|円|税|売上|料金|支払)/i;
+const QUANTITY_NAME = /(count|qty|quantity|num(ber)?_?of|枚数|人数|回数|個数|件数|数量|回)/i;
+const SCALE_NAME = /(満足|評価|スコア|score|rating|段階|尺度|level)/i;
+const FREE_TEXT_NAME = /(自由|記述|意見|feedback|comment|メモ|備考|詳細)/i;
+
+/** 列名と値のサンプリングから役割を推定する。誤判定はプレビュー画面でユーザーが修正する前提。 */
+export function inferRole(
+  name: string,
+  values: string[],
+  rowsCount: number,
+): ColumnRole {
+  const filled = values.filter((value) => value.trim() !== "");
+  if (filled.length === 0) return "freetext";
+  const nonEmpty = filled.length;
+
+  const idLike = ID_NAME.test(name.trim()) && filled.length === new Set(filled).size;  if (idLike && (rowsCount < 20 || nonEmpty >= rowsCount * 0.9)) return "id";
+
+  if (DATE_NAME.test(name) && filled.filter((v) => toDate(v) !== null).length >= nonEmpty * 0.6) {
+    return "date";
+  }
+  if (filled.filter((v) => toDate(v) !== null).length >= nonEmpty * 0.8) return "date";
+
+  const multiHits = filled.filter(
+    (value) => MULTI_SEPARATORS.some((sep) => value.includes(sep)) && value.split(/[;、|]/).length > 1,
+  ).length;
+  if (multiHits >= nonEmpty * 0.2) return "multi";
+
+  const numbers = filled.map((v) => toNumber(v)).filter((v): v is number => v !== null);
+  const numericRatio = nonEmpty > 0 ? numbers.length / nonEmpty : 0;
+  const distinct = new Set(filled).size;
+
+  if (numericRatio >= 0.8 && distinct <= 10 && Math.max(...numbers) <= 10 && Math.min(...numbers) >= 0) {
+    return "scale";
+  }
+  if (numericRatio >= 0.8 && AMOUNT_NAME.test(name)) return "amount";
+  if (numericRatio >= 0.8 && (QUANTITY_NAME.test(name) || distinct <= 12)) return "quantity";
+  if (numericRatio >= 0.8) return "quantity";
+
+  const avgLength = filled.reduce((acc, v) => acc + v.length, 0) / nonEmpty;
+  if (FREE_TEXT_NAME.test(name) || avgLength > 25) return "freetext";
+  if (SCALE_NAME.test(name) && distinct <= 10) return "scale";
+  if (distinct <= Math.max(30, nonEmpty * 0.3)) return "category";
+
+  return "freetext";
+}
+
+/** 列ラベル（役割 + 品質フラグ）を全列について推定する。 */
+export function inferColumnLabels(columns: string[], rows: string[][]): ColumnLabel[] {
+  return columns.map((name, index) => {
+    const values = sample(rows, index);
+    const role = inferRole(name, values, rows.length);
+    const filled = values.filter((value) => value.trim() !== "");
+    const quality: QualityFlag[] = [];
+
+    if (values.length > filled.length) quality.push("missing");
+
+    const counts = new Map<string, number>();
+    for (const value of filled) counts.set(value, (counts.get(value) ?? 0) + 1);
+    if (filled.length > 2 && counts.size < filled.length * 0.5 && role !== "category" && role !== "scale" && role !== "multi") {
+      quality.push("duplicate");
+    }
+    if (role === "date") {
+      const dated = filled.filter((v) => toDate(v) !== null).length;
+      if (dated > 0 && dated < filled.length) quality.push("formatMismatch");
+    } else {
+      const numbered = filled.filter((v) => toNumber(v) !== null).length;
+      // 過半数が数値なのに一部非数値が混ざる列は型ゆれ (金額列に「非数字」等)。
+      if (numbered >= filled.length * 0.5 && numbered < filled.length) quality.push("formatMismatch");
+    }
+
+    return { name, role, quality };
+  });
+}

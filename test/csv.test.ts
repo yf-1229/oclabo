@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   aggregate,
+  decodeSurveyBytes,
   applyFilters,
   parseCsv,
   parseSurveyCsv,
@@ -135,5 +136,37 @@ describe("aggregate", () => {
 describe("toCsvText", () => {
   test("クォートが必要なフィールドをエスケープする", () => {
     expect(toCsvText(["a", "b"], [["x,y"], ['"q"']])).toBe('a,b\r\n"x,y"\r\n"""q"""');
+  });
+});
+
+describe("TSV とデコード", () => {
+  test("タブ区切り", () => {
+    expect(parseCsv("a\tb\n1\t2", "\t")).toEqual([
+      ["a", "b"],
+      ["1", "2"],
+    ]);
+  });
+
+  test("TSV をヘッダー付きで解釈", () => {
+    const parsed = parseSurveyCsv("性別\t満足度\n男性\t4", "\t");
+    expect(parsed!.columns).toEqual(["性別", "満足度"]);
+  });
+
+  test("decodeSurveyBytes: UTF-8 はそのまま", async () => {
+    const bytes = new TextEncoder().encode("名前,回答\n太郎,はい");
+    const decoded = decodeSurveyBytes(bytes.buffer);
+    expect(decoded.separator).toBe(",");
+    expect(decoded.text).toContain("太郎");
+  });
+
+  test("decodeSurveyBytes: Shift-JIS をフォールバック", () => {
+    const shiftJis = Uint8Array.from([0x89, 0x9e, 0x93, 0x9a, 0x2c, 0x0a]); // 「応答,\n」
+    const decoded = decodeSurveyBytes(shiftJis.buffer);
+    expect(decoded.text.startsWith("応答")).toBe(true);
+  });
+
+  test("decodeSurveyBytes: タブ優先の判定", () => {
+    const bytes = new TextEncoder().encode("名前\t\t回答\n太郎\t\tはい");
+    expect(decodeSurveyBytes(bytes.buffer).separator).toBe("\t");
   });
 });

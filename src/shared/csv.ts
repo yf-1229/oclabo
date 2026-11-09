@@ -2,8 +2,8 @@
 
 export const MAX_CSV_COLUMNS = 200;
 
-/** RFC 4180 風のパーサー。ダブルクォート (エスケープ含む) と CRLF/LF に対応する。 */
-export function parseCsv(text: string): string[][] {
+/** RFC 4180 風のパーサー。ダブルクォート (エスケープ含む) と CRLF/LF、任意の区切り文字に対応する。 */
+export function parseCsv(text: string, separator = ","): string[][] {
   const rows: string[][] = [];
   let rowCells: string[] = [];
   let field = "";
@@ -38,7 +38,7 @@ export function parseCsv(text: string): string[][] {
       i++;
       continue;
     }
-    if (char === ",") {
+    if (char === separator) {
       rowCells.push(field);
       field = "";
       i++;
@@ -65,9 +65,28 @@ export type ParsedSurvey = {
   rows: string[][];
 };
 
+/** バイト列を UTF-8 (不可なら Shift-JIS) でデコードし、区切り文字 (カンマかタブ) を判定する。 */
+export function decodeSurveyBytes(bytes: ArrayBuffer): { text: string; separator: string } {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    try {
+      text = new TextDecoder("shift_jis", { fatal: true }).decode(bytes);
+    } catch {
+      text = new TextDecoder("utf-8").decode(bytes);
+    }
+  }
+  const lineEnd = text.indexOf("\n");
+  const firstLine = text.slice(0, lineEnd === -1 ? text.length : lineEnd);
+  const tabs = (firstLine.match(/\t/g) ?? []).length;
+  const commas = (firstLine.match(/,/g) ?? []).length;
+  return { text, separator: tabs > commas ? "\t" : "," };
+}
+
 /** 1行目をヘッダーとして解釈する。空ヘッダーは "列N" に置き換え、重複する列名には接尾辞を付ける。 */
-export function parseSurveyCsv(text: string): ParsedSurvey | null {
-  const table = parseCsv(text);
+export function parseSurveyCsv(text: string, separator = ","): ParsedSurvey | null {
+  const table = parseCsv(text, separator);
   if (table.length < 2) return null;
   const header = table[0]!;
   if (header.length === 0 || header.length > MAX_CSV_COLUMNS) return null;
