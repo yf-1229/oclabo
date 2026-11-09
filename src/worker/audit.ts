@@ -133,7 +133,11 @@ async function restore(db: Db, entityType: AuditEntityType, row: Row) {
   } else if (entityType === "survey") {
     await db
       .update(surveys)
-      .set({ title: String(row.title), deletedAt: null })
+      .set({
+        title: String(row.title),
+        columnLabels: typeof row.columnLabels === "string" ? row.columnLabels : "[]",
+        deletedAt: null,
+      })
       .where(eq(surveys.id, id));
   }
 }

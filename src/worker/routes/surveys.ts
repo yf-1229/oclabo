@@ -2,19 +2,48 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { recordAudit, currentRow } from "../audit";
 import { getDb } from "../db/client";
-import { surveys } from "../db/schema";
+import { surveys, tallySnapshots } from "../db/schema";
 import { canAccessGroup, parseGroupId } from "../groups";
 import { requireUser } from "../middleware";
 import { can } from "../permissions";
 import { uploadRateLimited } from "../ratelimit";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
-import { parseSurveyCsv } from "../../shared/csv";
+import { decodeSurveyBytes, MAX_CSV_COLUMNS, parseSurveyCsv, toCsvText } from "../../shared/csv";
+import { inferColumnLabels, type ColumnLabel, type ColumnRole } from "../../shared/labels";
 import { MAX_SURVEY_BYTES, MAX_SURVEY_TITLE_CHARS } from "../../shared/limits";
 
 export const surveyRoutes = new Hono<App>();
 
 surveyRoutes.use("*", requireUser);
+
+const COLUMN_ROLES: ColumnRole[] = [
+  "id",
+  "date",
+  "category",
+  "amount",
+  "quantity",
+  "scale",
+  "multi",
+  "freetext",
+];
+
+function parseLabels(raw: string | null): ColumnLabel[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ColumnLabel =>
+        !!item &&
+        typeof item === "object" &&
+        typeof (item as ColumnLabel).name === "string" &&
+        COLUMN_ROLES.includes((item as ColumnLabel).role),
+    );
+  } catch {
+    return [];
+  }
+}
 
 function serialize(row: typeof surveys.$inferSelect) {
   return {
@@ -22,6 +51,7 @@ function serialize(row: typeof surveys.$inferSelect) {
     title: row.title,
     fileName: row.fileName,
     columns: JSON.parse(row.columns) as string[],
+    columnLabels: parseLabels(row.columnLabels),
     rowCount: row.rowCount,
     groupId: row.groupId,
     createdBy: row.createdBy,
@@ -30,8 +60,72 @@ function serialize(row: typeof surveys.$inferSelect) {
   };
 }
 
-async function groupCondition(
-  db: ReturnType<typeof getDb>,
+/** Tally の回答値をセル文字列にする。複数選択は ";" 区切りで連結する。 */
+function tallyCell(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return value.map(tallyCell).filter(Boolean).join(";");
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    for (const key of ["label", "value", "text", "option"]) {
+      if (typeof record[key] === "string") return record[key] as string;
+    }
+  }
+  return "";
+}
+
+/** Tally スナップショットの payload をテーブル (ヘッダー行なし) に平坦化する。 */
+function flattenTallyPayload(payload: unknown): { columns: string[]; rows: string[][] } | null {
+  if (!payload || typeof payload !== "object") return null;
+  const root = payload as Record<string, unknown>;
+  const submissions = (
+    Array.isArray(root.data) ? root.data : Array.isArray(root.submissions) ? root.submissions : null
+  ) as unknown[] | null;
+  if (!submissions) return null;
+
+  const columns = ["回答ID", "回答日時"];
+  const rows: string[][] = [];
+  let invalid = false;
+
+  for (const entry of submissions) {
+    if (!entry || typeof entry !== "object") continue;
+    const submission = entry as Record<string, unknown>;
+    const responses = Array.isArray(submission.responses)
+      ? (submission.responses as unknown[])
+      : [];
+    const cells = [
+      tallyCell(submission.respondentId ?? submission.submissionId ?? rows.length + 1),
+      tallyCell(submission.submittedAt ?? ""),
+    ];
+    for (const response of responses) {
+      if (!response || typeof response !== "object") continue;
+      const record = response as Record<string, unknown>;
+      const question = record.question as Record<string, unknown> | undefined;
+      const label =
+        typeof question?.label === "string" && question.label
+          ? question.label
+          : String(record.questionId ?? `設問${columns.length - 1}`);
+      let index = columns.indexOf(label, 2);
+      if (index === -1) {
+        columns.push(label);
+        index = columns.length - 1;
+      }
+      while (cells.length < index) cells.push("");
+      cells[index] = tallyCell(record.value);
+    }
+    if (columns.length > MAX_CSV_COLUMNS) {
+      invalid = true;
+      break;
+    }
+    while (cells.length < columns.length) cells.push("");
+    rows.push(cells.slice(0, columns.length));
+  }
+  if (invalid || columns.length > MAX_CSV_COLUMNS) return null;
+  return { columns, rows };
+}
+
+async function groupCondition(  db: ReturnType<typeof getDb>,
   user: App["Variables"]["user"],
   groupId: string | null,
 ) {
@@ -64,7 +158,7 @@ surveyRoutes.post("/", async (c) => {
   const file = form?.get("file");
   if (!(file instanceof File)) return c.json({ error: "file_required" }, 400);
   if (file.size > MAX_SURVEY_BYTES) return c.json({ error: "file_too_large" }, 413);
-  if (!/\.csv$/i.test(file.name)) return c.json({ error: "unsupported_file_type" }, 400);
+  if (!/\.(csv|tsv)$/i.test(file.name)) return c.json({ error: "unsupported_file_type" }, 400);
 
   const groupId = parseGroupId(form?.get("groupId"));
   if (!groupId) return c.json({ error: "group_required" }, 400);
@@ -73,9 +167,10 @@ surveyRoutes.post("/", async (c) => {
     return c.json({ error: "forbidden" }, 403);
   }
 
-  const text = new TextDecoder().decode(await file.arrayBuffer());
-  const parsed = parseSurveyCsv(text);
+  const { text, separator } = decodeSurveyBytes(await file.arrayBuffer());
+  const parsed = parseSurveyCsv(text, separator);
   if (!parsed) return c.json({ error: "invalid_csv" }, 400);
+  const labels = inferColumnLabels(parsed.columns, parsed.rows);
 
   const title = String(form?.get("title") ?? file.name.replace(/\.csv$/i, ""))
     .trim()
@@ -94,6 +189,7 @@ surveyRoutes.post("/", async (c) => {
       fileName: file.name,
       rowCount: parsed.rows.length,
       columns: JSON.stringify(parsed.columns),
+      columnLabels: JSON.stringify(labels),
       r2Key,
       groupId,
       createdBy: c.get("user").id,
@@ -126,6 +222,130 @@ surveyRoutes.get("/:id", async (c) => {
   const object = await c.env.FILES.get(row.r2Key);
   if (!object) return c.json({ error: "csv_missing" }, 410);
   return c.json({ survey: serialize(row), csv: await object.text() });
+});
+
+function validateLabels(value: unknown): ColumnLabel[] | null {
+  if (!Array.isArray(value)) return null;
+  const labels: ColumnLabel[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") return null;
+    const label = item as Record<string, unknown>;
+    if (typeof label.name !== "string" || typeof label.role !== "string") return null;
+    if (!COLUMN_ROLES.includes(label.role as ColumnRole)) return null;
+    if (
+      label.quality !== undefined &&
+      (!Array.isArray(label.quality) ||
+        label.quality.some((flag) => typeof flag !== "string"))
+    ) {
+      return null;
+    }
+    labels.push({
+      name: label.name,
+      role: label.role as ColumnRole,
+      quality: label.quality as ColumnLabel["quality"],
+    });
+  }
+  return labels;
+}
+
+/** ラベルの修正 (集計の前に行う前提のユーザー確認の結果を保存する)。 */
+surveyRoutes.patch("/:id/labels", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const body = await c.req.json().catch(() => null);
+  const labels = validateLabels((body as { labels?: unknown } | null)?.labels);
+  if (!labels) return c.json({ error: "invalid_labels" }, 400);
+
+  const [row] = await db
+    .select()
+    .from(surveys)
+    .where(and(eq(surveys.id, id), isNull(surveys.deletedAt)))
+    .limit(1);
+  if (!row) return c.json({ error: "not_found" }, 404);
+  if (!(await can(db, c.get("user"), row.groupId, "survey.import"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const before = await currentRow(db, "survey", id);
+  const [updated] = await db
+    .update(surveys)
+    .set({ columnLabels: JSON.stringify(labels) })
+    .where(and(eq(surveys.id, id), isNull(surveys.deletedAt)))
+    .returning();
+  if (!updated) return c.json({ error: "not_found" }, 404);
+
+  await recordAudit(db, c.get("user").id, "update", "survey", id, before, {
+    columnLabels: labels,
+  });
+  await broadcast(c.env, { entity: "survey", id, action: "update" });
+  return c.json({ survey: serialize(updated) });
+});
+
+/** Tally の取得済み回答をアンケート (CSV) として取り込む。 */
+surveyRoutes.post("/from-tally", async (c) => {
+  await uploadRateLimited(c);
+  const body = await c.req.json().catch(() => null);
+  const snapshotId = (body as { snapshotId?: unknown } | null)?.snapshotId;
+  const groupId = parseGroupId((body as { groupId?: unknown } | null)?.groupId);
+  if (typeof snapshotId !== "string" || !groupId) return c.json({ error: "invalid_request" }, 400);
+
+  const db = getDb(c.env.DB);
+  if (!(await can(db, c.get("user"), groupId, "survey.import"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const [snapshot] = await db
+    .select()
+    .from(tallySnapshots)
+    .where(eq(tallySnapshots.id, snapshotId))
+    .limit(1);
+  if (!snapshot) return c.json({ error: "snapshot_not_found" }, 404);
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(snapshot.payload);
+  } catch {
+    return c.json({ error: "invalid_tally_response" }, 422);
+  }
+  const table = flattenTallyPayload(payload);
+  if (!table || table.rows.length === 0) return c.json({ error: "invalid_tally_response" }, 422);
+
+  const csv = toCsvText(table.columns, table.rows);
+  if (csv.length > MAX_SURVEY_BYTES) return c.json({ error: "file_too_large" }, 413);
+  const parsed = parseSurveyCsv(csv);
+  if (!parsed) return c.json({ error: "invalid_tally_response" }, 422);
+
+  const id = crypto.randomUUID();
+  const r2Key = `surveys/${id}.csv`;
+  await c.env.FILES.put(r2Key, csv, {
+    httpMetadata: { contentType: "text/csv; charset=utf-8" },
+  });
+  const [created] = await db
+    .insert(surveys)
+    .values({
+      id,
+      title: (body as { title?: unknown }).title
+        ? String((body as { title: unknown }).title).trim().slice(0, MAX_SURVEY_TITLE_CHARS)
+        : `Tally ${snapshot.formId}`,
+      fileName: `tally-${snapshot.formId}.csv`,
+      rowCount: parsed.rows.length,
+      columns: JSON.stringify(parsed.columns),
+      columnLabels: JSON.stringify(inferColumnLabels(parsed.columns, parsed.rows)),
+      r2Key,
+      groupId,
+      createdBy: c.get("user").id,
+      createdAt: new Date(),
+    })
+    .returning();
+
+  await recordAudit(db, c.get("user").id, "create", "survey", id, null, {
+    title: created!.title,
+    fileName: created!.fileName,
+    groupId,
+    source: "tally",
+  });
+  await broadcast(c.env, { entity: "survey", id, action: "create" });
+  return c.json({ survey: serialize(created!) }, 201);
 });
 
 surveyRoutes.delete("/:id", async (c) => {

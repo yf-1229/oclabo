@@ -211,6 +211,7 @@ export const surveys = sqliteTable(
     fileName: text("file_name").notNull(),
     rowCount: integer("row_count").notNull(),
     columns: text("columns").notNull().default("[]"),
+    columnLabels: text("column_labels").notNull().default("[]"),
     r2Key: text("r2_key").notNull(),
     groupId: text("group_id"),
     createdBy: text("created_by")

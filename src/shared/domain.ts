@@ -1,3 +1,4 @@
+import type { ColumnLabel } from "./labels";
 import type { TaskStatus } from "./tasks";
 
 export const ATTENDANCE_STATUSES = ["yes", "no", "maybe"] as const;
@@ -201,6 +202,7 @@ export type Survey = {
   title: string;
   fileName: string;
   columns: string[];
+  columnLabels: ColumnLabel[];
   rowCount: number;
   groupId: string | null;
   createdBy: string | null;
