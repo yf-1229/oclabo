@@ -21,6 +21,7 @@ import { AuthPage } from "./AuthPage";
 import { GroupView } from "./GroupView";
 import { HomeHub } from "./HomeHub";
 import { HomePage } from "./HomePage";
+import { Loading, LoadingBar } from "./Loading";
 import { ModeToggle } from "./ModeToggle";
 import { NotificationsDrawer } from "./NotificationsDrawer";
 import { PermissionsProvider } from "./permissions";
@@ -116,7 +117,7 @@ export function App() {
   }
 
   if (state.kind === "loading") {
-    return <Box sx={{ p: 4 }}>読み込み中...</Box>;
+    return <Loading />;
   }
 
   if (state.kind === "error") {
@@ -231,6 +232,7 @@ function AppShell({
           borderColor: "divider",
         }}
       >
+        <LoadingBar />
         <Container maxWidth={false} sx={{ px: { xs: 2, md: 4 } }}>
           <Stack direction="row" sx={{ height: 56, alignItems: "stretch", gap: 0 }}>
             <Typography

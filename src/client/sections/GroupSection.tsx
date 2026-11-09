@@ -11,6 +11,7 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  Skeleton,
   Stack,
   Switch,
   TextField,
@@ -29,6 +30,7 @@ type GroupRow = Group & { memberCount: number };
 export function GroupSection({ role }: { role: AppRole }) {
   const [groups, setGroups] = useState<GroupRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
@@ -38,6 +40,8 @@ export function GroupSection({ role }: { role: AppRole }) {
       setError(null);
     } catch {
       setError("グループを取得できませんでした");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -84,7 +88,11 @@ export function GroupSection({ role }: { role: AppRole }) {
       )}
 
       <Stack spacing={1}>
-        {groups.map((group) => (
+        {loading &&
+          [0, 1, 2].map((key) => (
+            <Skeleton key={key} variant="rounded" height={84} sx={{ borderRadius: 1 }} />
+          ))}
+        {!loading && groups.map((group) => (
           <Card
             key={group.id}
             onClick={() => navigate(`/groups/${group.id}`)}
@@ -116,7 +124,7 @@ export function GroupSection({ role }: { role: AppRole }) {
             <ChevronRightIcon sx={{ color: "text.secondary" }} />
           </Card>
         ))}
-        {groups.length === 0 && (
+        {!loading && groups.length === 0 && (
           <Empty>
             {staff ? "グループがありません。作成してください。" : "割り当てられたグループはありません。"}
           </Empty>

@@ -35,6 +35,7 @@ import { FileDetailPage } from "./FileDetailPage";
 import { FilesPage } from "./FilesPage";
 import { GoWithMePage } from "./GoWithMePage";
 import { HistoryPage } from "./HistoryPage";
+import { Loading } from "./Loading";
 import { LogsPage } from "./LogsPage";
 import { PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
@@ -160,6 +161,10 @@ export function GroupView({
         <Alert severity="error">{error}</Alert>
       </Box>
     );
+  }
+
+  if (!group) {
+    return <Loading label="グループを読み込み中..." />;
   }
 
   const switchTab = (next: TabKey) => {

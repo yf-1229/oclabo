@@ -2,7 +2,7 @@ import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
-import { Alert, Box, Chip, Stack, Tab, Tabs, Typography } from "@mui/material";
+import { Alert, Box, Chip, Skeleton, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import { PRIORITY_LABELS, TASK_STATUS_LABELS, type SessionUser, type Task } from "../shared/tasks";
 import { formatDue, isOverdue } from "../shared/time";
@@ -36,6 +36,7 @@ export function HomeHub({
   onUserChanged: (user: SessionUser) => void;
 }) {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("home");
 
@@ -46,6 +47,8 @@ export function HomeHub({
       setError(null);
     } catch {
       setError("タスクを取得できませんでした");
+    } finally {
+      setTasksLoading(false);
     }
   }, []);
 
@@ -109,7 +112,7 @@ export function HomeHub({
           </Alert>
         )}
 
-        {tab === "home" && <HomeDashboard user={user} tasks={tasks} />}
+        {tab === "home" && <HomeDashboard user={user} tasks={tasks} loading={tasksLoading} />}
         {tab === "groups" && <GroupSection role={user.role} />}
         {tab === "members" && <MemberSection currentUserId={user.id} />}
         {tab === "personal" && <PersonalSettingsPage user={user} onUserChanged={onUserChanged} />}
@@ -127,7 +130,15 @@ export function HomeHub({
   );
 }
 
-function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
+function HomeDashboard({
+  user,
+  tasks,
+  loading,
+}: {
+  user: SessionUser;
+  tasks: Task[];
+  loading: boolean;
+}) {
   const mine = tasks.filter((task) => task.assigneeIds.includes(user.id));
   const myTasks = mine
     .filter((task) => task.status !== "done")
@@ -146,7 +157,7 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
       <Box sx={{ mb: 3 }}>
         <Typography variant="h3">ホーム</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          {user.name} さん、{myTasks.length > 0 ? `今日は ${myTasks.length} 件のタスクがあります` : "担当タスクはありません"}
+          {user.name} さん、{loading ? "タスクを確認しています..." : myTasks.length > 0 ? `今日は ${myTasks.length} 件のタスクがあります` : "担当タスクはありません"}
         </Typography>
       </Box>
 
@@ -165,7 +176,12 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
         }}
       >
         {stats.map((stat) => (
-          <StatTile key={stat.label} label={stat.label} value={stat.value} dark={stat.dark} />
+          <StatTile
+            key={stat.label}
+            label={stat.label}
+            value={loading ? undefined : stat.value}
+            dark={stat.dark}
+          />
         ))}
       </Box>
 
@@ -183,7 +199,7 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
       >
         <Typography variant="h6">自分のタスク</Typography>
         <Typography variant="caption" color="text.secondary">
-          {myTasks.length} 件
+          {loading ? "—" : `${myTasks.length} 件`}
         </Typography>
       </Stack>
 
@@ -196,7 +212,15 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
           bgcolor: "background.paper",
         }}
       >
-        {myTasks.map((task) => {
+        {loading &&
+          [0, 1, 2].map((key) => (
+            <Box key={key} sx={{ px: 2, py: 2.25, borderBottom: "1px solid", borderColor: "divider" }}>
+              <Skeleton width="45%" height={20} />
+              <Skeleton width="30%" height={16} sx={{ mt: 1 }} />
+            </Box>
+          ))}
+        {!loading &&
+          myTasks.map((task) => {
           const late = isOverdue(task.dueDate);
           return (
             <Box
@@ -238,7 +262,7 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
             </Box>
           );
         })}
-        {myTasks.length === 0 && (
+        {!loading && myTasks.length === 0 && (
           <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 2 }}>
             担当タスクはありません
           </Typography>
@@ -250,7 +274,7 @@ function HomeDashboard({ user, tasks }: { user: SessionUser; tasks: Task[] }) {
   );
 }
 
-function StatTile({ label, value, dark }: { label: string; value: number; dark?: boolean }) {
+function StatTile({ label, value, dark }: { label: string; value?: number; dark?: boolean }) {
   return (
     <Box
       sx={{
@@ -280,7 +304,7 @@ function StatTile({ label, value, dark }: { label: string; value: number; dark?:
           fontVariantNumeric: "tabular-nums",
         }}
       >
-        {value}
+        {value ?? <Skeleton width={48} height={32} />}
       </Typography>
     </Box>
   );
