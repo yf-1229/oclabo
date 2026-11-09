@@ -2,6 +2,7 @@ import { eq, inArray, notLike } from "drizzle-orm";
 import { Hono } from "hono";
 import { DEFAULT_ROLE_PERMISSIONS, diffPermissions } from "../../shared/permissions";
 import { DELETED_USER_EMAIL_SUFFIX } from "../../shared/domain";
+import { recordAudit } from "../audit";
 import { getDb } from "../db/client";
 import { rolePermissions, groupMembers, user as users } from "../db/schema";
 import { requireOwner, requireUser } from "../middleware";
@@ -57,6 +58,11 @@ adminRoutes.post("/users/:id/approve", async (c) => {
     .where(eq(users.id, id))
     .returning(userColumns);
 
+  await recordAudit(db, c.get("user").id, "approve", "user", id, {
+    status: target.status,
+    role: target.role,
+  }, { status: updated!.status, role: updated!.role });
+  await broadcast(c.env, { entity: "user", id, action: "update" });
   return c.json({ user: updated });
 });
 
@@ -88,6 +94,9 @@ adminRoutes.patch("/users/:id/role", async (c) => {
     .update(groupMembers)
     .set({ role: parsed.data.role === "facilitator" ? "facilitator" : "member" })
     .where(eq(groupMembers.userId, id));
+  await recordAudit(db, c.get("user").id, "role", "user", id, {
+    role: target.role,
+  }, { role: updated!.role });
   await broadcast(c.env, { entity: "permission", id: "global", action: "update" });
   return c.json({ user: updated });
 });
@@ -96,13 +105,24 @@ adminRoutes.post("/users/:id/suspend", async (c) => {
   const id = c.req.param("id");
   if (id === c.get("user").id) return c.json({ error: "cannot_suspend_self" }, 400);
 
-  const [updated] = await getDb(c.env.DB)
+  const db = getDb(c.env.DB);
+  const [target] = await db
+    .select({ status: users.status, role: users.role })
+    .from(users)
+    .where(eq(users.id, id))
+    .limit(1);
+  if (!target) return c.json({ error: "not_found" }, 404);
+
+  const [updated] = await db
     .update(users)
     .set({ status: "suspended", updatedAt: new Date() })
     .where(eq(users.id, id))
     .returning(userColumns);
 
-  if (!updated) return c.json({ error: "not_found" }, 404);
+  await recordAudit(db, c.get("user").id, "suspend", "user", id, {
+    status: target.status,
+  }, { status: updated!.status });
+  await broadcast(c.env, { entity: "user", id, action: "update" });
   return c.json({ user: updated });
 });
 
@@ -125,6 +145,7 @@ adminRoutes.put("/permissions", async (c) => {
   }
   const db = getDb(c.env.DB);
   // 初期値と違う行だけ保存する。差分が無いロールは行を残さず既定値にフォールバックする。
+  const before = await roleOverrides(db);
   const inserts = roles.flatMap((role) => {
     const diffs = diffPermissions(DEFAULT_ROLE_PERMISSIONS[role], parsed.data[role]);
     if (diffs.length === 0) return [];
@@ -134,6 +155,10 @@ adminRoutes.put("/permissions", async (c) => {
     db.delete(rolePermissions).where(inArray(rolePermissions.role, [...roles])),
     ...inserts,
   ]);
+  await recordAudit(db, c.get("user").id, "update", "permission", "global", {
+    facilitator: before.facilitator ?? DEFAULT_ROLE_PERMISSIONS.facilitator,
+    member: before.member ?? DEFAULT_ROLE_PERMISSIONS.member,
+  }, parsed.data);
   await broadcast(c.env, { entity: "permission", id: "global", action: "update" });
   return c.json({ ok: true });
 });

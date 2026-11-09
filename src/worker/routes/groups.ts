@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
+import { recordAudit } from "../audit";
 import { getDb } from "../db/client";
 import { groupMemberLevels, groupMembers, groups, taskAssignees, tasks, user } from "../db/schema";
 import { assignedGroupIds, seesAllGroups } from "../groups";
@@ -100,6 +101,8 @@ groupRoutes.post("/", requireOwner, async (c) => {
       updatedAt: now,
     })
     .returning();
+  await recordAudit(db, c.get("user").id, "create", "group", created!.id, null, toGroup(created!));
+  await broadcast(c.env, { entity: "group", id: created!.id, action: "create" });
   return c.json({ group: toGroup(created!) }, 201);
 });
 
@@ -108,7 +111,14 @@ groupRoutes.patch("/:id", requireOwner, async (c) => {
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
-  const [updated] = await getDb(c.env.DB)
+  const db = getDb(c.env.DB);
+  const [before] = await db
+    .select({ name: groups.name, description: groups.description, isPublic: groups.isPublic })
+    .from(groups)
+    .where(eq(groups.id, c.req.param("id")))
+    .limit(1);
+  if (!before) return c.json({ error: "not_found" }, 404);
+  const [updated] = await db
     .update(groups)
     .set({
       name: parsed.data.name,
@@ -119,13 +129,24 @@ groupRoutes.patch("/:id", requireOwner, async (c) => {
     .where(eq(groups.id, c.req.param("id")))
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);
+  await recordAudit(db, c.get("user").id, "update", "group", updated.id, before, toGroup(updated));
+  await broadcast(c.env, { entity: "group", id: updated.id, action: "update" });
   return c.json({ group: toGroup(updated) });
 });
 
 groupRoutes.delete("/:id", requireOwner, async (c) => {
   const id = c.req.param("id");
-  const [deleted] = await getDb(c.env.DB).delete(groups).where(eq(groups.id, id)).returning({ id: groups.id });
+  const db = getDb(c.env.DB);
+  const [before] = await db
+    .select({ name: groups.name, description: groups.description, isPublic: groups.isPublic })
+    .from(groups)
+    .where(eq(groups.id, id))
+    .limit(1);
+  if (!before) return c.json({ error: "not_found" }, 404);
+  const [deleted] = await db.delete(groups).where(eq(groups.id, id)).returning({ id: groups.id });
   if (!deleted) return c.json({ error: "not_found" }, 404);
+  await recordAudit(db, c.get("user").id, "delete", "group", id, before, null);
+  await broadcast(c.env, { entity: "group", id, action: "delete" });
   return c.body(null, 204);
 });
 
@@ -156,6 +177,11 @@ groupRoutes.post("/:id/members", requireOwner, async (c) => {
       target: [groupMembers.groupId, groupMembers.userId],
       set: { role: groupRole },
     });
+  await recordAudit(db, c.get("user").id, "create", "groupMember", `${groupId}:${parsed.data.userId}`, null, {
+    groupId,
+    userId: parsed.data.userId,
+    role: groupRole,
+  });
   await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
   return c.json({ ok: true });
 });
@@ -164,6 +190,19 @@ groupRoutes.delete("/:id/members/:userId", requireOwner, async (c) => {
   const db = getDb(c.env.DB);
   const groupId = c.req.param("id");
   const userId = c.req.param("userId");
+  const [before] = await db
+    .select({ role: groupMembers.role, level: groupMemberLevels.level })
+    .from(groupMembers)
+    .leftJoin(
+      groupMemberLevels,
+      and(
+        eq(groupMemberLevels.groupId, groupId),
+        eq(groupMemberLevels.userId, userId),
+      ),
+    )
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
+    .limit(1);
+  if (!before) return c.json({ error: "not_found" }, 404);
   const groupTaskIds = db.select({ id: tasks.id }).from(tasks).where(eq(tasks.groupId, groupId));
   await db.batch([
     db.delete(groupMembers).where(
@@ -176,6 +215,12 @@ groupRoutes.delete("/:id/members/:userId", requireOwner, async (c) => {
       and(eq(taskAssignees.userId, userId), inArray(taskAssignees.taskId, groupTaskIds)),
     ),
   ]);
+  await recordAudit(db, c.get("user").id, "delete", "groupMember", `${groupId}:${userId}`, {
+    groupId,
+    userId,
+    role: before.role,
+    level: before.level,
+  }, null);
   await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
   return c.body(null, 204);
 });
@@ -235,6 +280,11 @@ groupRoutes.put("/:id/members/:userId/level", async (c) => {
   if (actor.role !== "owner" && target.globalRole !== "member") {
     return c.json({ error: "forbidden" }, 403);
   }
+  const [before] = await db
+    .select({ level: groupMemberLevels.level })
+    .from(groupMemberLevels)
+    .where(and(eq(groupMemberLevels.groupId, groupId), eq(groupMemberLevels.userId, userId)))
+    .limit(1);
   await db
     .insert(groupMemberLevels)
     .values({ groupId, userId, level: parsed.data.level })
@@ -242,6 +292,11 @@ groupRoutes.put("/:id/members/:userId/level", async (c) => {
       target: [groupMemberLevels.groupId, groupMemberLevels.userId],
       set: { level: parsed.data.level },
     });
+  await recordAudit(db, actor.id, "update", "groupMember", `${groupId}:${userId}`, {
+    groupId,
+    userId,
+    level: before?.level ?? "manage",
+  }, { groupId, userId, level: parsed.data.level });
   await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
   return c.json({ ok: true });
 });

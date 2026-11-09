@@ -20,6 +20,19 @@ export const AUDIT_ENTITY_TYPES = [
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
+/**
+ * 監査ログに記録できるすべての entity 種別。
+ * AUDIT_ENTITY_TYPES (ロールバック可能) 以外は記録専用で、履歴からの
+ * ロールバックはできない。owner 専用の管理者操作に使う。
+ */
+export const AUDIT_LOG_ENTITY_TYPES = [
+  ...AUDIT_ENTITY_TYPES,
+  "group",
+  "groupMember",
+  "permission",
+] as const;
+export type AuditLogEntityType = (typeof AUDIT_LOG_ENTITY_TYPES)[number];
+
 /** 退会済みユーザーのメールアドレスの接尾辞 (到達不能・一意)。 */
 export const DELETED_USER_EMAIL_SUFFIX = "@deleted.invalid";
 
@@ -142,7 +155,7 @@ export type AuditLog = {
   id: string;
   actorId: string;
   action: string;
-  entityType: AuditEntityType;
+  entityType: AuditLogEntityType;
   entityId: string;
   before: unknown;
   after: unknown;

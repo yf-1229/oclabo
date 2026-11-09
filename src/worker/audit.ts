@@ -10,7 +10,7 @@ import {
   taskAssignees,
   tasks,
 } from "./db/schema";
-import type { AuditEntityType } from "../shared/domain";
+import type { AuditEntityType, AuditLogEntityType } from "../shared/domain";
 
 type Db = ReturnType<typeof getDb>;
 type Row = Record<string, unknown>;
@@ -19,7 +19,7 @@ export function recordAudit(
   db: Db,
   actorId: string,
   action: string,
-  entityType: AuditEntityType,
+  entityType: AuditLogEntityType,
   entityId: string,
   before: unknown,
   after: unknown,
