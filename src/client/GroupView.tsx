@@ -1,11 +1,10 @@
 import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
+import CategoryOutlinedIcon from "@mui/icons-material/CategoryOutlined";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
-import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
-import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
 import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
@@ -39,6 +38,7 @@ import { HistoryPage } from "./HistoryPage";
 import { LogsPage } from "./LogsPage";
 import { PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
+import { Segmented } from "./Segmented";
 import { SettingsPage } from "./SettingsPage";
 import { SurveyPage } from "./SurveyPage";
 import { VerticalNav } from "./VerticalNav";
@@ -48,20 +48,20 @@ type TabKey =
   | "decisions"
   | "events"
   | "logs"
-  | "files"
-  | "surveys"
+  | "elements"
   | "go-with-me"
   | "history"
   | "members"
   | "settings";
+
+type ElementView = "files" | "surveys";
 
 const TAB_LABELS: Record<TabKey, string> = {
   board: "ボード",
   decisions: "決定事項",
   events: "出欠",
   logs: "ログ",
-  files: "ファイル",
-  surveys: "アンケート",
+  elements: "要素",
   "go-with-me": "go-with-me",
   history: "履歴",
   members: "メンバー",
@@ -73,8 +73,7 @@ const TAB_ICONS: Record<TabKey, typeof DashboardOutlinedIcon> = {
   decisions: PushPinOutlinedIcon,
   events: EventAvailableOutlinedIcon,
   logs: ForumOutlinedIcon,
-  files: FolderOutlinedIcon,
-  surveys: InsightsOutlinedIcon,
+  elements: CategoryOutlinedIcon,
   "go-with-me": AutoAwesomeOutlinedIcon,
   history: HistoryOutlinedIcon,
   members: PeopleOutlinedIcon,
@@ -108,6 +107,7 @@ export function GroupView({
 }) {
   const [group, setGroup] = useState<Group | null>(null);
   const [tab, setTab] = useState<TabKey>("board");
+  const [elementView, setElementView] = useState<ElementView>("files");
   const [error, setError] = useState<string | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
   const [fileDirty, setFileDirty] = useState(false);
@@ -135,8 +135,7 @@ export function GroupView({
     "decisions",
     "events",
     "logs",
-    "files",
-    "surveys",
+    "elements",
     "go-with-me",
     ...(isOwner ? (["history", "members"] as TabKey[]) : []),
     ...(showSettings ? (["settings"] as TabKey[]) : []),
@@ -180,17 +179,23 @@ export function GroupView({
         </Box>
 
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-          {/* モバイル: 横スクロールのタブ */}
+          {/* モバイル: 横スクロールのタブ。スクロール中も切替できるようヘッダーの下に固定する。 */}
           <Tabs
             value={tab}
             onChange={(_, value: TabKey) => switchTab(value)}
             variant="scrollable"
-            scrollButtons="auto"
+            scrollButtons={false}
             allowScrollButtonsMobile
             sx={{
               display: { xs: "flex", md: "none" },
               mx: { xs: -2, md: 0 },
               mb: 3,
+              position: { xs: "sticky", md: "static" },
+              top: { xs: 56, md: 0 },
+              zIndex: 10,
+              bgcolor: "background.paper",
+              borderBottom: "1px solid",
+              borderColor: "divider",
               "& .MuiTab-root": { alignItems: "center", gap: 0.5 },
             }}
           >
@@ -218,14 +223,39 @@ export function GroupView({
           ) : (
             <>
               {tab === "board" && (
-                <Board version={version} groupId={groupId} groupName={group?.name} onOpenFile={setFileId} />
+                <Board
+                  version={version}
+                  groupId={groupId}
+                  groupName={group?.name}
+                  onOpenFile={setFileId}
+                  onOpenSurveys={() => {
+                    setElementView("surveys");
+                    switchTab("elements");
+                  }}
+                />
               )}
               {tab === "decisions" && <DecisionsPage version={version} groupId={groupId} />}
               {tab === "events" && <EventsPage version={version} userId={userId} groupId={groupId} />}
               {tab === "logs" && <LogsPage version={version} groupId={groupId} />}
-              {tab === "files" && <FilesPage version={version} groupId={groupId} onOpenFile={setFileId} />}
-              {tab === "surveys" && (
-                <SurveyPage version={version} groupId={groupId} onChanged={onChanged} />
+              {tab === "elements" && (
+                <Box>
+                  <Box sx={{ mb: 2 }}>
+                    <Segmented
+                      value={elementView}
+                      onChange={setElementView}
+                      items={[
+                        { value: "files", label: "ファイル" },
+                        { value: "surveys", label: "アンケート" },
+                      ]}
+                    />
+                  </Box>
+                  {elementView === "files" && (
+                    <FilesPage version={version} groupId={groupId} onOpenFile={setFileId} />
+                  )}
+                  {elementView === "surveys" && (
+                    <SurveyPage version={version} groupId={groupId} onChanged={onChanged} />
+                  )}
+                </Box>
               )}
               {tab === "go-with-me" && (
                 <GoWithMePage

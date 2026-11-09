@@ -1,8 +1,10 @@
 import AddIcon from "@mui/icons-material/Add";
 import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
+import BallotOutlinedIcon from "@mui/icons-material/BallotOutlined";
 import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
 import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
 import CloseIcon from "@mui/icons-material/Close";
+import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
@@ -14,7 +16,6 @@ import PersonOutlinedIcon from "@mui/icons-material/PersonOutlined";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import TableChartOutlinedIcon from "@mui/icons-material/TableChartOutlined";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
-import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
 import {
   Alert,
   Box,
@@ -39,7 +40,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Attachment, MemberSummary } from "../shared/domain";
 import { hostOf, isSpreadsheetFile, reorderIds } from "../shared/files";
-import { formatBytes, MAX_FILE_BYTES } from "../shared/limits";
+import { formatBytes, MAX_FILE_BYTES, MAX_SURVEY_BYTES } from "../shared/limits";
 import {
   PRIORITIES,
   PRIORITY_LABELS,
@@ -103,11 +104,14 @@ export function Board({
   groupId,
   groupName,
   onOpenFile,
+  onOpenSurveys,
 }: {
   version: number;
   groupId?: string | null;
   groupName?: string;
   onOpenFile: (id: string) => void;
+  /** アンケート追加後に「要素」タブのアンケートへ遷移する。 */
+  onOpenSurveys?: () => void;
 }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [members, setMembers] = useState<MemberSummary[]>([]);
@@ -119,6 +123,7 @@ export function Board({
   const [linkDialog, setLinkDialog] = useState<LinkDialogState>(null);
   const [addMenu, setAddMenu] = useState<HTMLElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const surveyInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState(() => window.location.search);
   const { can } = usePermissions();
 
@@ -221,10 +226,31 @@ export function Board({
     }
   }
 
+  async function uploadSurvey(file: File) {
+    setError(null);
+    setNotice(null);
+    if (!groupId) return;
+    if (file.size > MAX_SURVEY_BYTES) {
+      setError(`ファイルの上限は ${formatBytes(MAX_SURVEY_BYTES)} です`);
+      return;
+    }
+    const form = new FormData();
+    form.set("file", file);
+    form.set("groupId", groupId);
+    try {
+      await api("/surveys", { method: "POST", body: form });
+      setNotice(`${file.name} を要素に追加しました`);
+      onOpenSurveys?.();
+    } catch (err) {
+      setError(describeError(err, "アンケートを処理できませんでした"));
+    }
+  }
+
   const names = Object.fromEntries(members.map((member) => [member.id, member.name]));
 
   const canCreateTask = can("task.create");
   const canUploadFile = can("file.upload");
+  const canImportSurvey = can("survey.import") && !!groupId;
 
   const addAction =
     canCreateTask || canUploadFile ? (
@@ -237,6 +263,17 @@ export function Board({
             const file = event.target.files?.[0];
             if (file) void uploadFile(file);
             event.target.value = "";
+          }}
+        />
+        <input
+          ref={surveyInput}
+          type="file"
+          accept=".csv,text/csv"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void uploadSurvey(file);
           }}
         />
         <Button
@@ -269,9 +306,9 @@ export function Board({
               }}
             >
               <ListItemIcon>
-                <UploadFileOutlinedIcon fontSize="small" />
+                <CloudUploadOutlinedIcon fontSize="small" />
               </ListItemIcon>
-              ファイル
+              アップロード
             </MenuItem>
           )}
           {canUploadFile && (
@@ -298,6 +335,19 @@ export function Board({
                 <LinkOutlinedIcon fontSize="small" />
               </ListItemIcon>
               リンク
+            </MenuItem>
+          )}
+          {canImportSurvey && (
+            <MenuItem
+              onClick={() => {
+                setAddMenu(null);
+                surveyInput.current?.click();
+              }}
+            >
+              <ListItemIcon>
+                <BallotOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              アンケート
             </MenuItem>
           )}
         </Menu>

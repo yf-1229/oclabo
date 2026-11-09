@@ -35,6 +35,8 @@ export function PageHeader({
         <Box
           sx={{
             display: "flex",
+            flexWrap: "wrap",
+            rowGap: 1,
             alignItems: "flex-end",
             justifyContent: { xs: "flex-end", md: "flex-start" },
             px: { xs: 2, md: 3 },

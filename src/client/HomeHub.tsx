@@ -74,12 +74,16 @@ export function HomeHub({
           value={tab}
           onChange={(_, value: TabKey) => setTab(value)}
           variant="scrollable"
-          scrollButtons="auto"
+          scrollButtons={false}
           allowScrollButtonsMobile
           sx={{
             display: { xs: "flex", md: "none" },
             mx: { xs: -2, md: 0 },
             mb: 3,
+            position: { xs: "sticky", md: "static" },
+            top: { xs: 56, md: 0 },
+            zIndex: 10,
+            bgcolor: "background.paper",
             borderBottom: "1px solid",
             borderColor: "divider",
             "& .MuiTab-root": { alignItems: "center", gap: 0.5 },
