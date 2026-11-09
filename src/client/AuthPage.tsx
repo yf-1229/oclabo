@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Divider, Paper, Stack, TextField, Typography } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { authClient } from "./auth-client";
 import { navigate } from "./router";
 
@@ -26,54 +26,64 @@ function GoogleMark() {
   );
 }
 
+/** メール OTP ログイン。初回のメールアドレスはその場でアカウントを作る (オーナー承認待ち)。 */
 export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
 
-  async function submit(event: FormEvent) {
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = window.setInterval(() => setResendIn((seconds) => seconds - 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [resendIn > 0]);
+
+  async function sendCode(event?: FormEvent) {
+    event?.preventDefault();
+    if (!email.trim()) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const result = await authClient.emailOtp.sendVerificationOtp({
+      email: email.trim(),
+      type: "sign-in",
+    });
+    setBusy(false);
+    if (result.error) {
+      setError("認証コードを送信できませんでした。時間をおいて再試行してください。");
+      return;
+    }
+    setCode("");
+    setSent(true);
+    setResendIn(60);
+    setNotice(`${email.trim()} に認証コードを送信しました。5分以内に入力してください。`);
+  }
+
+  async function verify(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError(null);
     setNotice(null);
-    try {
-      if (mode === "signin") {
-        const result = await authClient.signIn.email({
-          email,
-          password,
-          callbackURL: window.location.origin,
-        });
-        if (result.error) {
-          setError(
-            result.error.code === "EMAIL_NOT_VERIFIED"
-              ? "メール未確認です。確認リンクを開いてから再度ログインしてください。"
-              : "メールアドレスまたはパスワードが違います。",
-          );
-          return;
-        }
-        onAuthenticated();
+    const result = await authClient.signIn.emailOtp({
+      email: email.trim(),
+      otp: code.trim(),
+    });
+    setBusy(false);
+    if (result.error) {
+      if (result.error.code === "OTP_EXPIRED") {
+        setError("認証コードの有効期限が切れています。再送信してください。");
+      } else if (result.error.code === "TOO_MANY_ATTEMPTS") {
+        setError("試行回数が多すぎます。認証コードを再送信してください。");
       } else {
-        const result = await authClient.signUp.email({
-          email,
-          password,
-          name: email.split("@")[0] || email,
-          callbackURL: window.location.origin,
-        });
-        if (result.error) {
-          setError("登録できませんでした。パスワードは8文字以上にしてください。");
-          return;
-        }
-        setNotice("確認メールを送信しました。メール内のリンクを開いてください。");
-        setMode("signin");
+        setError("認証コードが違います。");
       }
-    } catch {
-      setError("通信に失敗しました。時間をおいて再試行してください。");
-    } finally {
-      setBusy(false);
+      return;
     }
+    onAuthenticated();
   }
 
   async function signInGoogle() {
@@ -107,7 +117,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
           }}
         >
           <Typography variant="h5" sx={{ mb: 2 }}>
-            {mode === "signin" ? "ログイン" : "新規登録"}
+            {sent ? "認証コードを入力" : "ログイン / 新規登録"}
           </Typography>
 
           {error && (
@@ -121,46 +131,78 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
             </Alert>
           )}
 
-          <Box component="form" onSubmit={submit}>
-            <Stack spacing={2}>
-              <TextField
-                label="メールアドレス"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="email"
-                required
-                fullWidth
-              />
-              <TextField
-                label="パスワード"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                required
-                fullWidth
-                helperText={mode === "signup" ? "8文字以上" : undefined}
-              />
-              <Button type="submit" variant="contained" size="large" disabled={busy} sx={{ height: 44 }}>
-                {mode === "signin" ? "ログイン" : "登録"}
-              </Button>
-            </Stack>
-          </Box>
+          {sent ? (
+            <Box component="form" onSubmit={verify}>
+              <Stack spacing={2}>
+                <TextField
+                  label="認証コード (6桁)"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  required
+                  fullWidth
+                  slotProps={{ htmlInput: { pattern: "[0-9]*", inputMode: "numeric" } }}
+                  helperText={`${email} 宛に送信しました`}
+                />
+                <Button
+                  type="submit"
+                  variant="contained"
+                  size="large"
+                  disabled={busy || code.length !== 6}
+                  sx={{ height: 44 }}
+                >
+                  ログイン
+                </Button>
+                <Button
+                  onClick={() => void sendCode()}
+                  disabled={busy || resendIn > 0}
+                  sx={{ color: "text.secondary" }}
+                >
+                  {resendIn > 0 ? `認証コードを再送信 (${resendIn}秒)` : "認証コードを再送信"}
+                </Button>
+                <Button
+                  onClick={() => {
+                    setSent(false);
+                    setCode("");
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  sx={{ color: "text.secondary" }}
+                >
+                  メールアドレスを変更
+                </Button>
+              </Stack>
+            </Box>
+          ) : (
+            <Box component="form" onSubmit={sendCode}>
+              <Stack spacing={2}>
+                <TextField
+                  label="メールアドレス"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  autoComplete="email"
+                  autoFocus
+                  required
+                  fullWidth
+                />
+                <Button type="submit" variant="contained" size="large" disabled={busy} sx={{ height: 44 }}>
+                  認証コードを送信
+                </Button>
+              </Stack>
+            </Box>
+          )}
 
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textAlign: "center" }}>
-            {mode === "signin" ? "アカウントをお持ちでない方は" : "すでにアカウントをお持ちの方は"}
-            <Button
-              size="small"
-              onClick={() => {
-                setMode(mode === "signin" ? "signup" : "signin");
-                setError(null);
-                setNotice(null);
-              }}
-              sx={{ minWidth: 0, border: 0, borderBottom: "1px solid", borderColor: "divider", px: 0.5 }}
-            >
-              {mode === "signin" ? "新規登録" : "ログイン"}
-            </Button>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block", mt: 2, lineHeight: 1.6, textAlign: "center" }}
+          >
+            {sent
+              ? "パスワードは不要です。メールの認証コードだけでログインできます。"
+              : "入力したメールアドレスに認証コードを送ります。初回はその場でアカウントを作成し、オーナーの承認後に利用できます。"}
           </Typography>
 
           <Divider sx={{ my: 2.5 }} />
@@ -185,14 +227,6 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
               Google でログイン
             </Button>
           </Stack>
-
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ display: "block", mt: 2.5, lineHeight: 1.6, textAlign: "center" }}
-          >
-            初回はオーナーの承認後に利用できます。
-          </Typography>
         </Paper>
 
         <Box sx={{ textAlign: "center", mt: 2 }}>

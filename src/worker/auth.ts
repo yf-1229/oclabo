@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { emailOTP } from "better-auth/plugins/email-otp";
 import { getDb } from "./db/client";
 import * as schema from "./db/schema";
 import { initialUserFields } from "./registration";
@@ -13,9 +14,10 @@ function escapeHtml(value: string) {
   );
 }
 
-async function sendVerificationEmail(env: Bindings, name: string, to: string, url: string) {
+/** ログイン用ワンタイムコード (OTP) を送る。RESEND_API_KEY が無いときは dev ログに出す。 */
+async function sendOtpEmail(env: Bindings, to: string, code: string) {
   if (!env.RESEND_API_KEY) {
-    console.log(JSON.stringify({ event: "verification_email_dev", to, url }));
+    console.log(JSON.stringify({ event: "verification_otp_dev", to, code }));
     return;
   }
 
@@ -29,27 +31,24 @@ async function sendVerificationEmail(env: Bindings, name: string, to: string, ur
       body: JSON.stringify({
         from: env.EMAIL_FROM ?? "oclabo <onboarding@resend.dev>",
         to,
-        subject: "oclabo のメールアドレスを確認してください",
+        subject: "oclabo ログインコード",
         html: [
-          `<p>${escapeHtml(name)} 様</p>`,
-          "<p>以下のリンクを開いてメールアドレスを確認してください。</p>",
-          `<p><a href="${url}">メールアドレスを確認する</a></p>`,
+          "<p>ログイン用の確認コードは以下の通りです。5分以内に入力してください。</p>",
+          `<p style="font-size: 28px; font-weight: 700; letter-spacing: 0.2em;">${escapeHtml(code)}</p>`,
           "<p>心当たりがない場合は、このメールを破棄してください。</p>",
         ].join(""),
       }),
     });
 
     if (!res.ok) {
-      console.error(
-        JSON.stringify({
-          event: "verification_email_failed",
-          status: res.status,
-          body: await res.text(),
-        }),
-      );
+      console.error(JSON.stringify({
+        event: "otp_email_failed",
+        status: res.status,
+        body: await res.text(),
+      }));
     }
   } catch (error) {
-    console.error(JSON.stringify({ event: "verification_email_error", message: String(error) }));
+    console.error(JSON.stringify({ event: "otp_email_error", message: String(error) }));
   }
 }
 
@@ -67,11 +66,17 @@ function build(env: Bindings) {
     ].filter(Boolean),
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(getDb(env.DB), { provider: "sqlite", schema }),
-    emailAndPassword: {
-      enabled: true,
-      requireEmailVerification: true,
-      minPasswordLength: 8,
-    },
+    // メール認証は OTP (ワンタイムコード) のみ。パスワードは廃止。
+    plugins: [
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 300,
+        storeOTP: "hashed",
+        sendVerificationOTP: async ({ email, otp }) => {
+          await sendOtpEmail(env, email, otp);
+        },
+      }),
+    ],
     socialProviders:
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? {
@@ -94,15 +99,7 @@ function build(env: Bindings) {
       max: 120,
       customRules: {
         "/sign-in/social": { window: 60, max: 10 },
-        "/send-verification-email": { window: 300, max: 5 },
-      },
-    },
-    emailVerification: {
-      sendOnSignUp: true,
-      autoSignInAfterVerification: true,
-      expiresIn: 60 * 60 * 24,
-      sendVerificationEmail: async ({ user, url }) => {
-        await sendVerificationEmail(env, user.name, user.email, url);
+        "/email-otp/send-verification-otp": { window: 300, max: 5 },
       },
     },
     user: {
@@ -116,7 +113,12 @@ function build(env: Bindings) {
       user: {
         create: {
           before: async (user) => ({
-            data: { ...user, ...initialUserFields(user.email, ownerEmail, guestEmail) },
+            data: {
+              ...user,
+              // 名前はメールのローカル部 (OTP ログインでは name が空で来る場合がある)
+              name: user.name || user.email.split("@")[0] || user.email,
+              ...initialUserFields(user.email, ownerEmail, guestEmail),
+            },
           }),
         },
       },
@@ -138,14 +140,13 @@ export function getAuth(env: Bindings): Auth {
 }
 
 /**
- * Password-less guest sign-in. Provisions (once) a `guest@example.com` account with
- * role `guest` and a server-only random password, then signs in through better-auth
- * so the client gets a normal session cookie.
+ * Password-less guest sign-in. Provisions (once) a `guest@example.com` account
+ * with role `guest`, then signs in through the email-otp plugin with a
+ * server-side OTP so the client gets a normal session cookie.
  */
 export async function signInGuest(env: Bindings): Promise<Response> {
   const auth = getAuth(env);
   const email = (env.GUEST_EMAIL ?? "guest@example.com").trim().toLowerCase();
-  const password = `${crypto.randomUUID()}${crypto.randomUUID()}`;
 
   const ctx = await auth.$context;
   let found = await ctx.internalAdapter.findUserByEmail(email);
@@ -164,18 +165,6 @@ export async function signInGuest(env: Bindings): Promise<Response> {
   }
   if (!found) throw new Error("guest_user_create_failed");
 
-  const hashed = await ctx.password.hash(password);
-  const credential = await ctx.internalAdapter.findCredentialAccount(found.user.id);
-  if (credential) {
-    await ctx.internalAdapter.updateAccount(credential.id, { password: hashed });
-  } else {
-    await ctx.internalAdapter.createAccount({
-      userId: found.user.id,
-      providerId: "credential",
-      accountId: found.user.id,
-      password: hashed,
-    });
-  }
-
-  return auth.api.signInEmail({ body: { email, password }, asResponse: true });
+  const otp = await auth.api.createVerificationOTP({ body: { email, type: "sign-in" } });
+  return auth.api.signInEmailOTP({ body: { email, otp }, asResponse: true });
 }
