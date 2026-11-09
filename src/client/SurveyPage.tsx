@@ -40,16 +40,20 @@ export function SurveyPage({
   version,
   groupId,
   onChanged,
+  focusId,
 }: {
   version: number;
   groupId: string;
   onChanged: () => void;
+  /** 指定すると初回読み込み時にこのアンケートを選択する (?survey= の宛先)。 */
+  focusId?: string | null;
 }) {
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const focusedOnce = useRef(false);
   const { can } = usePermissions();
   const canImport = can("survey.import");
   const canDelete = can("survey.delete");
@@ -60,13 +64,18 @@ export function SurveyPage({
       const data = await api<{ surveys: Survey[] }>(`/surveys${query}`);
       setSurveys(data.surveys);
       setError(null);
-      setSelectedId((current) =>
-        current && data.surveys.some((survey) => survey.id === current) ? current : null,
-      );
+      setSelectedId((current) => {
+        const list = data.surveys;
+        if (focusId && !focusedOnce.current && list.some((survey) => survey.id === focusId)) {
+          focusedOnce.current = true;
+          return focusId;
+        }
+        return current && list.some((survey) => survey.id === current) ? current : null;
+      });
     } catch (caught) {
       setError(describeError(caught, "処理に失敗しました。"));
     }
-  }, [query]);
+  }, [query, focusId]);
 
   useEffect(() => {
     void load();

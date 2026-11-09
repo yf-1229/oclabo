@@ -38,9 +38,9 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { Attachment, MemberSummary } from "../shared/domain";
+import type { Attachment, MemberSummary, Survey } from "../shared/domain";
 import { hostOf, isSpreadsheetFile, reorderIds } from "../shared/files";
-import { formatBytes, MAX_FILE_BYTES, MAX_SURVEY_BYTES } from "../shared/limits";
+import { formatBytes, MAX_FILE_BYTES } from "../shared/limits";
 import {
   PRIORITIES,
   PRIORITY_LABELS,
@@ -104,14 +104,11 @@ export function Board({
   groupId,
   groupName,
   onOpenFile,
-  onOpenSurveys,
 }: {
   version: number;
   groupId?: string | null;
   groupName?: string;
   onOpenFile: (id: string) => void;
-  /** アンケート追加後に「要素」タブのアンケートへ遷移する。 */
-  onOpenSurveys?: () => void;
 }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [members, setMembers] = useState<MemberSummary[]>([]);
@@ -122,8 +119,10 @@ export function Board({
   const [dialog, setDialog] = useState<DialogState>(null);
   const [linkDialog, setLinkDialog] = useState<LinkDialogState>(null);
   const [addMenu, setAddMenu] = useState<HTMLElement | null>(null);
+  const [surveyDialog, setSurveyDialog] = useState(false);
+  const [surveys, setSurveys] = useState<Survey[]>([]);
+  const [surveyLoading, setSurveyLoading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const surveyInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState(() => window.location.search);
   const { can } = usePermissions();
 
@@ -226,23 +225,41 @@ export function Board({
     }
   }
 
-  async function uploadSurvey(file: File) {
-    setError(null);
-    setNotice(null);
-    if (!groupId) return;
-    if (file.size > MAX_SURVEY_BYTES) {
-      setError(`ファイルの上限は ${formatBytes(MAX_SURVEY_BYTES)} です`);
-      return;
-    }
-    const form = new FormData();
-    form.set("file", file);
-    form.set("groupId", groupId);
+  /** 「追加」のアンケート: 要素にある既存アンケートを選び、その結果へのリンクをボードに置く。 */
+  async function openSurveyPicker() {
+    setAddMenu(null);
+    setSurveyDialog(true);
+    setSurveyLoading(true);
     try {
-      await api("/surveys", { method: "POST", body: form });
-      setNotice(`${file.name} を要素に追加しました`);
-      onOpenSurveys?.();
+      const data = await api<{ surveys: Survey[] }>(
+        `/surveys?groupId=${encodeURIComponent(groupId ?? "")}`,
+      );
+      setSurveys(data.surveys);
     } catch (err) {
-      setError(describeError(err, "アンケートを処理できませんでした"));
+      setSurveyDialog(false);
+      setError(describeError(err, "アンケートを取得できませんでした"));
+    } finally {
+      setSurveyLoading(false);
+    }
+  }
+
+  async function addSurveyToBoard(survey: Survey) {
+    setSurveyDialog(false);
+    try {
+      await api("/files/link", {
+        method: "POST",
+        body: JSON.stringify({
+          title: survey.title,
+          url: `${location.origin}/groups/${groupId}?survey=${survey.id}`,
+          status: "todo" as TaskStatus,
+          labels: ["アンケート"],
+          groupId,
+        }),
+      });
+      setNotice(`「${survey.title}」をボードに追加しました`);
+      await load();
+    } catch (err) {
+      setError(describeError(err, "アンケートをボードに追加できませんでした"));
     }
   }
 
@@ -250,7 +267,7 @@ export function Board({
 
   const canCreateTask = can("task.create");
   const canUploadFile = can("file.upload");
-  const canImportSurvey = can("survey.import") && !!groupId;
+  const canAddSurvey = canUploadFile && !!groupId;
 
   const addAction =
     canCreateTask || canUploadFile ? (
@@ -263,17 +280,6 @@ export function Board({
             const file = event.target.files?.[0];
             if (file) void uploadFile(file);
             event.target.value = "";
-          }}
-        />
-        <input
-          ref={surveyInput}
-          type="file"
-          accept=".csv,text/csv"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void uploadSurvey(file);
           }}
         />
         <Button
@@ -337,11 +343,11 @@ export function Board({
               リンク
             </MenuItem>
           )}
-          {canImportSurvey && (
+          {canAddSurvey && (
             <MenuItem
               onClick={() => {
                 setAddMenu(null);
-                surveyInput.current?.click();
+                void openSurveyPicker();
               }}
             >
               <ListItemIcon>
@@ -439,6 +445,14 @@ export function Board({
           setLinkDialog(null);
           await load();
         }}
+      />
+
+      <SurveyPickerDialog
+        open={surveyDialog}
+        loading={surveyLoading}
+        surveys={surveys}
+        onClose={() => setSurveyDialog(false)}
+        onSelect={addSurveyToBoard}
       />
     </Box>
   );
@@ -933,6 +947,70 @@ function LinkDialog({
           </Button>
         </DialogActions>
       </Box>
+    </Dialog>
+  );
+}
+
+/** 「追加」のアンケート: 要素にある既存アンケートから選んでボードに置く。 */
+function SurveyPickerDialog({
+  open,
+  loading,
+  surveys,
+  onClose,
+  onSelect,
+}: {
+  open: boolean;
+  loading: boolean;
+  surveys: Survey[];
+  onClose: () => void;
+  onSelect: (survey: Survey) => void;
+}) {
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <Stack direction="row" sx={{ alignItems: "center", px: 3, pt: 2.5, gap: 1 }}>
+        <Typography sx={{ fontSize: 17, fontWeight: 700, flexGrow: 1 }}>
+          アンケートを選択
+        </Typography>
+        <IconButton size="small" aria-label="閉じる" onClick={onClose} sx={{ color: "text.secondary" }}>
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      </Stack>
+      <DialogContent sx={{ px: 3, pt: 1.5, pb: 1 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5 }}>
+          選ぶと、そのアンケート結果へのリンクがボードに追加されます。
+        </Typography>
+        <Stack spacing={1}>
+          {surveys.map((survey) => (
+            <Card
+              key={survey.id}
+              onClick={() => onSelect(survey)}
+              sx={{
+                p: 1.5,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: 1.5,
+                "&:hover": { bgcolor: "action.hover" },
+              }}
+            >
+              <BallotOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} />
+              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                <Typography sx={{ fontSize: 14, fontWeight: 600, wordBreak: "break-word" }}>
+                  {survey.title}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+                  {survey.rowCount}行・{survey.columns.length}列・{survey.fileName}
+                </Typography>
+              </Box>
+            </Card>
+          ))}
+          {surveys.length === 0 && (
+            <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+              {loading ? "読み込み中..." : "アンケートがありません。「要素」タブからCSVをアップロードできます。"}
+            </Typography>
+          )}
+        </Stack>
+      </DialogContent>
     </Dialog>
   );
 }

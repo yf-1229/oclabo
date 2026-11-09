@@ -108,6 +108,7 @@ export function GroupView({
   const [group, setGroup] = useState<Group | null>(null);
   const [tab, setTab] = useState<TabKey>("board");
   const [elementView, setElementView] = useState<ElementView>("files");
+  const [surveyFocus, setSurveyFocus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
   const [fileDirty, setFileDirty] = useState(false);
@@ -129,6 +130,18 @@ export function GroupView({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // ボードのアンケートカードなどから /groups/:id?survey=:surveyId で来たとき、
+  // 「要素」タブのアンケートでその解析を開く。
+  useEffect(() => {
+    const surveyId = new URLSearchParams(window.location.search).get("survey");
+    if (!surveyId) return;
+    setSurveyFocus(surveyId);
+    setFileId(null);
+    setElementView("surveys");
+    setTab("elements");
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   const tabs: TabKey[] = [
     "board",
@@ -223,16 +236,7 @@ export function GroupView({
           ) : (
             <>
               {tab === "board" && (
-                <Board
-                  version={version}
-                  groupId={groupId}
-                  groupName={group?.name}
-                  onOpenFile={setFileId}
-                  onOpenSurveys={() => {
-                    setElementView("surveys");
-                    switchTab("elements");
-                  }}
-                />
+                <Board version={version} groupId={groupId} groupName={group?.name} onOpenFile={setFileId} />
               )}
               {tab === "decisions" && <DecisionsPage version={version} groupId={groupId} />}
               {tab === "events" && <EventsPage version={version} userId={userId} groupId={groupId} />}
@@ -253,7 +257,12 @@ export function GroupView({
                     <FilesPage version={version} groupId={groupId} onOpenFile={setFileId} />
                   )}
                   {elementView === "surveys" && (
-                    <SurveyPage version={version} groupId={groupId} onChanged={onChanged} />
+                    <SurveyPage
+                      version={version}
+                      groupId={groupId}
+                      onChanged={onChanged}
+                      focusId={surveyFocus}
+                    />
                   )}
                 </Box>
               )}
