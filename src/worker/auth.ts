@@ -20,6 +20,11 @@ async function sendOtpEmail(env: Bindings, to: string, code: string) {
     console.log(JSON.stringify({ event: "verification_otp_dev", to, code }));
     return;
   }
+  if (!env.EMAIL_FROM) {
+    // 未設定時は Resend の既定ドメインになる。本人のメールアドレスにしか届かず、
+    // 本番運用ではまず失敗するため、誤設定をログで目立たせる。
+    console.error(JSON.stringify({ event: "otp_email_from_missing" }));
+  }
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -50,6 +55,9 @@ async function sendOtpEmail(env: Bindings, to: string, code: string) {
   } catch (error) {
     console.error(JSON.stringify({ event: "otp_email_error", message: String(error) }));
   }
+  // 送信に失敗したことを握り潰さない。クライアントにはエラーが返り、
+  // ログには otp_email_failed / otp_email_error が残る。
+  throw new Error("otp_email_send_failed");
 }
 
 function build(env: Bindings) {
@@ -72,6 +80,8 @@ function build(env: Bindings) {
         otpLength: 6,
         expiresIn: 300,
         storeOTP: "hashed",
+        // 誤照合 3 回で OTP を無効化する (better-auth 既定値を明示)。
+        allowedAttempts: 3,
         sendVerificationOTP: async ({ email, otp }) => {
           await sendOtpEmail(env, email, otp);
         },
@@ -100,6 +110,8 @@ function build(env: Bindings) {
       customRules: {
         "/sign-in/social": { window: 60, max: 10 },
         "/email-otp/send-verification-otp": { window: 300, max: 5 },
+        // OTP 照合の総当たり。allowedAttempts=3 が主防御だが、IP 単位でも絞る。
+        "/sign-in/email-otp": { window: 300, max: 10 },
       },
     },
     user: {
