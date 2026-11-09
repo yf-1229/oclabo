@@ -21,6 +21,9 @@ const MESSAGES: Record<string, string> = {
   invalid_url: "URL が正しくないか、許可されていない形式です",
   invalid_body: "入力内容を確認してください",
   rate_limited: "操作が多すぎます。少し待ってからやり直してください",
+  invalid_csv: "CSVとして読み込めませんでした (ヘッダー行とデータ行が必要です)",
+  csv_missing: "CSVの実体が見つかりません。削除済みの可能性があります",
+  group_required: "グループを指定してください",
 };
 
 /** API エラーを画面に出せる日本語にする。未知のエラーは fallback。 */

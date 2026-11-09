@@ -6,6 +6,7 @@ import {
   auditLogs,
   decisions,
   events,
+  surveys,
   taskAssignees,
   tasks,
 } from "./db/schema";
@@ -45,6 +46,8 @@ async function removeLogic(db: Db, entityType: AuditEntityType, id: string) {
     await db.update(events).set({ deletedAt: now, updatedAt: now }).where(eq(events.id, id));
   } else if (entityType === "attachment") {
     await db.update(attachments).set({ deletedAt: now }).where(eq(attachments.id, id));
+  } else if (entityType === "survey") {
+    await db.update(surveys).set({ deletedAt: now }).where(eq(surveys.id, id));
   }
 }
 
@@ -127,6 +130,11 @@ async function restore(db: Db, entityType: AuditEntityType, row: Row) {
         deletedAt: null,
       })
       .where(eq(attachments.id, id));
+  } else if (entityType === "survey") {
+    await db
+      .update(surveys)
+      .set({ title: String(row.title), deletedAt: null })
+      .where(eq(surveys.id, id));
   }
 }
 
@@ -225,6 +233,15 @@ export async function currentRow(db: Db, entityType: AuditEntityType, id: string
         .select()
         .from(attachments)
         .where(and(eq(attachments.id, id), isNull(attachments.deletedAt)))
+        .limit(1)
+    )[0];
+  }
+  if (entityType === "survey") {
+    return (
+      await db
+        .select()
+        .from(surveys)
+        .where(and(eq(surveys.id, id), isNull(surveys.deletedAt)))
         .limit(1)
     )[0];
   }

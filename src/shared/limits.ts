@@ -31,3 +31,6 @@ export function formatBytes(bytes: number) {
 export function formatChars(chars: number) {
   return chars >= 10_000 ? `${chars / 10_000}万文字` : `${chars}文字`;
 }
+
+export const MAX_SURVEY_BYTES = 5 * 1024 * 1024;
+export const MAX_SURVEY_TITLE_CHARS = 200;

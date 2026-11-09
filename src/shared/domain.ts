@@ -15,6 +15,7 @@ export const AUDIT_ENTITY_TYPES = [
   "event",
   "attendance",
   "attachment",
+  "survey",
   "user",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -175,6 +176,18 @@ export type News = {
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
+  deletedAt: string | null;
+};
+
+export type Survey = {
+  id: string;
+  title: string;
+  fileName: string;
+  columns: string[];
+  rowCount: number;
+  groupId: string | null;
+  createdBy: string | null;
+  createdAt: string;
   deletedAt: string | null;
 };
 

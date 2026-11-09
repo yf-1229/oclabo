@@ -5,6 +5,7 @@ import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlin
 import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
+import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
 import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
@@ -37,6 +38,7 @@ import { LogsPage } from "./LogsPage";
 import { PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
 import { SettingsPage } from "./SettingsPage";
+import { SurveyPage } from "./SurveyPage";
 import { VerticalNav } from "./VerticalNav";
 
 type TabKey =
@@ -45,6 +47,7 @@ type TabKey =
   | "events"
   | "logs"
   | "files"
+  | "surveys"
   | "go-with-me"
   | "history"
   | "members"
@@ -56,6 +59,7 @@ const TAB_LABELS: Record<TabKey, string> = {
   events: "出欠",
   logs: "ログ",
   files: "ファイル",
+  surveys: "アンケート",
   "go-with-me": "go-with-me",
   history: "履歴",
   members: "メンバー",
@@ -68,6 +72,7 @@ const TAB_ICONS: Record<TabKey, typeof DashboardOutlinedIcon> = {
   events: EventAvailableOutlinedIcon,
   logs: ForumOutlinedIcon,
   files: FolderOutlinedIcon,
+  surveys: InsightsOutlinedIcon,
   "go-with-me": AutoAwesomeOutlinedIcon,
   history: HistoryOutlinedIcon,
   members: PeopleOutlinedIcon,
@@ -121,6 +126,7 @@ export function GroupView({
     "events",
     "logs",
     "files",
+    "surveys",
     "go-with-me",
     ...(isOwner ? (["history", "members"] as TabKey[]) : []),
     ...(showSettings ? (["settings"] as TabKey[]) : []),
@@ -208,6 +214,9 @@ export function GroupView({
               {tab === "events" && <EventsPage version={version} userId={userId} groupId={groupId} />}
               {tab === "logs" && <LogsPage version={version} groupId={groupId} />}
               {tab === "files" && <FilesPage version={version} groupId={groupId} onOpenFile={setFileId} />}
+              {tab === "surveys" && (
+                <SurveyPage version={version} groupId={groupId} onChanged={onChanged} />
+              )}
               {tab === "go-with-me" && (
                 <GoWithMePage
                   groupId={groupId}

@@ -203,6 +203,25 @@ export const searchCache = sqliteTable(
   ],
 );
 
+export const surveys = sqliteTable(
+  "surveys",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    fileName: text("file_name").notNull(),
+    rowCount: integer("row_count").notNull(),
+    columns: text("columns").notNull().default("[]"),
+    r2Key: text("r2_key").notNull(),
+    groupId: text("group_id"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  },
+  (table) => [index("surveys_group_idx").on(table.groupId)],
+);
+
 export const tallySnapshots = sqliteTable("tally_snapshots", {
   id: text("id").primaryKey(),
   formId: text("form_id").notNull(),
