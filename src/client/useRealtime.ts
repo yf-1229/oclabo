@@ -14,7 +14,16 @@ export function useRealtime(onChange: () => void, enabled = true) {
     function connect() {
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
       socket = new WebSocket(`${scheme}://${window.location.host}/api/ws`);
-      socket.onmessage = () => handler.current();
+      socket.onmessage = (event) => {
+        // 共同編集プロトコルのメッセージでは再取得しない。
+        try {
+          const parsed = JSON.parse(String(event.data)) as { t?: string };
+          if (parsed.t && parsed.t !== "mutation") return;
+        } catch {
+          // fall through
+        }
+        handler.current();
+      };
       socket.onclose = () => {
         if (!stopped) timer = setTimeout(connect, 1500);
       };

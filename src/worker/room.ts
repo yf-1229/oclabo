@@ -1,3 +1,13 @@
+import * as Y from "yjs";
+import { and, eq, isNull } from "drizzle-orm";
+import { base64ToBytes, bytesToBase64 } from "../shared/base64";
+import { markdownFromYdoc, ydocFromMarkdown } from "./collab";
+import { recordAudit } from "./audit";
+import { getDb } from "./db/client";
+import { attachments, user as users } from "./db/schema";
+import { can } from "./permissions";
+import { broadcast } from "./realtime";
+import type { AppRole } from "../shared/tasks";
 import type { Bindings } from "./types";
 
 type RealtimeEvent = {
@@ -6,11 +16,45 @@ type RealtimeEvent = {
   action: string;
 };
 
+type Peer = { userId: string; name: string; block: string | null; pos: number | null };
+
+type DocState = {
+  ydoc: Y.Doc;
+  groupId: string | null;
+  r2Key: string | null;
+  dirty: boolean;
+  lastActorId: string | null;
+  persisted: string;
+};
+
+type Session = {
+  userId: string;
+  name: string;
+  docId: string | null;
+  canEdit: boolean;
+};
+
+const PERSIST_DEBOUNCE_MS = 3000;
+const INIT_CHUNK_CHARS = 400_000;
+
+function docIdOfAttachment(attachmentId: string) {
+  return `file:${attachmentId}`;
+}
+
+function attachmentIdOfDoc(docId: string) {
+  return docId.startsWith("file:") ? docId.slice("file:".length) : null;
+}
+
 /**
- * Single team room: serialises broadcast delivery only. D1 stays the source of truth,
- * so reconnecting clients simply refetch everything.
+ * Single team room: mutation の fan-out に加え、ドキュメントのブロック単位共同編集
+ * (Yjs) を仲介する。D1 は依然として真実の源で、DO は debounce して永続化する。
  */
 export class TeamRoom {
+  private readonly docs = new Map<string, DocState>();
+  private readonly sessions = new Map<WebSocket, Session>();
+  private readonly presence = new Map<string, Map<string, Peer>>();
+  private readonly roles = new Map<string, string>();
+
   constructor(
     private readonly state: DurableObjectState,
     private readonly env: Bindings,
@@ -24,7 +68,7 @@ export class TeamRoom {
       if (!event || typeof event.entity !== "string") {
         return Response.json({ error: "invalid_event" }, { status: 400 });
       }
-      const message = JSON.stringify(event);
+      const message = JSON.stringify({ t: "mutation", ...event });
       for (const socket of this.state.getWebSockets()) {
         try {
           socket.send(message);
@@ -42,19 +86,285 @@ export class TeamRoom {
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    this.state.acceptWebSocket(server);
+    let tag = "u:anonymous";
+    try {
+      const header = request.headers.get("x-collab-user");
+      if (header) {
+        const parsed = JSON.parse(header) as { id?: string };
+        if (parsed.id) tag = `u:${parsed.id}`;
+      }
+    } catch {
+      // fall through with anonymous tag
+    }
+    this.state.acceptWebSocket(server, [tag]);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(_socket: WebSocket, _message: string | ArrayBuffer) {
-    // Clients only listen; ignore inbound frames.
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    if (typeof message !== "string") return;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(message) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    const type = parsed.t;
+    const claimedUser = parsed.user as { id?: string; name?: string } | undefined;
+    const userId = claimedUser?.id ?? null;
+    if (!userId) return;
+    if (!this.state.getWebSockets(`u:${userId}`).includes(socket)) return;
+    const session = this.sessions.get(socket);
+
+    if (type === "join") {
+      const docId = typeof parsed.doc === "string" ? parsed.doc : null;
+      if (!docId) return;
+      const name = claimedUser?.name ?? "unknown";
+      await this.join(socket, session, docId, userId, name);
+      return;
+    }
+    if (!session) {
+      this.send(socket, { t: "rejoin" });
+      return;
+    }
+    if (type === "upd" && typeof parsed.doc === "string" && typeof parsed.state === "string") {
+      if (!session.canEdit || session.docId !== parsed.doc) return;
+      const doc = await this.ensureDoc(parsed.doc);
+      if (!doc) return;
+      try {
+        Y.applyUpdate(doc.ydoc, base64ToBytes(parsed.state), "remote");
+      } catch {
+        return;
+      }
+      doc.dirty = true;
+      doc.lastActorId = userId;
+      this.schedulePersist();
+      this.sendToDoc(parsed.doc, { t: "upd", doc: parsed.doc, state: parsed.state, from: userId }, socket);
+      return;
+    }
+    if (type === "cur" && typeof parsed.doc === "string") {
+      if (session.docId !== parsed.doc) return;
+      const block = typeof parsed.block === "string" ? parsed.block : null;
+      const pos = typeof parsed.pos === "number" ? parsed.pos : null;
+      this.setPresence(parsed.doc, {
+        userId,
+        name: claimedUser?.name ?? session.name,
+        block,
+        pos,
+      });
+      this.sendToDoc(parsed.doc, { t: "peers", doc: parsed.doc, peers: this.peersOf(parsed.doc) }, socket);
+    }
   }
 
-  webSocketClose(socket: WebSocket, code: number, reason: string) {
+  async webSocketClose(socket: WebSocket, code: number, reason: string) {
+    this.detach(socket);
     socket.close(code, reason);
   }
 
   webSocketError(socket: WebSocket) {
+    this.detach(socket);
     socket.close(1011, "socket_error");
+  }
+
+  async alarm() {
+    await this.persistAll();
+  }
+
+  private detach(socket: WebSocket) {
+    const session = this.sessions.get(socket);
+    this.sessions.delete(socket);
+    if (!session?.docId) return;
+    let remaining = 0;
+    for (const other of this.sessions.values()) {
+      if (other.docId === session.docId) remaining += 1;
+    }
+    let hasPresence = false;
+    const peers = this.presence.get(session.docId);
+    if (peers) {
+      peers.delete(session.userId);
+      hasPresence = peers.size > 0;
+      if (!hasPresence) this.presence.delete(session.docId);
+    }
+    if (remaining === 0) {
+      const docId = session.docId;
+      void this.persist(docId).then(() => {
+        let stillEmpty = true;
+        for (const other of this.sessions.values()) {
+          if (other.docId === docId) stillEmpty = false;
+        }
+        if (stillEmpty) this.docs.delete(docId);
+      });
+    } else if (hasPresence) {
+      this.sendToDoc(
+        session.docId,
+        { t: "peers", doc: session.docId, peers: this.peersOf(session.docId) },
+        null,
+      );
+    }
+  }
+
+  private send(socket: WebSocket, payload: Record<string, unknown>) {
+    try {
+      socket.send(JSON.stringify(payload));
+    } catch {
+      // ignore; close handler cleans up
+    }
+  }
+
+  private sendToDoc(docId: string, payload: Record<string, unknown>, except: WebSocket | null) {
+    for (const [socket, session] of this.sessions) {
+      if (session.docId !== docId || socket === except) continue;
+      this.send(socket, payload);
+    }
+  }
+
+  private peersOf(docId: string): Peer[] {
+    const peers = this.presence.get(docId);
+    return peers ? [...peers.values()] : [];
+  }
+
+  private setPresence(docId: string, peer: Peer) {
+    let peers = this.presence.get(docId);
+    if (!peers) {
+      peers = new Map();
+      this.presence.set(docId, peers);
+    }
+    peers.set(peer.userId, peer);
+  }
+
+  private async join(
+    socket: WebSocket,
+    session: Session | undefined,
+    docId: string,
+    userId: string,
+    name: string,
+  ) {
+    const meta = await this.loadDocMeta(docId);
+    if (!meta) {
+      this.send(socket, { t: "error", doc: docId, code: "not_found" });
+      return;
+    }
+    const db = getDb(this.env.DB);
+    const role = (await this.roleOf(db, userId)) as AppRole;
+    const editable = await can(db, { id: userId, role }, meta.groupId, "file.edit");
+    const next: Session = { userId, name, docId, canEdit: editable };
+    this.sessions.set(socket, next);
+    this.setPresence(docId, { userId, name, block: null, pos: null });
+
+    const doc = await this.ensureDoc(docId);
+    if (!doc) {
+      this.send(socket, { t: "error", doc: docId, code: "not_found" });
+      return;
+    }
+    const state = bytesToBase64(Y.encodeStateAsUpdate(doc.ydoc));
+    const total = Math.max(1, Math.ceil(state.length / INIT_CHUNK_CHARS));
+    for (let i = 0; i < total; i += 1) {
+      this.send(socket, {
+        t: "init",
+        doc: docId,
+        seq: i,
+        total,
+        state: state.slice(i * INIT_CHUNK_CHARS, (i + 1) * INIT_CHUNK_CHARS),
+      });
+    }
+    this.send(socket, { t: "peers", doc: docId, peers: this.peersOf(docId) });
+    this.sendToDoc(docId, { t: "peers", doc: docId, peers: this.peersOf(docId) }, socket);
+  }
+
+  private async roleOf(db: ReturnType<typeof getDb>, userId: string) {
+    const cached = this.roles.get(userId);
+    if (cached) return cached;
+    const [row] = await db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    const role = row?.role ?? "member";
+    if (row) this.roles.set(userId, role);
+    return role;
+  }
+
+  private async loadDocMeta(docId: string) {
+    const attachmentId = attachmentIdOfDoc(docId);
+    if (!attachmentId) return null;
+    const db = getDb(this.env.DB);
+    const [row] = await db
+      .select({ groupId: attachments.groupId, r2Key: attachments.r2Key, bodyMarkdown: attachments.bodyMarkdown })
+      .from(attachments)
+      .where(and(eq(attachments.id, attachmentId), isNull(attachments.deletedAt)))
+      .limit(1);
+    if (!row) return null;
+    return { groupId: row.groupId, r2Key: row.r2Key, bodyMarkdown: row.bodyMarkdown };
+  }
+
+  private async ensureDoc(docId: string): Promise<DocState | null> {
+    const existing = this.docs.get(docId);
+    if (existing) return existing;
+    const meta = await this.loadDocMeta(docId);
+    if (!meta) return null;
+    const doc: DocState = {
+      ydoc: ydocFromMarkdown(meta.bodyMarkdown ?? ""),
+      groupId: meta.groupId,
+      r2Key: meta.r2Key,
+      dirty: false,
+      lastActorId: null,
+      persisted: meta.bodyMarkdown ?? "",
+    };
+    this.docs.set(docId, doc);
+    return doc;
+  }
+
+  private schedulePersist() {
+    void this.state.storage.setAlarm(Date.now() + PERSIST_DEBOUNCE_MS);
+  }
+
+  private async persistAll() {
+    for (const docId of [...this.docs.keys()]) {
+      await this.persist(docId);
+    }
+  }
+
+  private async persist(docId: string) {
+    const doc = this.docs.get(docId);
+    if (!doc || !doc.dirty) return;
+    const attachmentId = attachmentIdOfDoc(docId);
+    if (!attachmentId) return;
+    const markdown = markdownFromYdoc(doc.ydoc);
+    if (markdown === doc.persisted) {
+      doc.dirty = false;
+      return;
+    }
+    const db = getDb(this.env.DB);
+    const [before] = await db
+      .select()
+      .from(attachments)
+      .where(eq(attachments.id, attachmentId))
+      .limit(1);
+    if (!before || before.deletedAt !== null) {
+      doc.dirty = false;
+      return;
+    }
+    const [after] = await db
+      .update(attachments)
+      .set({
+        bodyMarkdown: markdown,
+        size: new TextEncoder().encode(markdown).length,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(attachments.id, attachmentId), isNull(attachments.deletedAt)))
+      .returning();
+    if (!after) return;
+    if (doc.r2Key) {
+      try {
+        await this.env.FILES.put(doc.r2Key, new TextEncoder().encode(markdown), {
+          httpMetadata: { contentType: "text/markdown; charset=utf-8" },
+        });
+      } catch (error) {
+        console.error(JSON.stringify({ event: "collab_r2_put_failed", message: String(error) }));
+      }
+    }
+    await recordAudit(db, doc.lastActorId ?? "system", "update", "attachment", attachmentId, before, after);
+    doc.persisted = markdown;
+    doc.dirty = false;
+    await broadcast(this.env, { entity: "attachment", id: attachmentId, action: "update" });
   }
 }

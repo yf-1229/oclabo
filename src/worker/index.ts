@@ -158,7 +158,10 @@ app.get("/api/ws", requireUser, async (c) => {
     }
   }
   const room = c.env.TEAM_ROOM.get(c.env.TEAM_ROOM.idFromName("team"));
-  return room.fetch(c.req.raw);
+  const user = c.get("user");
+  const headers = new Headers(c.req.raw.headers);
+  headers.set("x-collab-user", JSON.stringify({ id: user.id, name: user.name, role: user.role }));
+  return room.fetch(new Request(c.req.raw, { headers }));
 });
 
 app.route("/api/tasks", taskRoutes);

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AttachmentDetail } from "../shared/domain";
 import { isSpreadsheetFile } from "../shared/files";
 import { TEXT_LIMITS } from "../shared/limits";
-import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from "../shared/tasks";
+import { TASK_STATUSES, TASK_STATUS_LABELS, type SessionUser, type TaskStatus } from "../shared/tasks";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { MarkdownEditor } from "./MarkdownEditor";
@@ -45,6 +45,7 @@ export function FileDetailPage({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const saved = useRef({ filename: "", status: "todo" as TaskStatus, body: "" });
+  const [me, setMe] = useState<{ id: string; name: string } | null>(null);
   const { can } = usePermissions();
   const canEdit = can("file.edit");
 
@@ -73,12 +74,20 @@ export function FileDetailPage({
   }, [load]);
 
   const editable = file?.editable ?? false;
+  const collabActive = !!(file && editable && canEdit && me);
+
+  useEffect(() => {
+    if (!file || !editable || !canEdit || me) return;
+    api<{ user: SessionUser }>("/me")
+      .then((data) => setMe({ id: data.user.id, name: data.user.name }))
+      .catch(() => undefined);
+  }, [file, editable, canEdit, me]);
+
+  const bodyDirty = editable && !collabActive && body !== saved.current.body;
   const dirty =
     canEdit &&
     !!file &&
-    (filename !== saved.current.filename ||
-      status !== saved.current.status ||
-      (editable && body !== saved.current.body));
+    (filename !== saved.current.filename || status !== saved.current.status || bodyDirty);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -91,19 +100,19 @@ export function FileDetailPage({
     if (
       filename === saved.current.filename &&
       status === saved.current.status &&
-      body === saved.current.body
+      !bodyDirty
     ) {
       return;
     }
     const snapshot = {
       filename,
       status,
-      body: editable ? body : saved.current.body,
+      body: editable && !collabActive ? body : saved.current.body,
     };
     setSaveState("saving");
     const timer = setTimeout(() => {
       const payload: Record<string, unknown> = { filename, status };
-      if (editable) payload.bodyMarkdown = body;
+      if (editable && !collabActive) payload.bodyMarkdown = body;
       void api(`/files/${file.id}`, { method: "PATCH", body: JSON.stringify(payload) })
         .then(() => {
           saved.current = snapshot;
@@ -117,7 +126,7 @@ export function FileDetailPage({
         });
     }, 700);
     return () => clearTimeout(timer);
-  }, [file, filename, status, body, editable, canEdit, onChanged]);
+  }, [file, filename, status, body, editable, canEdit, collabActive, bodyDirty, onChanged]);
 
   if (!file) {
     return (
@@ -265,6 +274,11 @@ export function FileDetailPage({
                   onChange={setBody}
                   placeholder="書く…"
                   maxLength={TEXT_LIMITS.documentBody}
+                  collab={
+                    collabActive && me
+                      ? { docId: `file:${file.id}`, userId: me.id, userName: me.name }
+                      : undefined
+                  }
                 />
               ) : (
                 <Typography
