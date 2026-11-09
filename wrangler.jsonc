@@ -47,10 +47,6 @@
 		{
 			"binding": "FILES",
 			"bucket_name": "oclabo-files"
-		},
-		{
-			"bucket_name": "oclabo-files",
-			"binding": "oclabo_files"
 		}
 	],
 	"vars": {

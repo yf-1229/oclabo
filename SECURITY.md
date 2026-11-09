@@ -75,3 +75,38 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 - sign-in の 11 回目で 429 (better-auth rate limit)。
 - Sentry `is:unresolved` (30 日) は 0 件。
 - `npm run typecheck` / `npm test` (17 件) / `npm run build` はすべて成功。
+
+## セキュリティレビュー第二回 (2026-11-09)
+
+レビューで見つかった問題を以下の通り修正した。`npm audit` は依存関係含め 0 件。
+
+| # | 重大度 | 問題 | 対応 |
+|---|---|---|---|
+| 1 | 中 | OTP 照合が既定のレート制限 (120/分) だけだった | better-auth の `allowedAttempts: 3` (誤照合 3 回で OTP を無効化) を明示し、`/sign-in/email-otp` に `10/5分` の customRule を追加 |
+| 2 | 中 | `/api/labels/suggest` とアップロード時のラベル候補がユーザーの `aiEnabled=false` を無視して外部 LLM に本文/ファイル名を送っていた | 呼び出し元の `aiEnabled` を渡し、オプトアウト時はキーワード処理のみ (外部送信なし) |
+| 3 | 低 | owner 承認・停止・ロール変更・権限マトリクス・グループ/メンバー操作が監査ログに残らなかった | `AUDIT_LOG_ENTITY_TYPES` (`group` / `groupMember` / `permission`) を追加して記録。ロールバックは不可能なまま |
+| 4 | 低 | PDF テキスト抽出が cMap を `unpkg.com` から都度取得 (サプライチェーン・可用性) | cMap (pdfjs-dist 6.4.299 同梱、169 ファイル / 1.7MB) を `public/cmaps` に内蔵し、`cMapUrl` を自 URL に変更 |
+| 5 | 低 | `EMAIL_FROM` 未設定時に `onboarding@resend.dev` から送信し、送信失敗も握り潰していた | 未設定時は `otp_email_from_missing` をエラーログに出力。送信失敗は `otp_email_send_failed` で記録し握り潰さない |
+| 6 | 情報 | 未使用の重複 R2 バインディング `oclabo_files` が `wrangler.jsonc` にあった | 削除し `npm run types` を再生成 |
+
+### 実測 (2026-11-09, ローカル)
+
+- OTP 誤照合: 4 回目で 403 (TOO_MANY_ATTEMPTS)、同一 IP の 11 回目で 429。
+- `aiEnabled` ゲート: モック LLM を `LLM_API_URL` に設定し、`/api/labels/suggest` とファイルアップロードで、
+  `aiEnabled=true` は LLM に本文/ファイル名が送信されること、`aiEnabled=false` は送信 0 件かつ
+  キーワードフォールバック (`会議`) が返ることを確認。
+- 監査: 承認 (`approve`)・停止 (`suspend`)・グループ作成 (`create` / `group`) が `/api/history` に記録され、
+  `entityType=group` でフィルタできることを確認。`group` のロールバックは `unsupported_entity` (400) を拒否。
+- cMap: `/cmaps/78-EUC-H.bcmap` が 200 で配信されることを確認 (dev と build 出力の両方)。
+  CJK PDF の抽出を通した cMap ループバックの実測は未実施 (cMap 取得失敗時は従来どおり本文なしで保存される)。
+- `npm run typecheck` / `npm test` (135 件) / `npm run build` はすべて成功。
+
+### 残存リスク (2026-11-09 時点)
+
+- better-auth のレート制限は引き続きアイソレート単位のメモリ。本格運用では Platform 側
+  `ratelimits` (GUEST/UPLOAD と同じ仕組み) を `/api/auth/*` にも適用する。
+- `sendOtpEmail` の失敗はログには出るが、better-auth がバックグラウンドタスクとして握るため
+  クライアントは「送信成功」と同じ応答になる。運用で `otp_email_failed` / `otp_email_error`
+  を監視すること。
+- 公開グループ (`isPublic`) の所属者データ・アンケート CSV は全アクティブメンバーが取得できる仕様のまま。
+  回答者の生データを扱うなら要件レビューを推奨。
