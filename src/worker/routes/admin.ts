@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { DEFAULT_ROLE_PERMISSIONS, diffPermissions } from "../../shared/permissions";
 import { DELETED_USER_EMAIL_SUFFIX } from "../../shared/domain";
 import { getDb } from "../db/client";
-import { rolePermissions, user as users } from "../db/schema";
+import { rolePermissions, groupMembers, user as users } from "../db/schema";
 import { requireOwner, requireUser } from "../middleware";
 import { roleOverrides } from "../permissions";
 import { broadcast } from "../realtime";
@@ -83,6 +83,11 @@ adminRoutes.patch("/users/:id/role", async (c) => {
     .set({ role: parsed.data.role, updatedAt: new Date() })
     .where(eq(users.id, id))
     .returning(userColumns);
+  // グループ内のロール表記もアカウントに統一する (owner/facilitator → facilitator)
+  await getDb(c.env.DB)
+    .update(groupMembers)
+    .set({ role: parsed.data.role === "facilitator" ? "facilitator" : "member" })
+    .where(eq(groupMembers.userId, id));
   await broadcast(c.env, { entity: "permission", id: "global", action: "update" });
   return c.json({ user: updated });
 });

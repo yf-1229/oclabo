@@ -81,6 +81,14 @@ const TAB_ICONS: Record<TabKey, typeof DashboardOutlinedIcon> = {
 
 type AdminUser = { id: string; name: string; email: string; role: string; status: string };
 
+/** グループ内のロール表示はアカウントのロールに統一する。 */
+const ROLE_LABELS: Record<string, string> = {
+  owner: "オーナー",
+  facilitator: "ファシリテーター",
+  member: "メンバー",
+  guest: "ゲスト",
+};
+
 export function GroupView({
   groupId,
   role,
@@ -272,21 +280,13 @@ function GroupMembersPanel({ groupId }: { groupId: string }) {
     try {
       await api(`/groups/${groupId}/members`, {
         method: "POST",
-        body: JSON.stringify({ userId: addUserId, role: "member" }),
+        body: JSON.stringify({ userId: addUserId }),
       });
       setAddUserId("");
       await load();
     } catch {
       setError("追加できませんでした");
     }
-  }
-
-  async function setRole(userId: string, role: "member" | "facilitator") {
-    await api(`/groups/${groupId}/members`, {
-      method: "POST",
-      body: JSON.stringify({ userId, role }),
-    });
-    await load();
   }
 
   async function remove(userId: string) {
@@ -347,16 +347,11 @@ function GroupMembersPanel({ groupId }: { groupId: string }) {
                 {member.email}
               </Typography>
             </Box>
-            <TextField
-              select
+            <Chip
               size="small"
-              value={member.role}
-              onChange={(event) => void setRole(member.userId, event.target.value as "member" | "facilitator")}
-              sx={{ width: 150 }}
-            >
-              <MenuItem value="member">メンバー</MenuItem>
-              <MenuItem value="facilitator">ファシリテーター</MenuItem>
-            </TextField>
+              variant="outlined"
+              label={ROLE_LABELS[member.globalRole] ?? ROLE_LABELS[member.role]}
+            />
             <IconButton aria-label="削除" onClick={() => void remove(member.userId)}>
               <DeleteOutlinedIcon fontSize="small" />
             </IconButton>

@@ -167,6 +167,8 @@ export type GroupMember = {
   name: string;
   email: string;
   role: "member" | "facilitator";
+  /** アカウントのロール。グループ内の表示名はこれに統一する。 */
+  globalRole: "owner" | "facilitator" | "member" | "guest";
 };
 
 export type News = {

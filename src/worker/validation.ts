@@ -266,10 +266,7 @@ export const groupInput = z
   .strict();
 
 export const groupMemberInput = z
-  .object({
-    userId: z.string().trim().min(1).max(100),
-    role: z.enum(["member", "facilitator"]).default("member"),
-  })
+  .object({ userId: z.string().trim().min(1).max(100) })
   .strict();
 
 export const newsInput = z

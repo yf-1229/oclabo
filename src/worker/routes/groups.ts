@@ -60,6 +60,7 @@ groupRoutes.get("/:id", async (c) => {
       role: groupMembers.role,
       name: user.name,
       email: user.email,
+      globalRole: user.role,
     })
     .from(groupMembers)
     .leftJoin(user, eq(user.id, groupMembers.userId))
@@ -73,6 +74,7 @@ groupRoutes.get("/:id", async (c) => {
       role: row.role,
       name: row.name ?? "不明",
       email: row.email ?? "",
+      globalRole: row.globalRole ?? "member",
     })),
   });
 });
@@ -129,19 +131,24 @@ groupRoutes.post("/:id/members", requireOwner, async (c) => {
   const [group] = await db.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).limit(1);
   if (!group) return c.json({ error: "not_found" }, 404);
   const [member] = await db
-    .select({ id: user.id, status: user.status })
+    .select({ id: user.id, role: user.role, status: user.status })
     .from(user)
     .where(eq(user.id, parsed.data.userId))
     .limit(1);
   if (!member || member.status !== "active") return c.json({ error: "invalid_user" }, 400);
 
+  // グループ内のロールはアカウントのロールに統一する。
+  // owner / facilitator はグループでも facilitator、それ以外は member。
+  const groupRole = member.role === "owner" || member.role === "facilitator" ? "facilitator" : "member";
+
   await db
     .insert(groupMembers)
-    .values({ groupId, userId: parsed.data.userId, role: parsed.data.role })
+    .values({ groupId, userId: parsed.data.userId, role: groupRole })
     .onConflictDoUpdate({
       target: [groupMembers.groupId, groupMembers.userId],
-      set: { role: parsed.data.role },
+      set: { role: groupRole },
     });
+  await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
   return c.json({ ok: true });
 });
 

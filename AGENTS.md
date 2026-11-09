@@ -8,6 +8,7 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 - `npm run typecheck` / `npm test` / `npm run build`
 - `npm run db:migrate` — ローカル D1 に `migrations/` を適用
 - `npm run types` — `wrangler.jsonc` 変更後に `worker-configuration.d.ts` を再生成
+- 作業ごとに git commit
 - デプロイは明示的に頼まれるまで実行しない (`wrangler login` と本番 D1 が必要)
 
 ## 落とし穴
@@ -15,13 +16,13 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 - `compatibility_date` を上げると workerd が未対応で dev が起動しない。現在は `2026-11-03`。
 - ローカル D1 の実体は `.wrangler/state/v3/d1`。リセットは `.wrangler` 削除後に `npm run db:migrate`。
 - better-auth のテーブル名は単数 (`user` / `session` / `account` / `verification`)。スキーマ変更時は `src/worker/db/schema.ts` と `migrations/` を同時に更新する。
-- 認証は Google またはメール+パスワード。取得はメールのみ（名前はメールのローカル部）。`emailVerified` と `status=active` の両方が揃うまで API は 403。承認は owner のみ。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` が両方あるときだけ Google が有効。
-- セッションは 30 日保持（利用で延長）。`migrations/0005_remove_passwords.sql` は旧パスワード列の削除で、メール+パスワード認証は利用可。
-- `RESEND_API_KEY` はメール確認用。未設定時は確認 URL が dev サーバーのログに出る (`verification_email_dev`)。
+- 認証は Google またはメール OTP (ワンタイムコード)。パスワードは廃止。取得はメールのみ（名前はメールのローカル部）。`emailVerified` と `status=active` の両方が揃うまで API は 403。承認は owner のみ。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` が両方あるときだけ Google が有効。
+- セッションは 30 日保持（利用で延長）。パスワードログインは廃止済み。`migrations/0014_remove_credential_accounts.sql` で credential アカウント行を削除。
+- `RESEND_API_KEY` は OTP 送信用。未設定時はコードが dev サーバーのログに出る (`verification_otp_dev`)。
 - 新規登録は `guest`/`pending`。owner の承認で `member`/`active` になる。
 - `OWNER_EMAIL` のアカウントだけ作成時に `owner`/`active`。未設定だとオーナーが作れない。
 - `.dev.vars` は gitignore。`BETTER_AUTH_URL` は `.dev.vars` が `wrangler.jsonc` の `vars` を上書きする。
-- 権限は `src/shared/permissions.ts` が正。mutation を追加したら `can()` を呼ぶ。`group_id` はアプリ層で必須。
+- 権限は `src/shared/permissions.ts` が正。mutation を追加したら `can()` を呼ぶ。`group_id` はアプリ層で必須。グループ内のロール表記はアカウントのロールに統一 (owner/facilitator → グループでも facilitator)。
 - タスクの担当者は `task_assignees`。`tasks.assignee_id` は旧列。期限は JST の `YYYY-MM-DDTHH:mm`。
 
 ## 構造
