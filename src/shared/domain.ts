@@ -17,6 +17,7 @@ export const AUDIT_ENTITY_TYPES = [
   "attendance",
   "attachment",
   "survey",
+  "surveyAnalysis",
   "user",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -237,6 +238,20 @@ export type SurveyFeedback = {
   cardKey: string;
   status: SurveyFeedbackStatus;
   reason: SurveyDismissReason | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** まとめ機能: 条件とラベル時点の分析結果をメモ付きで保存したもの。 */
+export type SurveyAnalysis = {
+  id: string;
+  surveyId: string;
+  title: string;
+  memo: string;
+  /** 保存時の条件 (StudyFilter[] の JSON。型はクライアントで解釈する)。 */
+  filters: unknown;
+  labels: ColumnLabel[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;

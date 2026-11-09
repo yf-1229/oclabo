@@ -223,6 +223,26 @@ export const surveys = sqliteTable(
   (table) => [index("surveys_group_idx").on(table.groupId)],
 );
 
+export const surveyAnalyses = sqliteTable(
+  "survey_analyses",
+  {
+    id: text("id").primaryKey(),
+    surveyId: text("survey_id")
+      .notNull()
+      .references(() => surveys.id),
+    title: text("title").notNull(),
+    memo: text("memo").notNull().default(""),
+    filters: text("filters").notNull().default("[]"),
+    labels: text("labels").notNull().default("[]"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [index("survey_analyses_survey_idx").on(table.surveyId)],
+);
+
 export const tallySnapshots = sqliteTable("tally_snapshots", {
   id: text("id").primaryKey(),
   formId: text("form_id").notNull(),

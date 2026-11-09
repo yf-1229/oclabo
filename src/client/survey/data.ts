@@ -1,7 +1,7 @@
 /** アンケート分析のクライアント共通ユーティリティ。 */
 
 import { parseSurveyCsv, type ParsedSurvey } from "../../shared/csv";
-import type { Survey, SurveyFeedback } from "../../shared/domain";
+import type { Survey, SurveyAnalysis, SurveyFeedback } from "../../shared/domain";
 import type { ColumnLabel } from "../../shared/labels";
 import { api } from "../api";
 
@@ -64,4 +64,28 @@ export async function saveFeedback(
     method: "PUT",
     body: JSON.stringify(input),
   });
+}
+
+// ---------------------------------------------------------------------------
+// まとめ (保存された分析ビュー)
+// ---------------------------------------------------------------------------
+
+export async function fetchAnalyses(surveyId: string): Promise<SurveyAnalysis[]> {
+  const data = await api<{ analyses: SurveyAnalysis[] }>(`/surveys/${surveyId}/analyses`);
+  return data.analyses;
+}
+
+export async function saveAnalysis(
+  surveyId: string,
+  input: { title: string; memo: string; filters: unknown },
+): Promise<SurveyAnalysis> {
+  const data = await api<{ analysis: SurveyAnalysis }>(`/surveys/${surveyId}/analyses`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.analysis;
+}
+
+export async function deleteAnalysis(surveyId: string, analysisId: string): Promise<void> {
+  await api(`/surveys/${surveyId}/analyses/${analysisId}`, { method: "DELETE" });
 }

@@ -9,7 +9,8 @@ export type PdfSection = {
   columnName: string;
   note: string;
   n: number | null;
-  svg: SVGSVGElement | null;
+  svg?: SVGSVGElement | null;
+  moreSvgs?: Array<SVGSVGElement | null>;
   extraText?: string[];
   feedback?: SurveyFeedback;
 };
@@ -89,8 +90,8 @@ export async function exportSurveyPdf(
       feedbackLabel ? ` — ${feedbackLabel}` : ""
     }`;
     place(textToPng([{ text: header, size: 24, bold: true }, { text: section.note, size: 18, color: "#666666" }]));
-    if (section.svg) {
-      place(await svgToPngDataUrl(section.svg));
+    for (const svg of [section.svg, ...(section.moreSvgs ?? [])]) {
+      if (svg) place(await svgToPngDataUrl(svg));
     }
     for (const text of section.extraText ?? []) {
       place(textToPng([{ text, size: 18 }]));

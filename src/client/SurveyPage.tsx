@@ -8,12 +8,13 @@ import {
   Box,
   Button,
   Card,
+  Divider,
   IconButton,
   Stack,
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Survey } from "../shared/domain";
+import type { Survey, SurveyAnalysis } from "../shared/domain";
 import { inferColumnLabels, type ColumnLabel } from "../shared/labels";
 import { api } from "./api";
 import { describeError } from "./errors";
@@ -22,7 +23,13 @@ import { usePermissions } from "./permissions";
 import { SurveyAnalyze } from "./survey/Analyze";
 import { AddSurveySheet } from "./survey/AddSheet";
 import { SurveyPreview } from "./survey/Preview";
-import { fetchSurveyDetail, needsPreview, saveLabels } from "./survey/data";
+import {
+  deleteAnalysis,
+  fetchAnalyses,
+  fetchSurveyDetail,
+  needsPreview,
+  saveLabels,
+} from "./survey/data";
 
 type SurveyData = {
   csv: string;
@@ -76,6 +83,7 @@ export function SurveyPage({
       setLoadingDetail(true);
       setSelected(target);
       setData(null);
+      setAppliedAnalysis(null);
       try {
         const detail = await fetchSurveyDetail(target.id);
         setData({ csv: detail.csv, columns: detail.columns, rows: detail.rows });
@@ -99,6 +107,22 @@ export function SurveyPage({
   );
 
   const [mode, setMode] = useState<"preview" | "analyze">("preview");
+  const [analyses, setAnalyses] = useState<SurveyAnalysis[]>([]);
+  const [appliedAnalysis, setAppliedAnalysis] = useState<SurveyAnalysis | null>(null);
+  const canSaveAnalysis = can("survey.saveAnalysis");
+
+  const loadAnalyses = useCallback(async (surveyId: string) => {
+    try {
+      setAnalyses(await fetchAnalyses(surveyId));
+    } catch {
+      setAnalyses([]);
+    }
+  }, []);
+
+  // まとめ一覧と分析画面は同じデータで動くので、アンケートを開いたときに一緒に取得する。
+  useEffect(() => {
+    if (selected && mode === "analyze") void loadAnalyses(selected.id);
+  }, [selected, mode, loadAnalyses]);
 
   // focusId (?survey=) は初回の一覧取得後に一度だけ開く。
   useEffect(() => {
@@ -219,18 +243,77 @@ export function SurveyPage({
             />
           </Box>
         ) : (
-          <SurveyAnalyze
-            survey={selected}
-            columns={data.columns}
-            rows={data.rows}
-            labels={labels}
-            onEditLabels={() => setMode("preview")}
-            onBack={() => {
-              setSelected(null);
-              setData(null);
-            }}
-            onError={setError}
-          />
+          <Box>
+            {analyses.length > 0 && (
+              <Stack spacing={1} sx={{ mb: 2 }}>
+                <Typography variant="body2" color="text.secondary">
+                  保存されたまとめ — タップするとその条件で開きます
+                </Typography>
+                {analyses.map((analysis) => (
+                  <Card
+                    key={analysis.id}
+                    variant="outlined"
+                    sx={{
+                      p: 1.5,
+                      cursor: "pointer",
+                      bgcolor: appliedAnalysis?.id === analysis.id ? "action.selected" : undefined,
+                    }}
+                    onClick={() => setAppliedAnalysis(analysis)}
+                  >
+                    <Stack direction="row" sx={{ alignItems: "flex-start", gap: 1 }}>
+                      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                        <Typography sx={{ fontWeight: 700 }}>{analysis.title}</Typography>
+                        {analysis.memo && (
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+                          >
+                            {analysis.memo}
+                          </Typography>
+                        )}
+                      </Box>
+                      {canSaveAnalysis && (
+                        <IconButton
+                          aria-label="まとめを削除"
+                          onClick={async (event) => {
+                            event.stopPropagation();
+                            if (!confirm(`「${analysis.title}」を削除しますか?`)) return;
+                            try {
+                              await deleteAnalysis(selected.id, analysis.id);
+                              await loadAnalyses(selected.id);
+                              if (appliedAnalysis?.id === analysis.id) setAppliedAnalysis(null);
+                            } catch (caught) {
+                              setError(describeError(caught, "まとめの削除に失敗しました。"));
+                            }
+                          }}
+                        >
+                          <DeleteOutlinedIcon fontSize="small" />
+                        </IconButton>
+                      )}
+                    </Stack>
+                  </Card>
+                ))}
+                <Divider sx={{ mb: 1 }} />
+              </Stack>
+            )}
+            <SurveyAnalyze
+              survey={selected}
+              columns={data.columns}
+              rows={data.rows}
+              labels={labels}
+              appliedAnalysis={appliedAnalysis}
+              onAnalysisApplied={() => setAppliedAnalysis(null)}
+              onAnalysesChanged={() => void loadAnalyses(selected.id)}
+              onEditLabels={() => setMode("preview")}
+              onBack={() => {
+                setSelected(null);
+                setData(null);
+                setAppliedAnalysis(null);
+              }}
+              onError={setError}
+            />
+          </Box>
         )
       ) : (
         <>

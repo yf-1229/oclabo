@@ -154,6 +154,107 @@ export async function svgToPngDataUrl(svg: SVGSVGElement): Promise<{ dataUrl: st
   return { dataUrl: canvas.toDataURL("image/png"), width, height };
 }
 
+/** 円 (ドーナツ) グラフ。構成比の表示用。凡例付き。 */
+export const CHART_COLORS = [
+  "#1976d2",
+  "#e53935",
+  "#43a047",
+  "#fb8c00",
+  "#8e24aa",
+  "#00acc1",
+  "#5d4037",
+  "#7cb342",
+  "#f06292",
+  "#5c6bc0",
+];
+
+export function DonutChart({
+  id,
+  items,
+}: {
+  id: string;
+  items: Array<{ label: string; count: number; ratio: number }>;
+}) {
+  const slices = items.slice(0, 10);
+  const cx = 75;
+  const cy = 75;
+  const outer = 70;
+  const inner = 38;
+  const legendWidth = 170;
+  const width = cx * 2 + legendWidth;
+  const height = Math.max(150, slices.length * 22 + 12);
+
+  let angle = -Math.PI / 2;
+  const paths = slices.map((slice, index) => {
+    const sweep = (slices.length === 1 ? 1 : slice.ratio) * Math.PI * 2;
+    const start = angle;
+    const end = angle + sweep;
+    angle = end;
+    const large = sweep > Math.PI ? 1 : 0;
+    if (slices.length === 1) {
+      // 単一要素のときは塗りつぶしのリング 1 枚にする。
+      return (
+        <path
+          key={slice.label}
+          d={`M ${cx + outer} ${cy} A ${outer} ${outer} 0 1 1 ${cx - outer} ${cy} Z M ${cx - inner} ${cy} A ${inner} ${inner} 0 1 0 ${cx + inner} ${cy} Z`}
+          fill={CHART_COLORS[index % CHART_COLORS.length]}
+          fillRule="evenodd"
+        />
+      );
+    }
+    const x1 = cx + outer * Math.cos(start);
+    const y1 = cy + outer * Math.sin(start);
+    const x2 = cx + outer * Math.cos(end);
+    const y2 = cy + outer * Math.sin(end);
+    const x3 = cx + inner * Math.cos(end);
+    const y3 = cy + inner * Math.sin(end);
+    const x4 = cx + inner * Math.cos(start);
+    const y4 = cy + inner * Math.sin(start);
+    return (
+      <path
+        key={slice.label}
+        d={`M ${x1} ${y1} A ${outer} ${outer} 0 ${large} 1 ${x2} ${y2} L ${x3} ${y3} A ${inner} ${inner} 0 ${large} 0 ${x4} ${y4} Z`}
+        fill={CHART_COLORS[index % CHART_COLORS.length]}
+      />
+    );
+  });
+
+  return (
+    <svg
+      id={id}
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      style={{ maxWidth: "100%", height: "auto" }}
+    >
+      {paths}
+      <text x={cx} y={cy + 4} fontSize={13} textAnchor="middle" fill="currentColor" fontWeight="bold">
+        {slices.reduce((acc, slice) => acc + slice.count, 0)}
+      </text>
+      {slices.map((slice, index) => (
+        <g key={slice.label}>
+          <rect
+            x={cx * 2 + 10}
+            y={index * 22 + 4}
+            width={11}
+            height={11}
+            fill={CHART_COLORS[index % CHART_COLORS.length]}
+          />
+          <text
+            x={cx * 2 + 27}
+            y={index * 22 + 13}
+            fontSize={11}
+            fill="currentColor"
+          >
+            {`${slice.label.length > 12 ? `${slice.label.slice(0, 11)}…` : slice.label} ${Math.round(slice.ratio * 100)}%`}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /** SVG 要素を PNG 画像として保存する。黒文字・白背景で焼き込む。 */
 export async function exportSvgToPng(svg: SVGSVGElement, fileName: string) {
   const { dataUrl } = await svgToPngDataUrl(svg);

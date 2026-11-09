@@ -6,6 +6,7 @@ import {
   auditLogs,
   decisions,
   events,
+  surveyAnalyses,
   surveys,
   taskAssignees,
   tasks,
@@ -54,6 +55,21 @@ async function removeLogic(db: Db, entityType: AuditEntityType, id: string) {
 async function restore(db: Db, entityType: AuditEntityType, row: Row) {
   const id = String(row.id);
   const now = new Date();
+  if (entityType === "surveyAnalysis") {
+    // まとめはハード削除なので、ロールバックは行の再挿入で復元する。
+    await db.insert(surveyAnalyses).values({
+      id,
+      surveyId: String(row.surveyId),
+      title: String(row.title ?? ""),
+      memo: String(row.memo ?? ""),
+      filters: String(row.filters ?? "[]"),
+      labels: String(row.labels ?? "[]"),
+      createdBy: String(row.createdBy),
+      createdAt: new Date(Number(row.createdAt) || now.getTime()),
+      updatedAt: now,
+    });
+    return;
+  }
   if (entityType === "task") {
     await db
       .update(tasks)
@@ -210,6 +226,9 @@ export async function rollbackAudit(db: Db, log: typeof auditLogs.$inferSelect) 
 
 /** Read the current row for an auditable entity (used before updates/deletes). */
 export async function currentRow(db: Db, entityType: AuditEntityType, id: string) {
+  if (entityType === "surveyAnalysis") {
+    return (await db.select().from(surveyAnalyses).where(eq(surveyAnalyses.id, id)).limit(1))[0];
+  }
   if (entityType === "task") {
     const [task] = await db
       .select()

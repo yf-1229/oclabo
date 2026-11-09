@@ -2,7 +2,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { recordAudit, currentRow } from "../audit";
 import { getDb } from "../db/client";
-import { surveys, surveyFeedback, tallySnapshots } from "../db/schema";
+import { surveys, surveyAnalyses, surveyFeedback, tallySnapshots } from "../db/schema";
 import { canAccessGroup, parseGroupId } from "../groups";
 import { requireUser } from "../middleware";
 import { can } from "../permissions";
@@ -464,6 +464,148 @@ surveyRoutes.delete("/:id/feedback", async (c) => {
       eq(surveyFeedback.cardKey, cardKey),
       eq(surveyFeedback.createdBy, c.get("user").id),
     ));
+  return c.body(null, 204);
+});
+
+// ---------------------------------------------------------------------------
+// まとめ (保存された分析ビュー)
+// ---------------------------------------------------------------------------
+
+function serializeAnalysis(row: typeof surveyAnalyses.$inferSelect) {
+  let filters: unknown = [];
+  let labels: ColumnLabel[] = [];
+  try {
+    filters = JSON.parse(row.filters);
+  } catch {
+    filters = [];
+  }
+  labels = parseLabels(row.labels);
+  return {
+    id: row.id,
+    surveyId: row.surveyId,
+    title: row.title,
+    memo: row.memo,
+    filters,
+    labels,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/** グループのメンバーが保存した分析ビュー (まとめ) の一覧。 */
+surveyRoutes.get("/:id/analyses", async (c) => {
+  const db = getDb(c.env.DB);
+  const { error } = await accessibleSurvey(db, c.get("user"), c.req.param("id"));
+  if (error) return c.json({ error }, error === "not_found" ? 404 : 403);
+  const rows = await db
+    .select()
+    .from(surveyAnalyses)
+    .where(eq(surveyAnalyses.surveyId, c.req.param("id")))
+    .orderBy(desc(surveyAnalyses.updatedAt));
+  return c.json({ analyses: rows.map(serializeAnalysis) });
+});
+
+surveyRoutes.post("/:id/analyses", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const { error, row } = await accessibleSurvey(db, c.get("user"), id);
+  if (error) return c.json({ error }, error === "not_found" ? 404 : 403);
+  if (!(await can(db, c.get("user"), row!.groupId, "survey.saveAnalysis"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const body = await c.req.json().catch(() => null);
+  const input = body as { title?: unknown; memo?: unknown; filters?: unknown } | null;
+  const title = typeof input?.title === "string" ? input.title.trim().slice(0, 200) : "";
+  if (!title) return c.json({ error: "title_required" }, 400);
+  const memo = typeof input?.memo === "string" ? input.memo.slice(0, 2000) : "";
+  const filters = JSON.stringify(Array.isArray(input?.filters) ? input!.filters : []);
+
+  const analysisId = crypto.randomUUID();
+  const now = new Date();
+  const [created] = await db
+    .insert(surveyAnalyses)
+    .values({
+      id: analysisId,
+      surveyId: id,
+      title,
+      memo,
+      filters,
+      labels: row!.columnLabels,
+      createdBy: c.get("user").id,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+
+  await recordAudit(db, c.get("user").id, "create", "surveyAnalysis", analysisId, null, {
+    surveyId: id,
+    title,
+    memo,
+  });
+  await broadcast(c.env, { entity: "surveyAnalysis", id: analysisId, action: "create" });
+  return c.json({ analysis: serializeAnalysis(created!) }, 201);
+});
+
+surveyRoutes.patch("/:id/analyses/:analysisId", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const { error, row } = await accessibleSurvey(db, c.get("user"), id);
+  if (error) return c.json({ error }, error === "not_found" ? 404 : 403);
+  if (!(await can(db, c.get("user"), row!.groupId, "survey.saveAnalysis"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const [analysis] = await db
+    .select()
+    .from(surveyAnalyses)
+    .where(and(eq(surveyAnalyses.id, c.req.param("analysisId")), eq(surveyAnalyses.surveyId, id)))
+    .limit(1);
+  if (!analysis) return c.json({ error: "not_found" }, 404);
+
+  const body = await c.req.json().catch(() => null);
+  const input = body as { title?: unknown; memo?: unknown; filters?: unknown } | null;
+  const patch: Partial<typeof surveyAnalyses.$inferInsert> = { updatedAt: new Date() };
+  if (typeof input?.title === "string" && input.title.trim()) {
+    patch.title = input.title.trim().slice(0, 200);
+  }
+  if (typeof input?.memo === "string") patch.memo = input.memo.slice(0, 2000);
+  if (Array.isArray(input?.filters)) patch.filters = JSON.stringify(input!.filters);
+
+  const before = await currentRow(db, "surveyAnalysis", analysis.id);
+  const [updated] = await db
+    .update(surveyAnalyses)
+    .set(patch)
+    .where(eq(surveyAnalyses.id, analysis.id))
+    .returning();
+
+  await recordAudit(db, c.get("user").id, "update", "surveyAnalysis", analysis.id, before, {
+    title: updated!.title,
+    memo: updated!.memo,
+  });
+  await broadcast(c.env, { entity: "surveyAnalysis", id: analysis.id, action: "update" });
+  return c.json({ analysis: serializeAnalysis(updated!) });
+});
+
+surveyRoutes.delete("/:id/analyses/:analysisId", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const { error, row } = await accessibleSurvey(db, c.get("user"), id);
+  if (error) return c.json({ error }, error === "not_found" ? 404 : 403);
+  if (!(await can(db, c.get("user"), row!.groupId, "survey.saveAnalysis"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const [analysis] = await db
+    .select()
+    .from(surveyAnalyses)
+    .where(and(eq(surveyAnalyses.id, c.req.param("analysisId")), eq(surveyAnalyses.surveyId, id)))
+    .limit(1);
+  if (!analysis) return c.json({ error: "not_found" }, 404);
+
+  const before = await currentRow(db, "surveyAnalysis", analysis.id);
+  await db.delete(surveyAnalyses).where(eq(surveyAnalyses.id, analysis.id));
+  await recordAudit(db, c.get("user").id, "delete", "surveyAnalysis", analysis.id, before, null);
+  await broadcast(c.env, { entity: "surveyAnalysis", id: analysis.id, action: "delete" });
   return c.body(null, 204);
 });
 
