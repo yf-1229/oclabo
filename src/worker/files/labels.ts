@@ -4,13 +4,15 @@ import type { Bindings } from "../types";
  * Optional label suggestions. The Experiential Labs API shape is unconfirmed, so the
  * endpoint is configured by env and failures degrade to "no suggestions".
  * Only file metadata is sent; contents never leave the Worker.
+ * The caller's aiEnabled=false denies this opt-out: nothing is sent.
  */
 export async function suggestLabels(
   env: Bindings,
+  aiEnabled: boolean,
   filename: string,
   contentType: string,
 ): Promise<string[]> {
-  if (!env.LLM_API_URL) return [];
+  if (!aiEnabled || !env.LLM_API_URL) return [];
   try {
     const res = await fetch(env.LLM_API_URL, {
       method: "POST",
@@ -60,12 +62,19 @@ export function suggestLabelsByKeyword(text: string): string[] {
   return found.slice(0, 5);
 }
 
-/** Auto-labelling for any board element: LLM when configured, keyword fallback otherwise. */
-export async function suggestLabelsFromText(env: Bindings, text: string): Promise<string[]> {
+/**
+ * Auto-labelling for any board element: LLM when configured, keyword fallback otherwise.
+ * aiEnabled=false complete opt-out: uses only the local keyword fallback and does not send text to external LLMs.
+ */
+export async function suggestLabelsFromText(
+  env: Bindings,
+  aiEnabled: boolean,
+  text: string,
+): Promise<string[]> {
   const trimmed = text.trim().slice(0, 2000);
   if (!trimmed) return [];
 
-  if (env.LLM_API_URL) {
+  if (aiEnabled && env.LLM_API_URL) {
     try {
       const res = await fetch(env.LLM_API_URL, {
         method: "POST",

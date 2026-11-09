@@ -152,8 +152,8 @@ fileRoutes.post("/", async (c) => {
     httpMetadata: { contentType },
   });
 
-  const suggested = await suggestLabels(c.env, filename, contentType);
-  const extracted = await extractBody(file);
+  const suggested = await suggestLabels(c.env, c.get("user").aiEnabled !== false, filename, contentType);
+  const extracted = await extractBody(file, `${new URL(c.req.url).origin}/cmaps/`);
   const bodyMarkdown = extracted.bodyMarkdown;
   const now = new Date();
   const [created] = await db
