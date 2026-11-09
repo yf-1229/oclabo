@@ -2,13 +2,19 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { recordAudit, currentRow } from "../audit";
 import { getDb } from "../db/client";
-import { surveys, tallySnapshots } from "../db/schema";
+import { surveys, surveyFeedback, tallySnapshots } from "../db/schema";
 import { canAccessGroup, parseGroupId } from "../groups";
 import { requireUser } from "../middleware";
 import { can } from "../permissions";
 import { uploadRateLimited } from "../ratelimit";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
+import type {
+  SurveyDismissReason,
+  SurveyFeedback,
+  SurveyFeedbackStatus,
+} from "../../shared/domain";
+import { SURVEY_DISMISS_REASONS, SURVEY_FEEDBACK_STATUSES } from "../../shared/domain";
 import { decodeSurveyBytes, MAX_CSV_COLUMNS, parseSurveyCsv, toCsvText } from "../../shared/csv";
 import { inferColumnLabels, type ColumnLabel, type ColumnRole } from "../../shared/labels";
 import { MAX_SURVEY_BYTES, MAX_SURVEY_TITLE_CHARS } from "../../shared/limits";
@@ -346,6 +352,119 @@ surveyRoutes.post("/from-tally", async (c) => {
   });
   await broadcast(c.env, { entity: "survey", id, action: "create" });
   return c.json({ survey: serialize(created!) }, 201);
+});
+
+function serializeFeedback(row: typeof surveyFeedback.$inferSelect): SurveyFeedback {
+  return {
+    id: row.id,
+    surveyId: row.surveyId,
+    columnName: row.columnName,
+    cardKey: row.cardKey,
+    status: row.status,
+    reason: SURVEY_DISMISS_REASONS.includes(row.reason as SurveyDismissReason)
+      ? (row.reason as SurveyDismissReason)
+      : null,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/** カードの確認/却下は見る人ごとのメモ。グループが見られる人なら記録できる。 */
+async function accessibleSurvey(db: ReturnType<typeof getDb>, user: App["Variables"]["user"], id: string) {
+  const [row] = await db
+    .select()
+    .from(surveys)
+    .where(and(eq(surveys.id, id), isNull(surveys.deletedAt)))
+    .limit(1);
+  if (!row) return { error: "not_found" as const };
+  if (!(await canAccessGroup(db, user, row.groupId))) return { error: "forbidden" as const };
+  return { row };
+}
+
+surveyRoutes.get("/:id/feedback", async (c) => {
+  const db = getDb(c.env.DB);
+  const { error } = await accessibleSurvey(db, c.get("user"), c.req.param("id"));
+  if (error) return c.json({ error }, error === "not_found" ? 404 : 403);
+  const rows = await db
+    .select()
+    .from(surveyFeedback)
+    .where(and(
+      eq(surveyFeedback.surveyId, c.req.param("id")),
+      eq(surveyFeedback.createdBy, c.get("user").id),
+    ));
+  return c.json({ feedback: rows.map(serializeFeedback) });
+});
+
+surveyRoutes.put("/:id/feedback", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const { error, row } = await accessibleSurvey(db, c.get("user"), id);
+  if (error) return c.json({ error }, error === "not_found" ? 404 : 403);
+
+  const body = await c.req.json().catch(() => null);
+  const input = body as
+    | { columnName?: unknown; cardKey?: unknown; status?: unknown; reason?: unknown }
+    | null;
+  const columnName = typeof input?.columnName === "string" ? input.columnName : null;
+  const cardKey = typeof input?.cardKey === "string" ? input.cardKey : null;
+  const status = SURVEY_FEEDBACK_STATUSES.includes(input?.status as SurveyFeedbackStatus)
+    ? (input!.status as SurveyFeedbackStatus)
+    : null;
+  if (!columnName || !cardKey || !status) return c.json({ error: "invalid_request" }, 400);
+  if (!(JSON.parse(row!.columns) as string[]).includes(columnName)) {
+    return c.json({ error: "unknown_column" }, 400);
+  }
+  const reason =
+    status === "dismissed" && SURVEY_DISMISS_REASONS.includes(input?.reason as SurveyDismissReason)
+      ? (input!.reason as SurveyDismissReason)
+      : null;
+  if (status === "dismissed" && !reason) return c.json({ error: "reason_required" }, 400);
+
+  const now = new Date();
+  const [saved] = await db
+    .insert(surveyFeedback)
+    .values({
+      id: crypto.randomUUID(),
+      surveyId: id,
+      columnName,
+      cardKey,
+      status,
+      reason,
+      createdBy: c.get("user").id,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [
+        surveyFeedback.surveyId,
+        surveyFeedback.columnName,
+        surveyFeedback.cardKey,
+        surveyFeedback.createdBy,
+      ],
+      set: { status, reason, updatedAt: now },
+    })
+    .returning();
+  return c.json({ feedback: serializeFeedback(saved!) });
+});
+
+surveyRoutes.delete("/:id/feedback", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const { error } = await accessibleSurvey(db, c.get("user"), id);
+  if (error) return c.json({ error }, error === "not_found" ? 404 : 403);
+  const columnName = c.req.query("columnName");
+  const cardKey = c.req.query("cardKey");
+  if (!columnName || !cardKey) return c.json({ error: "invalid_request" }, 400);
+  await db
+    .delete(surveyFeedback)
+    .where(and(
+      eq(surveyFeedback.surveyId, id),
+      eq(surveyFeedback.columnName, columnName),
+      eq(surveyFeedback.cardKey, cardKey),
+      eq(surveyFeedback.createdBy, c.get("user").id),
+    ));
+  return c.body(null, 204);
 });
 
 surveyRoutes.delete("/:id", async (c) => {

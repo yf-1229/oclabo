@@ -123,8 +123,8 @@ export function VerticalBars({
   );
 }
 
-/** SVG 要素を PNG 画像として保存する。黒文字・白背景で焼き込む。 */
-export async function exportSvgToPng(svg: SVGSVGElement, fileName: string) {
+/** SVG を白背景の PNG data URL にする (PNG 保存と PDF 埋め込みの共用)。 */
+export async function svgToPngDataUrl(svg: SVGSVGElement): Promise<{ dataUrl: string; width: number; height: number }> {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
@@ -140,19 +140,25 @@ export async function exportSvgToPng(svg: SVGSVGElement, fileName: string) {
     image.src = source;
   });
 
-  const canvas = document.createElement("canvas");
   const scale = 2;
-  canvas.width = (svg.clientWidth || 320) * scale;
-  canvas.height = (svg.clientHeight || 150) * scale;
+  const width = (svg.clientWidth || 320) * scale;
+  const height = (svg.clientHeight || 150) * scale;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("画像化に失敗しました");
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return { dataUrl: canvas.toDataURL("image/png"), width, height };
+}
 
-  const url = canvas.toDataURL("image/png");
+/** SVG 要素を PNG 画像として保存する。黒文字・白背景で焼き込む。 */
+export async function exportSvgToPng(svg: SVGSVGElement, fileName: string) {
+  const { dataUrl } = await svgToPngDataUrl(svg);
   const anchor = document.createElement("a");
-  anchor.href = url;
+  anchor.href = dataUrl;
   anchor.download = fileName;
   anchor.click();
 }

@@ -216,3 +216,28 @@ export type TallySnapshot = {
   fetchedAt: string;
   payload: unknown;
 };
+
+export const SURVEY_FEEDBACK_STATUSES = ["confirmed", "dismissed"] as const;
+export type SurveyFeedbackStatus = (typeof SURVEY_FEEDBACK_STATUSES)[number];
+
+export const SURVEY_DISMISS_REASONS = ["outliers", "period", "wrong_label", "other"] as const;
+export type SurveyDismissReason = (typeof SURVEY_DISMISS_REASONS)[number];
+
+export const SURVEY_DISMISS_REASON_LABELS: Record<SurveyDismissReason, string> = {
+  outliers: "外れ値込み",
+  period: "期間が違う",
+  wrong_label: "ラベル誤り",
+  other: "その他",
+};
+
+export type SurveyFeedback = {
+  id: string;
+  surveyId: string;
+  columnName: string;
+  cardKey: string;
+  status: SurveyFeedbackStatus;
+  reason: SurveyDismissReason | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+};

@@ -1,7 +1,7 @@
 /** アンケート分析のクライアント共通ユーティリティ。 */
 
 import { parseSurveyCsv, type ParsedSurvey } from "../../shared/csv";
-import type { Survey } from "../../shared/domain";
+import type { Survey, SurveyFeedback } from "../../shared/domain";
 import type { ColumnLabel } from "../../shared/labels";
 import { api } from "../api";
 
@@ -38,4 +38,30 @@ export async function saveLabels(surveyId: string, labels: ColumnLabel[]): Promi
 /** ラベルが未保存 (旧データ) なら true。プレビューを必ず挟む。 */
 export function needsPreview(survey: Survey): boolean {
   return survey.columnLabels.length === 0;
+}
+
+/** 自分のカード別フィードバック (確認/却下) を取得する。 */
+export async function fetchFeedback(surveyId: string): Promise<SurveyFeedback[]> {
+  const data = await api<{ feedback: SurveyFeedback[] }>(`/surveys/${surveyId}/feedback`);
+  return data.feedback;
+}
+
+/** カードの確認/却下を保存する (却下は理由必須)。status を null にすると取り消す。 */
+export async function saveFeedback(
+  surveyId: string,
+  input:
+    | { columnName: string; cardKey: string; status: "confirmed" | "dismissed"; reason?: string }
+    | { columnName: string; cardKey: string; unset: true },
+): Promise<void> {
+  if ("unset" in input) {
+    const query = `?columnName=${encodeURIComponent(input.columnName)}&cardKey=${encodeURIComponent(
+      input.cardKey,
+    )}`;
+    await api(`/surveys/${surveyId}/feedback${query}`, { method: "DELETE" });
+    return;
+  }
+  await api(`/surveys/${surveyId}/feedback`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
 }

@@ -230,6 +230,31 @@ export const tallySnapshots = sqliteTable("tally_snapshots", {
   payload: text("payload").notNull(),
 });
 
+export const surveyFeedback = sqliteTable(
+  "survey_feedback",
+  {
+    id: text("id").primaryKey(),
+    surveyId: text("survey_id")
+      .notNull()
+      .references(() => surveys.id),
+    columnName: text("column_name").notNull(),
+    cardKey: text("card_key").notNull(),
+    status: text("status", { enum: ["confirmed", "dismissed"] }).notNull(),
+    reason: text("reason"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [uniqueIndex("survey_feedback_unique").on(
+    table.surveyId,
+    table.columnName,
+    table.cardKey,
+    table.createdBy,
+  )],
+);
+
 export const notifications = sqliteTable("notifications", {
   id: text("id").primaryKey(),
   userId: text("user_id")
