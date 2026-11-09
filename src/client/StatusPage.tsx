@@ -1,7 +1,15 @@
 import BlockOutlinedIcon from "@mui/icons-material/BlockOutlined";
 import HourglassEmptyOutlinedIcon from "@mui/icons-material/HourglassEmptyOutlined";
 import MarkEmailReadOutlinedIcon from "@mui/icons-material/MarkEmailReadOutlined";
-import { Box, Button, Stack, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
 import { useState } from "react";
 import type { SessionUser } from "../shared/tasks";
 import { authClient } from "./auth-client";
@@ -16,7 +24,27 @@ export function StatusPage({
   onRefresh: () => void;
 }) {
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeKind, setNoticeKind] = useState<"ok" | "error">("ok");
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(user.name);
+
+  const promptName = user.emailVerified && user.status === "pending";
+
+  async function saveName() {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === user.name) return;
+    setBusy(true);
+    const result = await authClient.updateUser({ name: trimmed });
+    setBusy(false);
+    if (result.error) {
+      setNotice("ユーザー名を保存できませんでした。");
+      setNoticeKind("error");
+      return;
+    }
+    setNotice("ユーザー名を保存しました。");
+    setNoticeKind("ok");
+    onRefresh();
+  }
 
   async function resend() {
     setBusy(true);
@@ -28,6 +56,7 @@ export function StatusPage({
     setNotice(
       result.error ? "送信できませんでした。時間をおいて再試行してください。" : "確認メールを送信しました。",
     );
+    setNoticeKind("ok");
   }
 
   const unverified = !user.emailVerified;
@@ -78,9 +107,46 @@ export function StatusPage({
         </Typography>
 
         {notice && (
-          <Typography variant="body2" color="primary" sx={{ mb: 2 }}>
+          <Alert severity={noticeKind === "error" ? "error" : "success"} sx={{ mb: 2, textAlign: "left" }}>
             {notice}
-          </Typography>
+          </Alert>
+        )}
+
+        {promptName && (
+          <Paper
+            variant="outlined"
+            sx={{ mb: 3, p: 2, textAlign: "left" }}
+            component="form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveName();
+            }}
+          >
+            <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 0.5 }}>ユーザー名</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              ボードや履歴に表示される名前です。あとで マイ設定 からも変更できます。
+            </Typography>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+              <TextField
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                disabled={busy}
+                autoFocus
+                fullWidth
+                size="small"
+                slotProps={{ htmlInput: { maxLength: 50 } }}
+                helperText={user.name === user.email.split("@")[0] ? "既定ではメールアドレスの頭にしています" : undefined}
+              />
+              <Button
+                type="submit"
+                variant="outlined"
+                disabled={busy || name.trim().length === 0 || name.trim() === user.name}
+                sx={{ height: 40 }}
+              >
+                保存
+              </Button>
+            </Stack>
+          </Paper>
         )}
 
         <Stack spacing={1.5}>
