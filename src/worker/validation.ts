@@ -262,6 +262,7 @@ export const groupInput = z
   .object({
     name: title,
     description: nullableText(TEXT_LIMITS.groupDescription),
+    isPublic: z.boolean().optional(),
   })
   .strict();
 

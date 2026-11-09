@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { getDb } from "./db/client";
-import { groupMembers } from "./db/schema";
+import { groupMembers, groups } from "./db/schema";
 
 type Db = ReturnType<typeof getDb>;
 type User = { id: string; role: string };
@@ -40,6 +40,16 @@ export function scrubUserId(id: string, visible: Set<string> | null): string | n
   return !visible || visible.has(id) ? id : null;
 }
 
+/** 全員に公開のグループは、未所属でも閲覧できる。 */
+export async function isPublicGroup(db: Db, groupId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ isPublic: groups.isPublic })
+    .from(groups)
+    .where(eq(groups.id, groupId))
+    .limit(1);
+  return !!row?.isPublic;
+}
+
 export async function canAccessGroup(db: Db, user: User, groupId: string | null) {
   if (!groupId) return true;
   if (seesAllGroups(user)) return true;
@@ -48,7 +58,8 @@ export async function canAccessGroup(db: Db, user: User, groupId: string | null)
     .from(groupMembers)
     .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, user.id)))
     .limit(1);
-  return !!row;
+  if (row) return true;
+  return isPublicGroup(db, groupId);
 }
 
 export function parseGroupId(value: unknown): string | null {

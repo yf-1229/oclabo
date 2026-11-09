@@ -5,11 +5,14 @@ import {
   Box,
   Button,
   Card,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from "@mui/material";
@@ -95,7 +98,12 @@ export function GroupSection({ role }: { role: AppRole }) {
             }}
           >
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-              <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{group.name}</Typography>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{group.name}</Typography>
+                {group.isPublic && (
+                  <Chip size="small" label="全員に公開" sx={{ height: 20, fontSize: 11 }} />
+                )}
+              </Stack>
               {group.description && (
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
                   {group.description}
@@ -140,12 +148,14 @@ function CreateGroupDialog({
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [isPublic, setIsPublic] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setName("");
       setDescription("");
+      setIsPublic(false);
       setError(null);
     }
   }, [open]);
@@ -155,7 +165,7 @@ function CreateGroupDialog({
     try {
       await api("/groups", {
         method: "POST",
-        body: JSON.stringify({ name, description: description || null }),
+        body: JSON.stringify({ name, description: description || null, isPublic }),
       });
       await onSaved();
     } catch {
@@ -183,6 +193,20 @@ function CreateGroupDialog({
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               fullWidth
+            />
+            <FormControlLabel
+              sx={{ m: 0 }}
+              control={
+                <Switch checked={isPublic} onChange={(event) => setIsPublic(event.target.checked)} />
+              }
+              label={
+                <Stack spacing={0.25}>
+                  <Typography variant="body2">全員に公開する</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    未所属のメンバーも一覧から閲覧できます (編集はメンバーのみ)。
+                  </Typography>
+                </Stack>
+              }
             />
           </Stack>
         </DialogContent>

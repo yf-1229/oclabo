@@ -160,6 +160,8 @@ export type Group = {
   name: string;
   description: string | null;
   position: number;
+  /** 全員に公開するグループ (未所属でも閲覧できる)。 */
+  isPublic: boolean;
 };
 
 export type GroupMember = {

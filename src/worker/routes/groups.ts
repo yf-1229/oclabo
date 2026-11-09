@@ -21,6 +21,7 @@ function toGroup(row: Group) {
     name: row.name,
     description: row.description,
     position: row.position,
+    isPublic: row.isPublic,
   };
 }
 
@@ -29,7 +30,8 @@ async function visibleGroups(env: App["Bindings"], current: App["Variables"]["us
   const all = await db.select().from(groups).orderBy(asc(groups.position), asc(groups.createdAt));
   if (seesAllGroups(current)) return all;
   const ids = new Set(await assignedGroupIds(db, current.id));
-  return all.filter((group) => ids.has(group.id));
+  // 全員に公開のグループは未所属でも見せる
+  return all.filter((group) => ids.has(group.id) || group.isPublic);
 }
 
 groupRoutes.get("/", async (c) => {
@@ -49,7 +51,7 @@ groupRoutes.get("/:id", async (c) => {
   const [group] = await db.select().from(groups).where(eq(groups.id, id)).limit(1);
   if (!group) return c.json({ error: "not_found" }, 404);
 
-  if (!seesAllGroups(c.get("user"))) {
+  if (!seesAllGroups(c.get("user")) && !group.isPublic) {
     const ids = await assignedGroupIds(db, c.get("user").id);
     if (!ids.includes(id)) return c.json({ error: "forbidden" }, 403);
   }
@@ -93,6 +95,7 @@ groupRoutes.post("/", requireOwner, async (c) => {
       name: parsed.data.name,
       description: parsed.data.description,
       position: Date.now(),
+      isPublic: parsed.data.isPublic ?? false,
       createdAt: now,
       updatedAt: now,
     })
@@ -107,7 +110,12 @@ groupRoutes.patch("/:id", requireOwner, async (c) => {
   }
   const [updated] = await getDb(c.env.DB)
     .update(groups)
-    .set({ name: parsed.data.name, description: parsed.data.description, updatedAt: new Date() })
+    .set({
+      name: parsed.data.name,
+      description: parsed.data.description,
+      ...(parsed.data.isPublic === undefined ? {} : { isPublic: parsed.data.isPublic }),
+      updatedAt: new Date(),
+    })
     .where(eq(groups.id, c.req.param("id")))
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);

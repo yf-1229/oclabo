@@ -15,9 +15,11 @@ import {
   Box,
   Button,
   Chip,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Stack,
+  Switch,
   Tab,
   Tabs,
   TextField,
@@ -234,7 +236,13 @@ export function GroupView({
                 />
               )}
               {tab === "history" && isOwner && <HistoryPage version={version} />}
-              {tab === "members" && isOwner && <GroupMembersPanel groupId={groupId} />}
+              {tab === "members" && isOwner && (
+                <GroupMembersPanel
+                  group={group}
+                  onGroupChanged={load}
+                  groupId={groupId}
+                />
+              )}
               {tab === "settings" && showSettings && (
                 <SettingsPage
                   version={version}
@@ -251,11 +259,20 @@ export function GroupView({
   );
 }
 
-function GroupMembersPanel({ groupId }: { groupId: string }) {
+function GroupMembersPanel({
+  groupId,
+  group,
+  onGroupChanged,
+}: {
+  groupId: string;
+  group: Group | null;
+  onGroupChanged: () => Promise<void>;
+}) {
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [candidates, setCandidates] = useState<AdminUser[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [addUserId, setAddUserId] = useState("");
+  const [publicBusy, setPublicBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -296,6 +313,27 @@ function GroupMembersPanel({ groupId }: { groupId: string }) {
 
   const available = candidates.filter((user) => !members.some((member) => member.userId === user.id));
 
+  async function togglePublic(next: boolean) {
+    if (!group) return;
+    setPublicBusy(true);
+    setError(null);
+    try {
+      await api(`/groups/${groupId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: group.name,
+          description: group.description,
+          isPublic: next,
+        }),
+      });
+      await onGroupChanged();
+    } catch {
+      setError("公開設定を変更できませんでした");
+    } finally {
+      setPublicBusy(false);
+    }
+  }
+
   return (
     <Box sx={{ maxWidth: 720 }}>
       {error && (
@@ -303,6 +341,24 @@ function GroupMembersPanel({ groupId }: { groupId: string }) {
           {error}
         </Alert>
       )}
+      <FormControlLabel
+        sx={{ m: 0, mb: 2, alignItems: "flex-start", gap: 1 }}
+        disabled={!group || publicBusy}
+        control={
+          <Switch
+            checked={!!group?.isPublic}
+            onChange={(event) => void togglePublic(event.target.checked)}
+          />
+        }
+        label={
+          <Stack spacing={0.25}>
+            <Typography sx={{ fontSize: 15, fontWeight: 600 }}>全員に公開する</Typography>
+            <Typography variant="caption" color="text.secondary">
+              オンにすると、未所属のメンバーもこのグループを一覧から見て閲覧できます (編集はメンバーのみ)。
+            </Typography>
+          </Stack>
+        }
+      />
       <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
         <TextField
           select
