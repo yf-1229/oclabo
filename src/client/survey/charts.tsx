@@ -1,0 +1,158 @@
+/** 分析カード用の軽量 SVG チャートと PNG 保存。依存ライブラリなし。 */
+
+import type { ReactNode } from "react";
+
+/** 横棒グラフ (構成比・度数分布・回答率の共用)。 */
+export function HorizontalBars({
+  id,
+  items,
+  percent,
+}: {
+  id: string;
+  items: Array<{ label: string; count: number; ratio: number }>;
+  percent?: boolean;
+}) {
+  const width = 320;
+  const labelWidth = 132;
+  const barHeight = 18;
+  const gap = 6;
+  const height = items.length * (barHeight + gap) + 4;
+  const max = Math.max(1, ...items.map((item) => item.count));
+  return (
+    <svg
+      id={id}
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      style={{ maxWidth: "100%", height: "auto" }}
+    >
+      {items.map((item, index) => {
+        const y = index * (barHeight + gap) + 2;
+        const barWidth = Math.max(2, (item.count / max) * (width - labelWidth - 48));
+        return (
+          <g key={item.label}>
+            <text x={labelWidth - 6} y={y + barHeight / 2 + 4} textAnchor="end" fontSize={11} fill="currentColor">
+              {item.label.length > 10 ? `${item.label.slice(0, 9)}…` : item.label}
+            </text>
+            <rect x={labelWidth} y={y} width={barWidth} height={barHeight} rx={3} fill="currentColor" opacity={0.75} />
+            <text x={labelWidth + barWidth + 6} y={y + barHeight / 2 + 4} fontSize={11} fill="currentColor">
+              {item.count}
+              {percent ? ` (${Math.round(item.ratio * 100)}%)` : ""}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** 縦棒グラフ (ヒストグラム・時系列の共用)。 */
+export function VerticalBars({
+  id,
+  items,
+  rotateLabels,
+}: {
+  id: string;
+  items: Array<{ label: string; count: number }>;
+  rotateLabels?: boolean;
+}) {
+  const width = 320;
+  const height = 150;
+  const bottom = rotateLabels ? 42 : 24;
+  const max = Math.max(1, ...items.map((item) => item.count));
+  const slot = width / Math.max(1, items.length);
+  const barWidth = Math.max(4, slot - 8);
+  return (
+    <svg
+      id={id}
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      style={{ maxWidth: "100%", height: "auto" }}
+    >
+      {items.map((item, index) => {
+        const barHeight = max > 0 ? (item.count / max) * (height - bottom - 10) : 0;
+        const x = index * slot + 4;
+        return (
+          <g key={`${item.label}-${index}`}>
+            <rect
+              x={x}
+              y={height - bottom - barHeight}
+              width={barWidth}
+              height={barHeight}
+              fill="currentColor"
+              opacity={0.75}
+            />
+            <text
+              x={x + barWidth / 2}
+              y={height - bottom - barHeight - 4}
+              fontSize={10}
+              textAnchor="middle"
+              fill="currentColor"
+            >
+              {item.count}
+            </text>
+            {rotateLabels ? (
+              <text
+                x={x + barWidth / 2}
+                y={height - bottom + 12}
+                fontSize={9}
+                textAnchor="end"
+                fill="currentColor"
+                transform={`rotate(-60, ${x + barWidth / 2}, ${height - bottom + 12})`}
+              >
+                {item.label}
+              </text>
+            ) : (
+              <text
+                x={x + barWidth / 2}
+                y={height - 6}
+                fontSize={9}
+                textAnchor="middle"
+                fill="currentColor"
+              >
+                {item.label}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** SVG 要素を PNG 画像として保存する。黒文字・白背景で焼き込む。 */
+export async function exportSvgToPng(svg: SVGSVGElement, fileName: string) {
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+  style.textContent = "text { fill: #000000 } rect { fill: #1976d2 }";
+  clone.insertBefore(style, clone.firstChild);
+
+  const data = new XMLSerializer().serializeToString(clone);
+  const source = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data)}`;
+  const image = new Image();
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("画像化に失敗しました"));
+    image.src = source;
+  });
+
+  const canvas = document.createElement("canvas");
+  const scale = 2;
+  canvas.width = (svg.clientWidth || 320) * scale;
+  canvas.height = (svg.clientHeight || 150) * scale;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("画像化に失敗しました");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+  const url = canvas.toDataURL("image/png");
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+}
