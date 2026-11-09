@@ -899,7 +899,10 @@ function AnalysisCard({
           color={feedback?.status === "confirmed" ? "primary" : "default"}
           variant={feedback?.status === "confirmed" ? "filled" : "outlined"}
           disabled={saving}
-          onClick={() => onSetFeedback(feedback?.status === "confirmed" ? { unset: true } : { status: "confirmed" })}
+          onClick={() => {
+            setChoosing(false);
+            onSetFeedback(feedback?.status === "confirmed" ? { unset: true } : { status: "confirmed" });
+          }}
         />
         <Chip
           label="却下"
@@ -915,26 +918,42 @@ function AnalysisCard({
             size="small"
             variant="outlined"
             disabled={saving}
-            onClick={() => onSetFeedback({ unset: true })}
+            onClick={() => {
+              setChoosing(false);
+              onSetFeedback({ unset: true });
+            }}
           />
         )}
       </Stack>
       {choosing && (
-        <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", gap: 0.75, mt: 1 }}>
-          {SURVEY_DISMISS_REASONS.map((reason) => (
-            <Chip
-              key={reason}
-              label={SURVEY_DISMISS_REASON_LABELS[reason]}
-              size="small"
-              variant="outlined"
-              disabled={saving}
-              onClick={() => {
-                setChoosing(false);
-                onSetFeedback({ status: "dismissed", reason });
-              }}
-            />
-          ))}
-        </Stack>
+        <Box
+          sx={{
+            mt: 1,
+            pl: 2,
+            borderLeft: 3,
+            borderColor: "divider",
+            "& .MuiChip-root": { borderColor: "warning.main", color: "warning.dark" },
+          }}
+        >
+          <Typography variant="caption" sx={{ fontWeight: 700, color: "warning.dark" }}>
+            却下の理由を選ぶ
+          </Typography>
+          <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", gap: 0.75, mt: 0.75 }}>
+            {SURVEY_DISMISS_REASONS.map((reason) => (
+              <Chip
+                key={reason}
+                label={SURVEY_DISMISS_REASON_LABELS[reason]}
+                size="small"
+                variant="outlined"
+                disabled={saving}
+                onClick={() => {
+                  setChoosing(false);
+                  onSetFeedback({ status: "dismissed", reason });
+                }}
+              />
+            ))}
+          </Stack>
+        </Box>
       )}
       {feedback?.status === "dismissed" && feedback.reason === "wrong_label" && (
         <Button size="small" sx={{ mt: 1 }} onClick={onEditLabels}>
