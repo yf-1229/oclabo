@@ -251,7 +251,7 @@ groupRoutes.get("/:id/permissions", async (c) => {
       email: row.email ?? "",
       globalRole: row.globalRole ?? "member",
       groupRole: row.groupRole,
-      level: row.groupRole === "facilitator" ? "manage" : (levelByUser.get(row.userId) ?? "manage"),
+      level: row.groupRole === "facilitator" ? "manage" : (levelByUser.get(row.userId) ?? "edit"),
       editable:
         row.userId !== actor.id &&
         row.groupRole !== "facilitator" &&
@@ -295,7 +295,7 @@ groupRoutes.put("/:id/members/:userId/level", async (c) => {
   await recordAudit(db, actor.id, "update", "groupMember", `${groupId}:${userId}`, {
     groupId,
     userId,
-    level: before?.level ?? "manage",
+    level: before?.level ?? "edit",
   }, { groupId, userId, level: parsed.data.level });
   await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
   return c.json({ ok: true });

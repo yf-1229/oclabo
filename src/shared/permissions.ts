@@ -156,7 +156,7 @@ export function resolvePermissions(input: {
     return PERMISSION_KEYS.filter((key) => isGlobalPermission(key) && global.includes(key));
   }
 
-  const effectiveLevel = groupRole === "facilitator" ? "manage" : (level ?? "manage");
+  const effectiveLevel = groupRole === "facilitator" ? "manage" : (level ?? "edit");
   return PERMISSION_KEYS.filter((key) => {
     if (key === "group.permission") return groupRole === "facilitator";
     if (isGlobalPermission(key)) return global.includes(key);

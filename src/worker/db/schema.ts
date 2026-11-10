@@ -353,7 +353,7 @@ export const groupMemberLevels = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    level: text("level", { enum: ["view", "edit", "manage"] }).notNull().default("manage"),
+    level: text("level", { enum: ["view", "edit", "manage"] }).notNull().default("edit"),
   },
   (table) => [primaryKey({ columns: [table.groupId, table.userId] })],
 );
