@@ -77,8 +77,6 @@ type AnalysisBody = {
   charts: ReactNode[];
   n: number;
   note: string;
-  extra?: ReactNode;
-  extraText?: string[];
   freeTextEntries?: Array<{ text: string; profile: Array<{ label: string; value: string }> }>;
 };
 
@@ -250,7 +248,6 @@ function templateBody(
   }
   if (role === "freetext") {
     const result = textAnalysis(rows, index);
-    const keywords = result.keywords.map((keyword) => `${keyword.word} (${keyword.count})`);
     const profileIndexes = profileColumns.map((column) => ({
       label: column,
       index: columns.indexOf(column),
@@ -273,14 +270,6 @@ function templateBody(
       charts: [],
       n: result.answered,
       note: `フリーテキスト — 平均 ${formatNumber(result.averageLength)} 文字 / 最長 ${result.maxLength} 文字`,
-      extra: (
-        <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", gap: 0.5 }}>
-          {result.keywords.map((keyword) => (
-            <Chip key={keyword.word} label={`${keyword.word} (${keyword.count})`} size="small" />
-          ))}
-        </Stack>
-      ),
-      extraText: keywords.length ? [`頻出キーワード: ${keywords.join("・")}`] : undefined,
       freeTextEntries,
     };
   }
@@ -512,7 +501,6 @@ export function SurveyAnalyze({
           n: body.n,
           svg: svgs[0] ?? null,
           moreSvgs: svgs.slice(1),
-          extraText: body.extraText,
           feedback: feedback.find(
             (item) => item.columnName === column && item.cardKey === label.role,
           ),
@@ -850,7 +838,6 @@ function AnalysisCard({
       ) : (
         body.charts
       )}
-      {body.extra}
 
       {body.freeTextEntries && body.freeTextEntries.length > 0 && (
         <Box sx={{ mt: 1 }}>
