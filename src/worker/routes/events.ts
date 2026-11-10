@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
+import { scheduleCalendarSync } from "../calendar";
 import { getDb } from "../db/client";
 import { attendance, events } from "../db/schema";
 import {
@@ -109,6 +110,7 @@ eventRoutes.post("/", async (c) => {
 
   await recordAudit(db, c.get("user").id, "create", "event", created!.id, null, created);
   await broadcast(c.env, { entity: "event", id: created!.id, action: "create" });
+  scheduleCalendarSync(c, null);
   return c.json({ event: toEvent(created!, null) }, 201);
 });
 
@@ -140,6 +142,7 @@ eventRoutes.patch("/:id", async (c) => {
 
   await recordAudit(db, c.get("user").id, "update", "event", id, before, updated);
   await broadcast(c.env, { entity: "event", id, action: "update" });
+  scheduleCalendarSync(c, null);
   const visible = await visibleUserIdSet(db, c.get("user"));
   return c.json({ event: toEvent(updated, visible) });
 });
@@ -156,6 +159,7 @@ eventRoutes.delete("/:id", async (c) => {
   await db.update(events).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(events.id, id));
   await recordAudit(db, c.get("user").id, "delete", "event", id, before, null);
   await broadcast(c.env, { entity: "event", id, action: "delete" });
+  scheduleCalendarSync(c, null);
   return c.body(null, 204);
 });
 
@@ -204,5 +208,7 @@ eventRoutes.put("/:id/attendance", async (c) => {
     saved,
   );
   await broadcast(c.env, { entity: "attendance", id: eventId, action: "update" });
+  // 出欠は自分のカレンダーにだけ反映する
+  scheduleCalendarSync(c, [userId]);
   return c.json({ attendance: saved });
 });

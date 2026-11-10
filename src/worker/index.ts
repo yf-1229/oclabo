@@ -5,6 +5,7 @@ import { recordAudit } from "./audit";
 import { getDb } from "./db/client";
 import {
   account,
+  calendarConnections,
   groupMemberLevels,
   groupMembers,
   notifications,
@@ -16,6 +17,7 @@ import { requireSession, requireUser } from "./middleware";
 import { broadcast } from "./realtime";
 import { securityHeaders, verifyOrigin } from "./security";
 import { adminRoutes } from "./routes/admin";
+import { calendarRoutes } from "./routes/calendar";
 import { decisionRoutes } from "./routes/decisions";
 import { eventRoutes } from "./routes/events";
 import { exportRoutes } from "./routes/export";
@@ -112,6 +114,7 @@ app.delete("/api/me", requireUser, async (c) => {
     db.delete(session).where(eq(session.userId, me.id)),
     db.delete(account).where(eq(account.userId, me.id)),
     db.delete(notifications).where(eq(notifications.userId, me.id)),
+    db.delete(calendarConnections).where(eq(calendarConnections.userId, me.id)),
     db.delete(groupMembers).where(eq(groupMembers.userId, me.id)),
     db.delete(groupMemberLevels).where(eq(groupMemberLevels.userId, me.id)),
     db.delete(taskAssignees).where(eq(taskAssignees.userId, me.id)),
@@ -173,6 +176,7 @@ app.route("/api/go-with-me", goWithMeRoutes);
 app.route("/api/history", historyRoutes);
 app.route("/api/notifications", notificationRoutes);
 app.route("/api/tally", tallyRoutes);
+app.route("/api/calendar", calendarRoutes);
 app.route("/api/export", exportRoutes);
 app.route("/api/members", memberRoutes);
 app.route("/api/groups", groupRoutes);

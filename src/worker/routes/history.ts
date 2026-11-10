@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteFileChunks, indexFile } from "../ai/index";
 import { currentRow, recordAudit, rollbackAudit } from "../audit";
+import { scheduleCalendarSync } from "../calendar";
 import { getDb } from "../db/client";
 import { attendance, auditLogs, user } from "../db/schema";
 import { requireOwner, requireUser } from "../middleware";
@@ -115,5 +116,9 @@ historyRoutes.post("/:id/rollback", async (c) => {
     after ?? null,
   );
   await broadcast(c.env, { entity: type, id: log.entityId, action: "rollback" });
+  // タスク・イベント・出欠の巻き戻しはカレンダーにも反映する
+  if (type === "task" || type === "event" || type === "attendance") {
+    scheduleCalendarSync(c, null);
+  }
   return c.json({ ok: true });
 });

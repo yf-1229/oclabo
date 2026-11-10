@@ -44,7 +44,20 @@ export function HomeHub({
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabKey>("home");
+  // 連携コールバックなど URL (?tab=xxx) で特定タブを開けるようにする
+  const [tab, setTab] = useState<TabKey>(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    const valid = new Set<string>(
+      user.role === "owner" ? ["home", "groups", "members", "personal", "settings"] : ["home", "groups", "personal"],
+    );
+    return valid.has(requested ?? "") ? (requested as TabKey) : "home";
+  });
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     const cached = cacheGet<{ tasks: Task[] }>("/tasks");

@@ -16,6 +16,7 @@ import {
 import { useState } from "react";
 import type { SessionUser } from "../shared/tasks";
 import { api } from "./api";
+import { CalendarCard } from "./CalendarCard";
 import { describeError } from "./errors";
 import { PageHeader } from "./PageHeader";
 import { TallyCard } from "./TallyCard";
@@ -134,6 +135,7 @@ export function PersonalSettingsPage({
         </Card>
 
         <TallyCard version={version} />
+        <CalendarCard version={version} />
 
         <Card sx={{ p: 2 }}>
           <FormControlLabel

@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
+import { scheduleCalendarSync } from "../calendar";
 import { getDb } from "../db/client";
 import { groupMembers, taskAssignees, tasks, user } from "../db/schema";
 import {
@@ -290,6 +291,7 @@ taskRoutes.post("/", async (c) => {
   } catch {
     // 通知失敗で作成を失敗させない
   }
+  if (created.dueDate) scheduleCalendarSync(c, null);
 
   return c.json({ task: toTask(created, null, assigneeIds) }, 201);
 });
@@ -386,6 +388,11 @@ taskRoutes.patch("/:id", async (c) => {
   } catch {
     // 通知失敗で更新を失敗させない
   }
+  // カレンダーに関係する変更 (期限・件名・状態・担当) だけ同期する
+  const calendarRelevant = Object.keys(parsed.data).some((key) =>
+    ["dueDate", "title", "description", "priority", "status", "assigneeIds", "assigneeSelectors"].includes(key),
+  );
+  if (calendarRelevant) scheduleCalendarSync(c, null);
 
   const visible = await visibleUserIdSet(db, c.get("user"));
   return c.json({ task: toTask(updated, visible, nextAssigneeIds) });
@@ -407,5 +414,6 @@ taskRoutes.delete("/:id", async (c) => {
 
   await recordAudit(db, c.get("user").id, "delete", "task", id, before, null);
   await broadcast(c.env, { entity: "task", id, action: "delete" });
+  scheduleCalendarSync(c, null);
   return c.body(null, 204);
 });
