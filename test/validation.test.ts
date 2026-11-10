@@ -26,6 +26,7 @@ describe("parseTaskInput", () => {
       description: null,
       dueDate: null,
       assigneeIds: [],
+      assigneeSelectors: [],
       labels: [],
       groupId: "g1",
     });

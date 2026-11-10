@@ -2,11 +2,9 @@ import { useState } from "react";
 import AccessTimeIcon from "@mui/icons-material/AccessTimeOutlined";
 import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
 import CloseIcon from "@mui/icons-material/Close";
-import { Box, Chip, IconButton, Stack, TextField, Typography } from "@mui/material";
-import {
-  formatDueWithWeekday,
-  quickDue,
-} from "../shared/time";
+import { Box, Chip, IconButton, InputAdornment, Stack, TextField, Typography } from "@mui/material";
+import { formatDueWithWeekday, quickDue } from "../shared/time";
+import { boxedInput } from "./PropertyGrid";
 
 const QUICK_OPTIONS = [
   ["today", "今日"],
@@ -21,8 +19,23 @@ function timePart(value: string): string {
   return time === "23:59" ? "" : time;
 }
 
+function ClearAdornment({ label, onClear }: { label: string; onClear: () => void }) {
+  return (
+    <InputAdornment position="end">
+      <IconButton
+        size="small"
+        aria-label={`${label}をクリア`}
+        onClick={onClear}
+        sx={{ mr: -1, color: "error.main" }}
+      >
+        <CloseIcon sx={{ fontSize: 16 }} />
+      </IconButton>
+    </InputAdornment>
+  );
+}
+
 /**
- * Todoist 風の日時指定。日付と時刻は完全に独立した入力で、それぞれ単独で設定・変更できる。
+ * 日付と時刻を並べた一つの入力。両方 boxed で、日付・時刻それぞれに個別のクリア (×) が付く。
  * value は "" か JST の "YYYY-MM-DDTHH:mm"。時刻を空にすると 23:59 (日付のみ) 扱い。
  * 日付が未設定の間に入力した時刻は保持され、日付が決まった時点で反映される。
  */
@@ -33,9 +46,9 @@ export function DateTimeField({
   quick = false,
   clearable = false,
   required = false,
-  boxed = false,
   dateOnly = false,
-  minWidth = 210,
+  boxed,
+  minWidth,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -43,11 +56,13 @@ export function DateTimeField({
   quick?: boolean;
   clearable?: boolean;
   required?: boolean;
-  boxed?: boolean;
   /** 値を日付のみ (YYYY-MM-DD) にする。時刻入力を隠し、クイック候補も日付を返す。 */
   dateOnly?: boolean;
+  /** 旧 prop。見た目は常に boxed なので無視される。 */
+  boxed?: boolean;
   minWidth?: number;
 }) {
+  void boxed;
   const date = value.slice(0, 10);
   const [time, setTime] = useState(() => timePart(value));
   // 自分が出した値と異なる = 外部から変更されたので時刻も取り直す
@@ -56,16 +71,6 @@ export function DateTimeField({
     setEmitted(value);
     setTime(timePart(value));
   }
-  const inputSx = boxed
-    ? {
-        "& .MuiInputLabel-root": { display: "none" },
-        "& .MuiOutlinedInput-root": {
-          borderRadius: 0,
-          minHeight: 34,
-          "& .MuiOutlinedInput-notchedOutline": { borderColor: "divider" },
-        },
-      }
-    : undefined;
 
   function emit(nextDate: string, nextTime: string) {
     if (!nextDate) {
@@ -85,15 +90,60 @@ export function DateTimeField({
     emit(next.slice(0, 10), time);
   }
 
-  function clear() {
-    setTime("");
-    onChange("");
-  }
+  const name = label ?? "日付";
 
   return (
-    <Box sx={{ minWidth }}>
+    <Box sx={minWidth ? { minWidth } : undefined}>
+      {label && (
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: "block", mb: 0.75 }}>
+          {label}
+          {required && " *"}
+        </Typography>
+      )}
+      <Stack direction="row">
+        <TextField
+          type="date"
+          value={date}
+          onChange={(event) => emit(event.target.value, time)}
+          slotProps={{
+            inputLabel: { shrink: true },
+            htmlInput: { "aria-label": `${name}の日付` },
+            input: {
+              startAdornment: <CalendarTodayIcon sx={{ fontSize: 18, mr: 1, color: "text.secondary" }} />,
+              endAdornment: date ? (
+                <ClearAdornment label={`${name}の日付`} onClear={() => emit("", time)} />
+              ) : undefined,
+            },
+          }}
+          required={required}
+          sx={{ ...boxedInput, flex: 1, "& .MuiOutlinedInput-input": { pr: 0.5 } }}
+        />
+        {!dateOnly && (
+          <TextField
+            type="time"
+            value={time}
+            onChange={(event) => {
+              setTime(event.target.value);
+              emit(date, event.target.value);
+            }}
+            slotProps={{
+              htmlInput: { "aria-label": `${name}の時刻` },
+              input: {
+                startAdornment: <AccessTimeIcon sx={{ fontSize: 18, mr: 1, color: "text.secondary" }} />,
+                endAdornment: time ? (
+                  <ClearAdornment label={`${name}の時刻`} onClear={() => {
+                    setTime("");
+                    emit(date, "");
+                  }} />
+                ) : undefined,
+              },
+            }}
+            sx={{ ...boxedInput, width: 132, "& .MuiOutlinedInput-input": { pr: 0.5 } }}
+          />
+        )}
+      </Stack>
       {quick && (
-        <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", rowGap: 0.75, mb: 1 }}>
+        <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", rowGap: 0.75, mt: 0.75 }}>
           {QUICK_OPTIONS.map(([kind, text]) => (
             <Chip
               key={kind}
@@ -109,55 +159,19 @@ export function DateTimeField({
               size="small"
               variant="outlined"
               label="なし"
-              onClick={clear}
-              sx={{ borderColor: "divider" }}
+              onClick={() => {
+                setTime("");
+                onChange("");
+              }}
+              sx={{
+                borderColor: "error.main",
+                color: "error.main",
+                "&:hover": { bgcolor: "action.hover" },
+              }}
             />
           )}
         </Stack>
       )}
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-        <TextField
-          type="date"
-          label={label}
-          value={date}
-          onChange={(event) => emit(event.target.value, time)}
-          slotProps={{
-            inputLabel: { shrink: true },
-            htmlInput: { "aria-label": `${label ?? "日付"}の日付` },
-            input: {
-              startAdornment: (
-                <CalendarTodayIcon sx={{ fontSize: 18, mr: 1, color: "text.secondary" }} />
-              ),
-            },
-          }}
-          required={required}
-          sx={{ ...inputSx, flex: 1 }}
-        />
-        {!dateOnly && (
-          <TextField
-            type="time"
-            value={time}
-            onChange={(event) => {
-              setTime(event.target.value);
-              emit(date, event.target.value);
-            }}
-          slotProps={{
-            htmlInput: { "aria-label": `${label ?? "日付"}の時刻` },
-            input: {
-              startAdornment: (
-                <AccessTimeIcon sx={{ fontSize: 18, mr: 1, color: "text.secondary" }} />
-              ),
-            },
-          }}
-            sx={{ ...inputSx, width: 130 }}
-          />
-        )}
-        {clearable && (
-          <IconButton size="small" onClick={clear} aria-label={`${label ?? "日付"}を削除`}>
-            <CloseIcon sx={{ fontSize: 18 }} />
-          </IconButton>
-        )}
-      </Stack>
       {value ? (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
           {formatDueWithWeekday(value)}

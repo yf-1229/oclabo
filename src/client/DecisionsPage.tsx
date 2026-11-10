@@ -26,6 +26,7 @@ import { formatDueWithWeekday } from "../shared/time";
 import { LabelChips, LabelEditor } from "./Labels";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
+import { PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
 
 type Editing = { mode: "create" } | { mode: "edit"; decision: Decision } | null;
@@ -263,13 +264,22 @@ function DecisionDialog({
               autoFocus
               fullWidth
             />
-            <DateTimeField
-              label="決定日"
-              value={decidedAt}
-              onChange={setDecidedAt}
-              dateOnly
-              quick
-              required
+            <PropertyGrid
+              columns={1}
+              cells={[
+                {
+                  content: (
+                    <DateTimeField
+                      label="決定日"
+                      value={decidedAt}
+                      onChange={setDecidedAt}
+                      dateOnly
+                      quick
+                      required
+                    />
+                  ),
+                },
+              ]}
             />
             <TextField
               label="内容 (markdown)"

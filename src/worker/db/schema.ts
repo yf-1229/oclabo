@@ -308,6 +308,8 @@ export const tasks = sqliteTable("tasks", {
   dueDate: text("due_date"),
   position: real("position").notNull(),
   labels: text("labels").notNull().default("[]"),
+  /** 担当者のワイルドカード (JSON 配列: "all"|"owner"|"facilitator"|"member")。読み出し時に展開する。 */
+  assigneeSelectors: text("assignee_selectors").notNull().default("[]"),
   groupId: text("group_id"),
   createdBy: text("created_by")
     .notNull()

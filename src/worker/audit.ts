@@ -84,6 +84,9 @@ async function restore(db: Db, entityType: AuditEntityType, row: Row) {
             : String(row.dueDate)
           : null,
         position: Number(row.position),
+        assigneeSelectors: Array.isArray(row.assigneeSelectors)
+          ? JSON.stringify(row.assigneeSelectors)
+          : String(row.assigneeSelectors ?? "[]"),
         updatedAt: now,
         deletedAt: null,
       })

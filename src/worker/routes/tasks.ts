@@ -17,13 +17,22 @@ import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { parseTaskInput, parseTaskPatch } from "../tasks/validation";
+import {
+  ASSIGNEE_SELECTORS,
+  type AssigneeSelector,
+} from "../../shared/tasks";
 
 export const taskRoutes = new Hono<App>();
 
 taskRoutes.use("*", requireUser);
 
 type Row = typeof tasks.$inferSelect;
-type TaskRow = Row & { assigneeIds: string[] };
+type TaskRow = Omit<Row, "labels" | "assigneeSelectors" | "createdBy"> & {
+  labels: string[];
+  assigneeSelectors: AssigneeSelector[];
+  assigneeIds: string[];
+  createdBy: string | null;
+};
 
 function parseLabels(value: string): string[] {
   try {
@@ -34,15 +43,101 @@ function parseLabels(value: string): string[] {
   }
 }
 
-function toTask(row: Row, visible: Set<string> | null, assigneeIds: string[]) {
+function toTask(
+  row: Row,
+  visible: Set<string> | null,
+  assigneeIds: string[],
+  selectorIds: string[] = [],
+): TaskRow {
+  // labels / assigneeSelectors は文字列で保持されるので、変換してから詰め直す
+  const { labels: rawLabels, assigneeSelectors: rawSelectors, ...rest } = row;
+  void rawLabels;
+  void rawSelectors;
   return {
-    ...row,
+    ...rest,
     labels: parseLabels(row.labels),
+    assigneeSelectors: selectorsOf(row),
     createdBy: scrubUserId(row.createdBy, visible),
-    assigneeIds: assigneeIds
+    assigneeIds: [...new Set([...assigneeIds, ...selectorIds])]
       .map((id) => scrubUserId(id, visible))
       .filter((id): id is string => !!id),
   };
+}
+
+function parseSelectors(value: string): AssigneeSelector[] {
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? ASSIGNEE_SELECTORS.filter((selector) => parsed.includes(selector))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** ワイルドカード選択を、参照時点のグループメンバーに展開する。キーは `${groupId}:${selector}`。 */
+async function expandSelectors(
+  db: ReturnType<typeof getDb>,
+  rows: Row[],
+): Promise<Map<string, string[]>> {
+  const map = new Map<string, string[]>();
+  const groupIds = [...new Set(rows.map((row) => row.groupId).filter((id): id is string => !!id))];
+  const add = (groupId: string, selector: AssigneeSelector, userId: string) => {
+    const key = `${groupId}:${selector}`;
+    const list = map.get(key) ?? [];
+    list.push(userId);
+    map.set(key, list);
+  };
+  for (let i = 0; i < groupIds.length; i += 100) {
+    const chunk = groupIds.slice(i, i + 100);
+    const memberRows = await db
+      .select({ groupId: groupMembers.groupId, userId: groupMembers.userId, role: user.role })
+      .from(groupMembers)
+      .innerJoin(user, eq(user.id, groupMembers.userId))
+      .where(
+        and(
+          inArray(groupMembers.groupId, chunk),
+          eq(user.status, "active"),
+          ne(user.role, "guest"),
+        ),
+      );
+    for (const member of memberRows) {
+      const selectors = new Set<AssigneeSelector>(["all", member.role as AssigneeSelector]);
+      for (const selector of selectors) {
+        if (!ASSIGNEE_SELECTORS.includes(selector)) continue;
+        add(member.groupId, selector, member.userId);
+      }
+    }
+  }
+  return map;
+}
+
+function selectorsOf(row: {
+  assigneeSelectors?: string | AssigneeSelector[];
+}): AssigneeSelector[] {
+  const value = row.assigneeSelectors;
+  if (Array.isArray(value)) {
+    return ASSIGNEE_SELECTORS.filter((selector) => value.includes(selector));
+  }
+  return parseSelectors(value ?? "[]");
+}
+
+function selectorsKey(groupId: string | null, selector: AssigneeSelector) {
+  return `${groupId ?? ""}:${selector}`;
+}
+
+function expandRowsSelectors(rows: Row[], expanded: Map<string, string[]>) {
+  return new Map<string, string[]>(
+    rows.map((row) => {
+      const ids: string[] = [];
+      for (const selector of selectorsOf(row)) {
+        for (const userId of expanded.get(selectorsKey(row.groupId, selector)) ?? []) {
+          if (!ids.includes(userId)) ids.push(userId);
+        }
+      }
+      return [row.id, ids];
+    }),
+  );
 }
 
 async function loadAssignees(db: ReturnType<typeof getDb>, taskIds: string[]) {
@@ -124,8 +219,12 @@ taskRoutes.get("/", async (c) => {
     db,
     rows.map((row) => row.id),
   );
+  const selectorIds = expandRowsSelectors(rows, await expandSelectors(db, rows));
   return c.json({
-    tasks: rows.map((row) => toTask(row, visible, assignees.get(row.id) ?? [])),
+    tasks: rows.map(
+      (row) =>
+        toTask(row, visible, assignees.get(row.id) ?? [], selectorIds.get(row.id) ?? []),
+    ),
   });
 });
 
@@ -140,7 +239,7 @@ taskRoutes.post("/", async (c) => {
   if (!(await can(db, c.get("user"), parsed.data.groupId, "task.create"))) {
     return c.json({ error: "forbidden" }, 403);
   }
-  const { labels, assigneeIds: parsedAssigneeIds, ...rest } = parsed.data;
+  const { labels, assigneeIds: parsedAssigneeIds, assigneeSelectors, ...rest } = parsed.data;
   const assigneeIds = [...new Set(parsedAssigneeIds)];
   if (!(await validAssignees(db, c.get("user"), assigneeIds, parsed.data.groupId))) {
     return c.json({ error: "invalid_assignee" }, 400);
@@ -155,6 +254,7 @@ taskRoutes.post("/", async (c) => {
         id,
         ...rest,
         labels: JSON.stringify(labels),
+        assigneeSelectors: JSON.stringify(assigneeSelectors),
         position: Date.now(),
         createdBy: c.get("user").id,
         createdAt: now,
@@ -217,8 +317,9 @@ taskRoutes.patch("/:id", async (c) => {
   }
 
   const beforeIds = new Set(before.assigneeIds ?? []);
-  const { labels, assigneeIds: nextIds, ...rest } = parsed.data;
+  const { labels, assigneeIds: nextIds, assigneeSelectors, ...rest } = parsed.data;
   const nextAssigneeIds = [...new Set(nextIds ?? before.assigneeIds ?? [])];
+  const nextSelectors = [...new Set(assigneeSelectors ?? selectorsOf(before))];
   const targetGroupId = parsed.data.groupId ?? before.groupId;
   if (!targetGroupId) return c.json({ error: "group_required" }, 400);
   const added = nextAssigneeIds.filter((userId) => !beforeIds.has(userId));
@@ -229,6 +330,9 @@ taskRoutes.patch("/:id", async (c) => {
   const patch = {
     ...rest,
     ...(labels !== undefined ? { labels: JSON.stringify(labels) } : {}),
+    ...(assigneeSelectors !== undefined
+      ? { assigneeSelectors: JSON.stringify(nextSelectors) }
+      : {}),
     updatedAt: new Date(),
     ...(parsed.data.status ? { position: Date.now() } : {}),
   };
@@ -256,6 +360,7 @@ taskRoutes.patch("/:id", async (c) => {
   await recordAudit(db, c.get("user").id, "update", "task", id, before, {
     ...updated,
     assigneeIds: nextAssigneeIds,
+    assigneeSelectors: nextSelectors,
   });
   await broadcast(c.env, { entity: "task", id, action: "update" });
 

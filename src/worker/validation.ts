@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ATTENDANCE_STATUSES, EXPORT_TYPES } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { LEVELS, PERMISSION_KEYS } from "../shared/permissions";
-import { PRIORITIES, TASK_STATUSES } from "../shared/tasks";
+import { ASSIGNEE_SELECTORS, PRIORITIES, TASK_STATUSES } from "../shared/tasks";
 import { checkUrl } from "../shared/url";
 
 const title = z.string().trim().min(1).max(TEXT_LIMITS.title);
@@ -47,6 +47,10 @@ const taskDueDate = isoDateTime.transform((value) =>
   value.length === 10 ? `${value}T23:59` : value.slice(0, 16),
 );
 const assigneeIds = z.array(z.string().trim().min(1).max(100)).max(50);
+const assigneeSelectors = z
+  .array(z.enum(ASSIGNEE_SELECTORS))
+  .max(ASSIGNEE_SELECTORS.length)
+  .transform((v) => [...new Set(v)]);
 
 export const taskInput = z
   .object({
@@ -58,6 +62,7 @@ export const taskInput = z
       .nullish()
       .transform((v) => v ?? null),
     assigneeIds: assigneeIds.default([]),
+    assigneeSelectors: assigneeSelectors.default([]),
     labels: labels.default([]),
     groupId: z.string().trim().min(1).max(100),
   })
@@ -74,6 +79,7 @@ export const taskPatch = z
       .optional(),
     status: z.enum(TASK_STATUSES).optional(),
     assigneeIds: assigneeIds.optional(),
+    assigneeSelectors: assigneeSelectors.optional(),
     labels: labels.optional(),
     groupId: z.string().trim().min(1).max(100).optional(),
   })

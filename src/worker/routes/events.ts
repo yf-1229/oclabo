@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
@@ -62,7 +62,7 @@ eventRoutes.get("/", async (c) => {
     .select()
     .from(events)
     .where(and(...filters))
-    .orderBy(desc(events.startsAt));
+    .orderBy(asc(events.startsAt));
   const eventIds = rows.map((row) => row.id);
   const visible = await visibleUserIdSet(db, c.get("user"));
   const answers = eventIds.length

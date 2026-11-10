@@ -31,6 +31,7 @@ import { DateTimeField } from "./DateTimeField";
 import { LabelChips, LabelEditor } from "./Labels";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
+import { PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
 
 type Editing = { mode: "create" } | { mode: "edit"; event: CalendarEvent } | null;
@@ -323,16 +324,20 @@ function EventDialog({
               autoFocus
               fullWidth
             />
-            <Stack direction="row" spacing={1.5}>
-              <DateTimeField
-                label="開始"
-                value={startsAt}
-                onChange={setStartsAt}
-                quick
-                required
-              />
-              <DateTimeField label="終了" value={endsAt} onChange={setEndsAt} clearable />
-            </Stack>
+            <PropertyGrid
+              cells={[
+                {
+                  content: (
+                    <DateTimeField label="開始" value={startsAt} onChange={setStartsAt} quick required />
+                  ),
+                },
+                {
+                  content: (
+                    <DateTimeField label="終了" value={endsAt} onChange={setEndsAt} clearable />
+                  ),
+                },
+              ]}
+            />
             <TextField
               label="場所"
               value={location}

@@ -16,6 +16,18 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
   low: "低",
 };
 
+/** 担当者のワイルドカード選択。保存された時点のメンバーではなく、
+ *  参照時点の該当者 (グループメンバー) に展開される。 */
+export const ASSIGNEE_SELECTORS = ["all", "owner", "facilitator", "member"] as const;
+export type AssigneeSelector = (typeof ASSIGNEE_SELECTORS)[number];
+
+export const ASSIGNEE_SELECTOR_LABELS: Record<AssigneeSelector, string> = {
+  all: "全員",
+  owner: "オーナー",
+  facilitator: "ファシリテーター",
+  member: "メンバー",
+};
+
 /** API が返す形 (日時は ISO 文字列)。 */
 export type Task = {
   id: string;
@@ -26,6 +38,8 @@ export type Task = {
   /** 期限は JST の YYYY-MM-DDTHH:mm。 */
   dueDate: string | null;
   assigneeIds: string[];
+  /** ワイルドカード選択 (後に参加したメンバーにも適用される)。 */
+  assigneeSelectors: AssigneeSelector[];
   position: number;
   labels: string[];
   groupId: string | null;

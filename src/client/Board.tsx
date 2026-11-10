@@ -76,6 +76,18 @@ const ROLE_LABELS: Record<MemberSummary["role"], string> = {
   member: "メンバー",
 };
 
+/** 担当者の表示ラベル。ワイルドカード (全員・役割) は後に参加したメンバーにも適用されるため、
+ *  登録時の名前一覧ではなく選択内容として表示する。 */
+function assigneeLabel(task: Task, names: Record<string, string>): string {
+  const parts = [
+    ...task.assigneeSelectors.map((selector) => ASSIGNEE_SELECTOR_LABELS[selector]),
+    ...task.assigneeIds.flatMap((id) => names[id] ?? []),
+  ];
+  const unique = [...new Set(parts)];
+  if (unique.includes("全員")) return "全員";
+  return unique.join("、") || "未割当";
+}
+
 /** Notion 風の罫線なし入力。ラベルは placeholder で示す。 */
 const plainInput = {
   "& .MuiInputLabel-root": { display: "none" },
@@ -430,10 +442,8 @@ export function Board({
 
       <TaskDetailDialog
         task={dialog?.mode === "view" ? dialog.task : null}
-        assigneeNames={
-          dialog?.mode === "view"
-            ? dialog.task.assigneeIds.flatMap((id) => names[id] ?? [])
-            : []
+        assignee={
+          dialog?.mode === "view" ? assigneeLabel(dialog.task, names) : "未割当"
         }
         onClose={() => setDialog(null)}
         onEdit={(task) => setDialog({ mode: "edit", task })}
@@ -547,7 +557,6 @@ function Column({
         borderColor: "divider",
         px: 1.5,
         py: 1.5,
-        maxHeight: { md: "calc(100dvh - 260px)" },
         display: "flex",
         flexDirection: "column",
         transition: "background-color 120ms",
@@ -575,12 +584,12 @@ function Column({
         </Typography>
       </Stack>
 
-      <Stack spacing={1} sx={{ overflowY: "auto", minHeight: 8 }}>
+      <Stack spacing={1} sx={{ minHeight: 8 }}>
         {orderedTasks.map((task) => (
           <TaskCard
             key={task.id}
             task={task}
-            assigneeNames={task.assigneeIds.flatMap((id) => names[id] ?? [])}
+            assigneeText={assigneeLabel(task, names)}
             mine={mineIds.has(task.id)}
             onMove={onMove}
             onOpen={onOpen}
@@ -1043,7 +1052,7 @@ function SurveyPickerDialog({
 
 function TaskCard({
   task,
-  assigneeNames,
+  assigneeText,
   mine,
   onMove,
   onOpen,
@@ -1051,7 +1060,7 @@ function TaskCard({
   onDelete,
 }: {
   task: Task;
-  assigneeNames: string[];
+  assigneeText: string;
   mine?: boolean;
   onMove: (id: string, status: TaskStatus) => void;
   onOpen: (task: Task) => void;
@@ -1127,7 +1136,7 @@ function TaskCard({
               </Typography>
             )}
             <Typography variant="caption" color="text.secondary">
-              {assigneeNames.join("、") || "未割当"}
+              {assigneeText}
             </Typography>
           </Stack>
           {task.labels.length > 0 && (
@@ -1199,12 +1208,12 @@ function TaskCard({
 
 function TaskDetailDialog({
   task,
-  assigneeNames,
+  assignee,
   onClose,
   onEdit,
 }: {
   task: Task | null;
-  assigneeNames: string[];
+  assignee: string;
   onClose: () => void;
   onEdit: (task: Task) => void;
 }) {
@@ -1264,7 +1273,7 @@ function TaskDetailDialog({
             <Chip
               size="small"
               icon={<PersonOutlinedIcon />}
-              label={assigneeNames.join("、") || "未割当"}
+              label={assignee}
             />
           </Stack>
         </Stack>
@@ -1308,6 +1317,7 @@ function TaskDialog({
   const [status, setStatus] = useState<TaskStatus>("todo");
   const [dueDate, setDueDate] = useState("");
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  const [assigneeSelectors, setAssigneeSelectors] = useState<AssigneeSelector[]>([]);
   const [candidates, setCandidates] = useState<MemberSummary[]>([]);
   const [loadingCandidates, setLoadingCandidates] = useState(true);
   const [fallbackCandidates, setFallbackCandidates] = useState(false);
@@ -1324,6 +1334,7 @@ function TaskDialog({
     setStatus(task?.status ?? (state.mode === "create" ? state.status : "todo"));
     setDueDate(task?.dueDate ?? "");
     setAssigneeIds(task?.assigneeIds ?? []);
+    setAssigneeSelectors(task?.assigneeSelectors ?? []);
     setLabels(task?.labels ?? []);
     setError(null);
   }, [state]);
@@ -1355,8 +1366,12 @@ function TaskDialog({
     // members は失敗時のフォールバック専用。再取得で一覧を巻き戻さないよう依存に含めない。
   }, [state, groupId]);
 
-  function selectRole(role: MemberSummary["role"]) {
-    setAssigneeIds(candidates.filter((member) => member.role === role).map((member) => member.id));
+  function toggleSelector(selector: AssigneeSelector) {
+    setAssigneeSelectors((prev) =>
+      prev.includes(selector)
+        ? prev.filter((item) => item !== selector)
+        : [...prev, selector],
+    );
   }
 
   async function submit(event: FormEvent) {
@@ -1371,6 +1386,7 @@ function TaskDialog({
       status,
       dueDate: dueDate || null,
       assigneeIds,
+      assigneeSelectors,
       labels,
       ...(state.mode === "create" ? { groupId } : {}),
     });
@@ -1437,74 +1453,84 @@ function TaskDialog({
 
             <Divider />
 
-            <Stack
-              direction="row"
-              sx={{ flexWrap: "wrap", gap: 1, alignItems: "center" }}
-            >
-              <DateTimeField
-                value={dueDate}
-                onChange={setDueDate}
-                label="期限"
-                quick
-                clearable
-                boxed
-              />
-              <TextField
-                select
-                value={priority}
-                onChange={(event) => setPriority(event.target.value as Priority)}
-                sx={{ ...boxedInput, minWidth: 130 }}
-                slotProps={{
-                  select: {
-                    renderValue: (value) => PRIORITY_LABELS[value as Priority],
-                    inputProps: { "aria-label": "優先度" },
-                  },
-                  input: {
-                    startAdornment: (
-                      <Box
-                        sx={{
-                          width: 8,
-                          height: 8,
-                          bgcolor: priorityColor[priority],
-                          mr: 1,
+            <PropertyGrid
+              cells={[
+                {
+                  span: 2,
+                  content: (
+                    <DateTimeField
+                      value={dueDate}
+                      onChange={setDueDate}
+                      label="期限"
+                      quick
+                      clearable
+                    />
+                  ),
+                },
+                {
+                  span: 2,
+                  content: (
+                    <Stack direction="row" spacing={1}>
+                      <TextField
+                        select
+                        value={priority}
+                        onChange={(event) => setPriority(event.target.value as Priority)}
+                        sx={{ ...boxedInput, flex: 1 }}
+                        slotProps={{
+                          select: {
+                            renderValue: (value) => `優先度: ${PRIORITY_LABELS[value as Priority]}`,
+                            inputProps: { "aria-label": "優先度" },
+                          },
+                          input: {
+                            startAdornment: (
+                              <Box
+                                sx={{
+                                  width: 8,
+                                  height: 8,
+                                  bgcolor: priorityColor[priority],
+                                  mr: 1,
+                                }}
+                              />
+                            ),
+                          },
                         }}
-                      />
-                    ),
-                  },
-                }}
-              >
-                {PRIORITIES.map((value) => (
-                  <MenuItem key={value} value={value}>
-                    {PRIORITY_LABELS[value]}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                select
-                value={status}
-                onChange={(event) => setStatus(event.target.value as TaskStatus)}
-                sx={{ ...boxedInput, minWidth: 150 }}
-                slotProps={{
-                  select: {
-                    renderValue: (value) => TASK_STATUS_LABELS[value as TaskStatus],
-                    inputProps: { "aria-label": "状態" },
-                  },
-                  input: {
-                    startAdornment: (
-                      <CheckCircleOutlinedIcon
-                        sx={{ fontSize: 18, mr: 1, color: "text.secondary" }}
-                      />
-                    ),
-                  },
-                }}
-              >
-                {TASK_STATUSES.map((value) => (
-                  <MenuItem key={value} value={value}>
-                    {TASK_STATUS_LABELS[value]}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Stack>
+                      >
+                        {PRIORITIES.map((value) => (
+                          <MenuItem key={value} value={value}>
+                            {PRIORITY_LABELS[value]}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                      <TextField
+                        select
+                        value={status}
+                        onChange={(event) => setStatus(event.target.value as TaskStatus)}
+                        sx={{ ...boxedInput, flex: 1 }}
+                        slotProps={{
+                          select: {
+                            renderValue: (value) => `状態: ${TASK_STATUS_LABELS[value as TaskStatus]}`,
+                            inputProps: { "aria-label": "状態" },
+                          },
+                          input: {
+                            startAdornment: (
+                              <CheckCircleOutlinedIcon
+                                sx={{ fontSize: 18, mr: 1, color: "text.secondary" }}
+                              />
+                            ),
+                          },
+                        }}
+                      >
+                        {TASK_STATUSES.map((value) => (
+                          <MenuItem key={value} value={value}>
+                            {TASK_STATUS_LABELS[value]}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    </Stack>
+                  ),
+                },
+              ]}
+            />
 
             <Box>
               <Stack
@@ -1519,33 +1545,33 @@ function TaskDialog({
                 >
                   担当
                 </Typography>
-                <Button
-                  size="small"
-                  sx={{ minWidth: 0, px: 0.75 }}
-                  disabled={loadingCandidates}
-                  onClick={() => setAssigneeIds(candidates.map((member) => member.id))}
-                >
-                  全員
-                </Button>
-                {(["owner", "facilitator", "member"] as const).map((role) => (
+                {ASSIGNEE_SELECTORS.map((selector) => (
                   <Button
-                    key={role}
+                    key={selector}
                     size="small"
-                    sx={{ minWidth: 0, px: 0.75 }}
-                    disabled={loadingCandidates}
-                    onClick={() => selectRole(role)}
+                    variant={assigneeSelectors.includes(selector) ? "contained" : "outlined"}
+                    sx={{ minWidth: 0, px: 1, borderColor: "divider" }}
+                    onClick={() => toggleSelector(selector)}
                   >
-                    {ROLE_LABELS[role]}
+                    {ASSIGNEE_SELECTOR_LABELS[selector]}
                   </Button>
                 ))}
                 <Button
                   size="small"
-                  sx={{ minWidth: 0, px: 0.75 }}
-                  onClick={() => setAssigneeIds([])}
+                  variant="outlined"
+                  color="error"
+                  sx={{ minWidth: 0, px: 1 }}
+                  onClick={() => {
+                    setAssigneeIds([]);
+                    setAssigneeSelectors([]);
+                  }}
                 >
                   クリア
                 </Button>
               </Stack>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+                全員・役割で選ぶと、あとから参加したメンバーにも自動で適用されます
+              </Typography>
               <Box
                 sx={{
                   border: "1px solid",

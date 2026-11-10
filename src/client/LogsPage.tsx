@@ -26,6 +26,7 @@ import { DateTimeField } from "./DateTimeField";
 import { ListSkeleton } from "./Loading";
 import { formatDueWithWeekday } from "../shared/time";
 import { Empty, PageHeader } from "./PageHeader";
+import { boxedInput, PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
 import { Segmented } from "./Segmented";
 
@@ -434,24 +435,37 @@ function MinuteDialog({
               autoFocus
               fullWidth
             />
-            <Stack direction="row" spacing={1.5}>
-              <DateTimeField label="開催日" value={heldAt} onChange={setHeldAt} dateOnly quick required />
-              <TextField
-                select
-                label="イベント"
-                slotProps={{ select: { displayEmpty: true } }}
-                value={eventId}
-                onChange={(event) => setEventId(event.target.value)}
-                fullWidth
-              >
-                <MenuItem value="">なし</MenuItem>
-                {events.map((event) => (
-                  <MenuItem key={event.id} value={event.id}>
-                    {event.title}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Stack>
+            <PropertyGrid
+              cells={[
+                {
+                  content: (
+                    <DateTimeField label="開催日" value={heldAt} onChange={setHeldAt} dateOnly quick required />
+                  ),
+                },
+                {
+                  content: (
+                    <TextField
+                      select
+                      slotProps={{
+                        select: { displayEmpty: true },
+                        htmlInput: { "aria-label": "イベント" },
+                      }}
+                      value={eventId}
+                      onChange={(event) => setEventId(event.target.value)}
+                      sx={boxedInput}
+                      fullWidth
+                    >
+                      <MenuItem value="">イベントなし</MenuItem>
+                      {events.map((event) => (
+                        <MenuItem key={event.id} value={event.id}>
+                          {event.title}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  ),
+                },
+              ]}
+            />
             <TextField
               label="本文 (markdown)"
               value={body}
