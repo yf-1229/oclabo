@@ -293,12 +293,7 @@ export function GroupView({
                 />
               )}
               {tab === "settings" && showSettings && (
-                <SettingsPage
-                  version={version}
-                  groupId={groupId}
-                  role={role}
-                  showTally={role === "owner"}
-                />
+                <SettingsPage version={version} groupId={groupId} role={role} />
               )}
             </>
           )}

@@ -129,9 +129,7 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put RESEND_API_KEY  # 旧アカウントのメール確認を残す場合のみ
 npx wrangler secret put EMAIL_FROM   # 例: oclabo <noreply@mail.branchead.com>
 npx wrangler r2 bucket create oclabo-files
-# 任意: Tally / LLM
-npx wrangler secret put TALLY_API_KEY
-npx wrangler secret put TALLY_FORM_ID
+# 任意: LLM
 npx wrangler secret put LLM_API_URL
 npx wrangler secret put LLM_API_KEY
 npx wrangler secret put LLM_SYSTEMONE_URL  # go-with-me の第2候補 (未設定なら Workers AI のみ)
@@ -146,8 +144,8 @@ TeamRoom Durable Object の migration は `wrangler deploy` 時に適用され�
 
 ### 任意の外部連携
 
-- Tally: `TALLY_API_KEY` と `TALLY_FORM_ID` を設定すると、`/settings` の「更新」で
-  `https://api.tally.so/forms/{id}/submissions` を取得してスナップショット保存する。
+- Tally: アカウント単位の連携。各ユーザーが `/settings` で API キーとフォーム ID を保存すると、
+  「更新」で `https://api.tally.so/forms/{id}/submissions` を取得して自分のスナップショットに保存する。
 - LLM ラベリング: `LLM_API_URL` (と必要なら `LLM_API_KEY`) を設定すると、ラベル候補を外部 API から
   取得する。未設定時はキーワード候補にフォールバックする。go-with-me のラベル一括提案は
   Workers AI の Clef-flash を使う。

@@ -243,12 +243,29 @@ export const surveyAnalyses = sqliteTable(
   (table) => [index("survey_analyses_survey_idx").on(table.surveyId)],
 );
 
-export const tallySnapshots = sqliteTable("tally_snapshots", {
-  id: text("id").primaryKey(),
+export const tallyConnections = sqliteTable("tally_connections", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  apiKey: text("api_key").notNull(),
   formId: text("form_id").notNull(),
-  fetchedAt: integer("fetched_at", { mode: "timestamp" }).notNull(),
-  payload: text("payload").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
+
+export const tallySnapshots = sqliteTable(
+  "tally_snapshots",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    formId: text("form_id").notNull(),
+    fetchedAt: integer("fetched_at", { mode: "timestamp" }).notNull(),
+    payload: text("payload").notNull(),
+  },
+  (table) => [index("tally_snapshots_user_idx").on(table.userId)],
+);
 
 export const surveyFeedback = sqliteTable(
   "survey_feedback",

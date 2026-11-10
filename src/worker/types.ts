@@ -14,8 +14,6 @@ export type Bindings = {
   GOOGLE_CLIENT_SECRET?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
-  TALLY_API_KEY?: string;
-  TALLY_FORM_ID?: string;
   LLM_API_URL?: string;
   LLM_API_KEY?: string;
   LLM_SYSTEMONE_URL?: string;

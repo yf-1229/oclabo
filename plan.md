@@ -56,7 +56,8 @@
 - `attachments` (id, r2_key, filename, content_type, size, labels, indexed_at, uploaded_by)
 - `file_chunks` (id, file_id, group_id, chunk_index, text, char_count, kind, created_at)
 - `search_cache` (key, group_id, payload, created_at)
-- `tally_snapshots` (id, form_id, fetched_at, payload)
+- `tally_connections` (user_id, api_key, form_id) — アカウントごとの Tally 連携
+- `tally_snapshots` (id, user_id, form_id, fetched_at, payload)
 - `notifications` (id, user_id, type[task_assigned|task_due|task_due_changed|task_overdue|news_posted], payload, read_at)
 - `role_permissions` (role, permission, allowed) — ロール別の操作上限
 - `group_member_levels` (group_id, user_id, level[view|edit|manage]) — グループ内の段階
@@ -191,3 +192,5 @@ UI（マイ設定）
 
 # TODO03
 同時編集
+Tallyはアカウントごとに連携
+Googleカレンダと連携して、自分がアサインされている期限付きタスクと出席予定のイベントを表示

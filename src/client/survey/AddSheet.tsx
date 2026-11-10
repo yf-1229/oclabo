@@ -137,7 +137,7 @@ export function AddSurveySheet({
             </Stack>
             {tally && !tally.configured && (
               <Alert severity="info" sx={{ mt: 1.5 }}>
-                Tally が未設定です。オーナーが設定画面で連携してください。
+                Tally が未設定です。設定画面で自分のアカウントを連携してください。
               </Alert>
             )}
           </Card>

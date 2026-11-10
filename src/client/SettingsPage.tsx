@@ -8,6 +8,7 @@ import {
   Checkbox,
   FormControlLabel,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
@@ -23,7 +24,11 @@ import { PageHeader } from "./PageHeader";
 import { GroupPermissionsPanel, PermissionsMatrix } from "./PermissionsSettings";
 import { usePermissions } from "./permissions";
 
-type TallyState = { configured: boolean; snapshot: TallySnapshot | null };
+type TallyState = {
+  configured: boolean;
+  formId: string | null;
+  snapshot: TallySnapshot | null;
+};
 
 function submissionCount(payload: unknown): number {
   if (!payload || typeof payload !== "object") return 0;
@@ -50,14 +55,19 @@ export function SettingsPage({
   groupId?: string | null;
 }) {
   const { can, canManageGroup } = usePermissions();
-  const [tally, setTally] = useState<TallyState>({ configured: false, snapshot: null });
+  const [tally, setTally] = useState<TallyState>({ configured: false, formId: null, snapshot: null });
+  const [apiKey, setApiKey] = useState("");
+  const [formId, setFormId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [types, setTypes] = useState<ExportType[]>([...EXPORT_TYPES]);
 
   const load = useCallback(async () => {
     try {
-      setTally(await api<TallyState>("/tally"));
+      const state = await api<TallyState>("/tally");
+      setTally(state);
+      setFormId(state.formId ?? "");
+      setApiKey("");
     } catch {
       setError("設定を取得できませんでした");
     }
@@ -67,12 +77,54 @@ export function SettingsPage({
     if (showTally) void load();
   }, [load, version, showTally]);
 
+  async function saveTallySettings() {
+    setBusy(true);
+    setError(null);
+    try {
+      const state = await api<{ configured: boolean; formId: string }>("/tally/settings", {
+        method: "POST",
+        body: JSON.stringify({
+          apiKey: apiKey || undefined,
+          formId,
+        }),
+      });
+      setTally((current) => ({ ...current, configured: state.configured, formId: state.formId }));
+      setFormId(state.formId);
+      setApiKey("");
+    } catch {
+      setError("Tally の設定を保存できませんでした。API キーとフォーム ID を確認してください。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disconnectTally() {
+    setBusy(true);
+    setError(null);
+    try {
+      const state = await api<TallyState>("/tally/settings", { method: "DELETE" });
+      setTally(state);
+      setFormId("");
+      setApiKey("");
+    } catch {
+      setError("Tally の連携を解除できませんでした");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function refreshTally() {
     setBusy(true);
     setError(null);
     try {
-      const result = await api<{ snapshot: TallySnapshot }>("/tally/refresh", { method: "POST" });
-      setTally({ configured: true, snapshot: result.snapshot });
+      const result = await api<{ formId: string; snapshot: TallySnapshot }>("/tally/refresh", {
+        method: "POST",
+      });
+      setTally((current) => ({
+        configured: true,
+        formId: result.formId,
+        snapshot: result.snapshot,
+      }));
     } catch {
       setError("Tally から取得できませんでした。API キーとフォーム ID を確認してください。");
     } finally {
@@ -125,7 +177,7 @@ export function SettingsPage({
                     ? tally.snapshot
                       ? `最終取得: ${new Date(tally.snapshot.fetchedAt).toLocaleString("ja-JP")} / ${submissionCount(tally.snapshot.payload)} 件`
                       : "未取得です"
-                    : "TALLY_API_KEY と TALLY_FORM_ID が未設定です"}
+                    : "未設定です。自分のアカウントで API キーとフォーム ID を設定してください。"}
                 </Typography>
               </Box>
               <Button
@@ -134,6 +186,41 @@ export function SettingsPage({
                 disabled={busy || !tally.configured}
               >
                 更新
+              </Button>
+            </Stack>
+            <Stack direction={{ xs: "column", sm: "row" }} sx={{ gap: 1.5, mt: 2 }}>
+              <TextField
+                size="small"
+                type="password"
+                label="API キー"
+                placeholder={tally.configured ? "設定済み (変更する場合のみ入力)" : ""}
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                autoComplete="off"
+                sx={{ flexGrow: 1 }}
+              />
+              <TextField
+                size="small"
+                label="フォーム ID"
+                value={formId}
+                onChange={(event) => setFormId(event.target.value)}
+                sx={{ flexGrow: 1 }}
+              />
+            </Stack>
+            <Stack direction="row" sx={{ mt: 1.5, gap: 1 }}>
+              <Button
+                variant="contained"
+                onClick={() => void saveTallySettings()}
+                disabled={busy || !formId.trim() || (!apiKey.trim() && !tally.configured)}
+              >
+                保存
+              </Button>
+              <Button
+                color="error"
+                onClick={() => void disconnectTally()}
+                disabled={busy || !tally.configured}
+              >
+                連携を解除
               </Button>
             </Stack>
             {tally.snapshot && (

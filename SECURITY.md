@@ -53,7 +53,8 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 
 - 本番では `BETTER_AUTH_SECRET` を 32 バイト以上の乱数にする。
 - `OWNER_EMAIL` を実在のオーナーに設定し、メール確認を完了させる。
-- `TALLY_API_KEY` / `TALLY_FORM_ID` / `LLM_API_URL` / `LLM_API_KEY` / `LLM_SYSTEMONE_URL` は secret で渡す。
+- `LLM_API_URL` / `LLM_API_KEY` / `LLM_SYSTEMONE_URL` は secret で渡す。Tally の API キーは
+  アカウントごとに D1 (`tally_connections`) へ保存され、レスポンスには返さない。
 - Resend の送信ドメインを認証する。
 - Cloudflare の WAF / Rate limiting を `/api/auth/*` に追加する。
 - `.dev.vars` と `.wrangler/` を配布物に含めない (`.gitignore` 済み)。

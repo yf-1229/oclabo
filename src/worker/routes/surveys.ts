@@ -303,7 +303,9 @@ surveyRoutes.post("/from-tally", async (c) => {
   const [snapshot] = await db
     .select()
     .from(tallySnapshots)
-    .where(eq(tallySnapshots.id, snapshotId))
+    .where(
+      and(eq(tallySnapshots.id, snapshotId), eq(tallySnapshots.userId, c.get("user").id)),
+    )
     .limit(1);
   if (!snapshot) return c.json({ error: "snapshot_not_found" }, 404);
 
