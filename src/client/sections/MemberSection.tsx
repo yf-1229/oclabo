@@ -1,6 +1,6 @@
 import { Alert, Avatar, Box, Button, Chip, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, cacheGet } from "../api";
 import { ListSkeleton } from "../Loading";
 
 type Member = {
@@ -21,6 +21,12 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ users: Member[] }>("/admin/users");
+    if (cached) {
+      setMembers(cached.users);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const data = await api<{ users: Member[] }>("/admin/users");
       setMembers(data.users);

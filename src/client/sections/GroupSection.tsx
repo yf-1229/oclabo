@@ -20,7 +20,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Group } from "../../shared/domain";
 import type { AppRole } from "../../shared/tasks";
-import { api } from "../api";
+import { api, cacheGet } from "../api";
 import { Empty } from "../PageHeader";
 import { navigate } from "../router";
 
@@ -34,6 +34,12 @@ export function GroupSection({ role }: { role: AppRole }) {
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ groups: GroupRow[] }>("/groups");
+    if (cached) {
+      setGroups(cached.groups);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const data = await api<{ groups: GroupRow[] }>("/groups");
       setGroups(data.groups);

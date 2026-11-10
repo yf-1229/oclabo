@@ -42,22 +42,26 @@ import type { Attachment, MemberSummary, Survey } from "../shared/domain";
 import { hostOf, isSpreadsheetFile, reorderIds } from "../shared/files";
 import { formatBytes, MAX_FILE_BYTES } from "../shared/limits";
 import {
+  ASSIGNEE_SELECTORS,
+  ASSIGNEE_SELECTOR_LABELS,
   PRIORITIES,
   PRIORITY_LABELS,
   TASK_STATUSES,
   TASK_STATUS_LABELS,
   compareDuePriority,
+  type AssigneeSelector,
   type Priority,
   type Task,
   type TaskStatus,
 } from "../shared/tasks";
 import { formatDueWithWeekday, isOverdue, toDateTimeInput } from "../shared/time";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
 import { PageHeader } from "./PageHeader";
+import { boxedInput as sharedBoxedInput, PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
 
 const priorityColor: Record<Priority, string> = {
@@ -83,15 +87,8 @@ const plainInput = {
   },
 } as const;
 
-/** 角型の入力。 */
-const boxedInput = {
-  "& .MuiInputLabel-root": { display: "none" },
-  "& .MuiOutlinedInput-root": {
-    borderRadius: 0,
-    minHeight: 34,
-    "& .MuiOutlinedInput-notchedOutline": { borderColor: "divider" },
-  },
-} as const;
+/** 角型の入力。PropertyGrid と同じ見た目に統一する。 */
+const boxedInput = sharedBoxedInput;
 
 type DialogState =
   | { mode: "create"; status: TaskStatus }
@@ -133,6 +130,17 @@ export function Board({
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
   const load = useCallback(async () => {
+    // タブ復帰時に前回のデータを即表示してから取り直す (SWR)。
+    const cachedTasks = cacheGet<{ tasks: Task[] }>(`/tasks${query}`);
+    const cachedMembers = cacheGet<{ members: MemberSummary[] }>("/members");
+    const cachedFiles = cacheGet<{ attachments: Attachment[] }>(`/files${query}`);
+    if (cachedTasks && cachedMembers && cachedFiles) {
+      setTasks(cachedTasks.tasks);
+      setMembers(cachedMembers.members);
+      setFiles(cachedFiles.attachments);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const [taskData, memberData, fileData] = await Promise.all([
         api<{ tasks: Task[] }>(`/tasks${query}`),

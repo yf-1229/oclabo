@@ -14,7 +14,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import type { Notification } from "../shared/domain";
 import type { Task } from "../shared/tasks";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { ListSkeleton } from "./Loading";
 import { Empty } from "./PageHeader";
 import { navigate } from "./router";
@@ -43,6 +43,12 @@ export function NotificationsDrawer({
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ notifications: Notification[] }>("/notifications");
+    if (cached) {
+      setItems(cached.notifications);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const data = await api<{ notifications: Notification[] }>("/notifications");
       setItems(data.notifications);

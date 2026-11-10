@@ -12,7 +12,7 @@ import {
   type Task,
 } from "../shared/tasks";
 import { formatDueWithWeekday, isOverdue } from "../shared/time";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { LabelChips } from "./Labels";
 import { GroupSection } from "./sections/GroupSection";
 import { MemberSection } from "./sections/MemberSection";
@@ -47,6 +47,12 @@ export function HomeHub({
   const [tab, setTab] = useState<TabKey>("home");
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ tasks: Task[] }>("/tasks");
+    if (cached) {
+      setTasks(cached.tasks);
+      setError(null);
+      setTasksLoading(false);
+    }
     try {
       const data = await api<{ tasks: Task[] }>("/tasks");
       setTasks(data.tasks);

@@ -18,7 +18,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { News } from "../../shared/domain";
 import { TEXT_LIMITS } from "../../shared/limits";
-import { api } from "../api";
+import { api, cacheGet } from "../api";
 import { ListSkeleton } from "../Loading";
 import { MarkdownEditor } from "../MarkdownEditor";
 import { Empty } from "../PageHeader";
@@ -35,6 +35,12 @@ export function NewsSection() {
   const { can } = usePermissions();
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ news: News[] }>("/news");
+    if (cached) {
+      setItems(cached.news);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const data = await api<{ news: News[] }>("/news");
       setItems(data.news);

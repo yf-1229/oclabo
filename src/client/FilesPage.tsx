@@ -24,7 +24,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Attachment, AttachmentDetail } from "../shared/domain";
 import { buildMarkdownBundle, isSpreadsheetFile } from "../shared/files";
 import { formatBytes, MAX_FILE_BYTES } from "../shared/limits";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { describeError } from "./errors";
 import { LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
@@ -55,6 +55,12 @@ export function FilesPage({
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ attachments: Attachment[] }>(`/files${query}`);
+    if (cached) {
+      setFiles(cached.attachments);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const data = await api<{ attachments: Attachment[] }>(`/files${query}`);
       setFiles(data.attachments);

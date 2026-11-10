@@ -26,7 +26,7 @@ import {
   type MemberSummary,
 } from "../shared/domain";
 import { formatDueWithWeekday } from "../shared/time";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { LabelChips, LabelEditor } from "./Labels";
 import { ListSkeleton } from "./Loading";
@@ -56,6 +56,17 @@ export function EventsPage({
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
   const load = useCallback(async () => {
+    const cachedEvents = cacheGet<{ events: CalendarEvent[]; attendance: Attendance[] }>(
+      `/events${query}`,
+    );
+    const cachedMembers = cacheGet<{ members: MemberSummary[] }>("/members");
+    if (cachedEvents && cachedMembers) {
+      setEvents(cachedEvents.events);
+      setAttendance(cachedEvents.attendance);
+      setMembers(cachedMembers.members);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const [eventData, memberData] = await Promise.all([
         api<{ events: CalendarEvent[]; attendance: Attendance[] }>(`/events${query}`),

@@ -27,7 +27,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import type { Group, GroupMember } from "../shared/domain";
 import type { AppRole } from "../shared/tasks";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { Board } from "./Board";
 import { DecisionsPage } from "./DecisionsPage";
 import { EventsPage } from "./EventsPage";
@@ -119,6 +119,11 @@ export function GroupView({
   const showSettings = isOwner || canManageGroup || can("export.run");
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ group: Group }>(`/groups/${groupId}`);
+    if (cached) {
+      setGroup(cached.group);
+      setError(null);
+    }
     try {
       const data = await api<{ group: Group }>(`/groups/${groupId}`);
       setGroup(data.group);

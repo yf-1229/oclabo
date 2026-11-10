@@ -20,7 +20,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Decision } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { formatDueWithWeekday } from "../shared/time";
 import { LabelChips, LabelEditor } from "./Labels";
@@ -41,6 +41,12 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ decisions: Decision[] }>(`/decisions${query}`);
+    if (cached) {
+      setDecisions(cached.decisions);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const data = await api<{ decisions: Decision[] }>(`/decisions${query}`);
       setDecisions(data.decisions);

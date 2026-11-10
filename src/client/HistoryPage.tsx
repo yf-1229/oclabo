@@ -9,7 +9,7 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import type { AuditLog } from "../shared/domain";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 
@@ -44,6 +44,12 @@ export function HistoryPage({ version }: { version: number }) {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ logs: HistoryLog[] }>("/history?limit=100");
+    if (cached) {
+      setLogs(cached.logs);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const data = await api<{ logs: HistoryLog[] }>("/history?limit=100");
       setLogs(data.logs);

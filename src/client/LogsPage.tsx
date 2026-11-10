@@ -21,7 +21,7 @@ import type {
   Minute,
 } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { ListSkeleton } from "./Loading";
 import { formatDueWithWeekday } from "../shared/time";
@@ -82,6 +82,13 @@ function MessagesPanel({ version, groupId }: { version: number; groupId: string 
     if (sender) params.set("sender", sender);
     if (q) params.set("q", q);
     try {
+      const cachedMessages = cacheGet<{ messages: ChatMessage[] }>(`/logs/messages?${params}`);
+      const cachedSenders = cacheGet<{ senders: string[] }>(`/logs/messages/senders?${params}`);
+      if (cachedMessages && cachedSenders) {
+        setMessages(cachedMessages.messages);
+        setSenders(cachedSenders.senders);
+        setLoading(false);
+      }
       const [messageData, senderData] = await Promise.all([
         api<{ messages: ChatMessage[] }>(`/logs/messages?${params}`),
         api<{ senders: string[] }>(`/logs/messages/senders?${params}`),
@@ -238,6 +245,13 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
     if (groupId) params.set("groupId", groupId);
     if (q) params.set("q", q);
     try {
+      const cachedMinutes = cacheGet<{ minutes: Minute[] }>(`/logs/minutes?${params}`);
+      const cachedEvents = cacheGet<{ events: CalendarEvent[] }>(`/events?${params}`);
+      if (cachedMinutes && cachedEvents) {
+        setMinutes(cachedMinutes.minutes);
+        setEvents(cachedEvents.events);
+        setLoading(false);
+      }
       const [minuteData, eventData] = await Promise.all([
         api<{ minutes: Minute[] }>(`/logs/minutes?${params}`),
         api<{ events: CalendarEvent[] }>(`/events?${params}`),

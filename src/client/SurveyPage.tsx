@@ -16,7 +16,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Survey, SurveyAnalysis } from "../shared/domain";
 import { inferColumnLabels, type ColumnLabel } from "../shared/labels";
-import { api } from "./api";
+import { api, cacheGet } from "./api";
 import { describeError } from "./errors";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
@@ -67,6 +67,12 @@ export function SurveyPage({
   const query = `?groupId=${encodeURIComponent(groupId)}`;
 
   const load = useCallback(async () => {
+    const cached = cacheGet<{ surveys: Survey[] }>(`/surveys${query}`);
+    if (cached) {
+      setSurveys(cached.surveys);
+      setError(null);
+      setLoading(false);
+    }
     try {
       const list = await api<{ surveys: Survey[] }>(`/surveys${query}`);
       setSurveys(list.surveys);

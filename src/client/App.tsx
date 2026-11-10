@@ -15,7 +15,7 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { SessionUser } from "../shared/tasks";
-import { api, ApiError } from "./api";
+import { api, ApiError, clearCache } from "./api";
 import { authClient } from "./auth-client";
 import { AuthPage } from "./AuthPage";
 import { GroupView } from "./GroupView";
@@ -112,6 +112,8 @@ export function App() {
 
   async function logout() {
     await authClient.signOut();
+    // 別アカウントで前のユーザーのデータが一瞬表示されないようにする。
+    clearCache();
     navigate("/");
     await load();
   }
