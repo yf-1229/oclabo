@@ -282,6 +282,24 @@ function EventDialog({
     setError(null);
   }, [editing, current]);
 
+  /** 終了の日付を開始と同じ日に設定したとき、時刻が未指定 (23:59) なら開始の時刻を引き継ぐ。 */
+  function changeEndsAt(next: string) {
+    const start = startsAt.length >= 16 ? startsAt : "";
+    const previousDay = endsAt.slice(0, 10);
+    const nextDay = next.slice(0, 10);
+    if (
+      start &&
+      next &&
+      nextDay !== previousDay &&
+      nextDay === start.slice(0, 10) &&
+      next.slice(11, 16) === "23:59"
+    ) {
+      setEndsAt(`${nextDay}T${start.slice(11, 16)}`);
+      return;
+    }
+    setEndsAt(next);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -335,7 +353,7 @@ function EventDialog({
                 {
                   span: 2,
                   content: (
-                    <DateTimeField label="終了" value={endsAt} onChange={setEndsAt} clearable />
+                    <DateTimeField label="終了" value={endsAt} onChange={changeEndsAt} clearable />
                   ),
                 },
               ]}
