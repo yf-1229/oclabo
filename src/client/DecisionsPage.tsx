@@ -24,6 +24,7 @@ import { api } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { formatDueWithWeekday } from "../shared/time";
 import { LabelChips, LabelEditor } from "./Labels";
+import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
 
@@ -34,6 +35,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function DecisionsPage({ version, groupId }: { version: number; groupId?: string | null }) {
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Editing>(null);
   const { can } = usePermissions();
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
@@ -45,6 +47,8 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
       setError(null);
     } catch {
       setError("決定事項を取得できませんでした");
+    } finally {
+      setLoading(false);
     }
   }, [query]);
 
@@ -92,8 +96,10 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
       )}
 
       <Stack spacing={1.5}>
-        {decisions.map((decision) => (
-          <Card
+        {loading && <ListSkeleton count={4} height={96} />}
+        {!loading &&
+          decisions.map((decision) => (
+            <Card
             key={decision.id}
             title="ダブルクリックで編集"
             onDoubleClick={(event) => {
@@ -162,7 +168,7 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
             </Stack>
           </Card>
         ))}
-        {decisions.length === 0 && <Empty>決定事項はまだありません</Empty>}
+        {!loading && decisions.length === 0 && <Empty>決定事項はまだありません</Empty>}
       </Stack>
 
       <DecisionDialog

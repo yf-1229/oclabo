@@ -23,6 +23,7 @@ import type {
 import { TEXT_LIMITS } from "../shared/limits";
 import { api } from "./api";
 import { DateTimeField } from "./DateTimeField";
+import { ListSkeleton } from "./Loading";
 import { formatDueWithWeekday } from "../shared/time";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
@@ -69,6 +70,7 @@ function MessagesPanel({ version, groupId }: { version: number; groupId: string 
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
   const { can } = usePermissions();
 
@@ -89,6 +91,8 @@ function MessagesPanel({ version, groupId }: { version: number; groupId: string 
       setError(null);
     } catch {
       setError("会話ログを取得できませんでした");
+    } finally {
+      setLoading(false);
     }
   }, [from, to, sender, q, groupId]);
 
@@ -196,8 +200,10 @@ function MessagesPanel({ version, groupId }: { version: number; groupId: string 
       )}
 
       <Stack spacing={1}>
-        {messages.map((message) => (
-          <Card key={message.id} sx={{ p: 1.5 }}>
+        {loading && <ListSkeleton count={4} height={72} />}
+        {!loading &&
+          messages.map((message) => (
+            <Card key={message.id} sx={{ p: 1.5 }}>
             <Stack direction="row" sx={{ alignItems: "baseline", flexWrap: "wrap", gap: 1 }}>
               <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{message.senderName}</Typography>
               <Typography variant="caption" color="text.secondary">
@@ -212,7 +218,7 @@ function MessagesPanel({ version, groupId }: { version: number; groupId: string 
             </Typography>
           </Card>
         ))}
-        {messages.length === 0 && <Empty>会話ログはまだありません</Empty>}
+        {!loading && messages.length === 0 && <Empty>会話ログはまだありません</Empty>}
       </Stack>
     </Box>
   );
@@ -223,6 +229,7 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const { can } = usePermissions();
 
@@ -240,6 +247,8 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
       setError(null);
     } catch {
       setError("議事録を取得できませんでした");
+    } finally {
+      setLoading(false);
     }
   }, [q, groupId]);
 
@@ -284,8 +293,10 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
       )}
 
       <Stack spacing={1.5}>
-        {minutes.map((minute) => (
-          <Card key={minute.id} sx={{ p: 2 }}>
+        {loading && <ListSkeleton count={3} height={110} />}
+        {!loading &&
+          minutes.map((minute) => (
+            <Card key={minute.id} sx={{ p: 2 }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
               <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                 <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{minute.title}</Typography>
@@ -312,7 +323,7 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
             </Stack>
           </Card>
         ))}
-        {minutes.length === 0 && <Empty>議事録はまだありません</Empty>}
+        {!loading && minutes.length === 0 && <Empty>議事録はまだありません</Empty>}
       </Stack>
 
       <MinuteDialog

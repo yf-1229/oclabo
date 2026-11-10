@@ -28,6 +28,7 @@ import { api } from "./api";
 import { describeError } from "./errors";
 import { LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
+import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
 
@@ -46,6 +47,7 @@ export function FilesPage({
   const [files, setFiles] = useState<Attachment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Attachment | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const input = useRef<HTMLInputElement>(null);
@@ -59,6 +61,8 @@ export function FilesPage({
       setError(null);
     } catch {
       setError("ファイルを取得できませんでした");
+    } finally {
+      setLoading(false);
     }
   }, [query]);
 
@@ -184,8 +188,10 @@ export function FilesPage({
       )}
 
       <Stack spacing={1}>
-        {files.map((file) => (
-          <Card key={file.id} sx={{ p: 1.5 }}>
+        {loading && <ListSkeleton count={4} height={72} />}
+        {!loading &&
+          files.map((file) => (
+            <Card key={file.id} sx={{ p: 1.5 }}>
             <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
               <Checkbox
                 size="small"
@@ -287,7 +293,7 @@ export function FilesPage({
             </Stack>
           </Card>
         ))}
-        {files.length === 0 && <Empty>ファイルはまだありません</Empty>}
+        {!loading && files.length === 0 && <Empty>ファイルはまだありません</Empty>}
       </Stack>
 
       <LabelDialog

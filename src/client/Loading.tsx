@@ -1,4 +1,4 @@
-import { Box, CircularProgress, LinearProgress, Typography } from "@mui/material";
+import { Box, CircularProgress, LinearProgress, Skeleton, Stack, Typography } from "@mui/material";
 import { useSyncExternalStore } from "react";
 import { isBusy, subscribeBusy } from "./busy";
 
@@ -14,6 +14,17 @@ export function Loading({ label = "読み込み中...", size = 28 }: { label?: s
       <CircularProgress size={size} />
       <Typography color="text.secondary">{label}</Typography>
     </Box>
+  );
+}
+
+/** 一覧系ページでデータ取得中に置くスケルトン行。初回取得時だけ表示する。 */
+export function ListSkeleton({ count = 3, height = 72 }: { count?: number; height?: number }) {
+  return (
+    <Stack spacing={1} aria-busy="true" aria-label="読み込み中">
+      {Array.from({ length: count }, (_, index) => (
+        <Skeleton key={index} variant="rounded" height={height} sx={{ borderRadius: 1 }} />
+      ))}
+    </Stack>
   );
 }
 

@@ -18,6 +18,7 @@ import type { Survey, SurveyAnalysis } from "../shared/domain";
 import { inferColumnLabels, type ColumnLabel } from "../shared/labels";
 import { api } from "./api";
 import { describeError } from "./errors";
+import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
 import { SurveyAnalyze } from "./survey/Analyze";
@@ -54,6 +55,7 @@ export function SurveyPage({
   const [addOpen, setAddOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Survey | null>(null);
   const [data, setData] = useState<SurveyData | null>(null);
   const [labels, setLabels] = useState<ColumnLabel[]>([]);
@@ -71,6 +73,8 @@ export function SurveyPage({
       setError(null);
     } catch (caught) {
       setError(describeError(caught, "処理に失敗しました。"));
+    } finally {
+      setLoading(false);
     }
   }, [query]);
 
@@ -317,12 +321,9 @@ export function SurveyPage({
         )
       ) : (
         <>
-          {loadingDetail && (
-            <Typography color="text.secondary" sx={{ mb: 1 }}>
-              読み込み中...
-            </Typography>
-          )}
-          {surveys.length === 0 ? (
+          {loading || loadingDetail ? (
+            <ListSkeleton count={3} height={64} />
+          ) : surveys.length === 0 ? (
             <Empty>まだアンケートがありません。「アンケートを追加」から始められます。</Empty>
           ) : (
             <Stack spacing={1} sx={{ mb: 3 }}>

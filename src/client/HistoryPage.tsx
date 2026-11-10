@@ -10,6 +10,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import type { AuditLog } from "../shared/domain";
 import { api } from "./api";
+import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 
 type HistoryLog = AuditLog & { actorName: string | null };
@@ -40,6 +41,7 @@ function summary(log: HistoryLog) {
 export function HistoryPage({ version }: { version: number }) {
   const [logs, setLogs] = useState<HistoryLog[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -48,6 +50,8 @@ export function HistoryPage({ version }: { version: number }) {
       setError(null);
     } catch {
       setError("履歴を取得できませんでした");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -76,8 +80,10 @@ export function HistoryPage({ version }: { version: number }) {
       )}
 
       <Stack spacing={1}>
-        {logs.map((log) => (
-          <Card key={log.id} sx={{ p: 1.5 }}>
+        {loading && <ListSkeleton count={5} height={68} />}
+        {!loading &&
+          logs.map((log) => (
+            <Card key={log.id} sx={{ p: 1.5 }}>
             <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 1.5 }}>
               <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                 <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
@@ -101,7 +107,7 @@ export function HistoryPage({ version }: { version: number }) {
             </Stack>
           </Card>
         ))}
-        {logs.length === 0 && <Empty>履歴はまだありません</Empty>}
+        {!loading && logs.length === 0 && <Empty>履歴はまだありません</Empty>}
       </Stack>
     </Box>
   );

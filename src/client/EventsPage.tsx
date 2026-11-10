@@ -29,6 +29,7 @@ import { formatDueWithWeekday } from "../shared/time";
 import { api } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { LabelChips, LabelEditor } from "./Labels";
+import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
 
@@ -49,6 +50,7 @@ export function EventsPage({
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Editing>(null);
   const { can } = usePermissions();
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
@@ -65,6 +67,8 @@ export function EventsPage({
       setError(null);
     } catch {
       setError("イベントを取得できませんでした");
+    } finally {
+      setLoading(false);
     }
   }, [query]);
 
@@ -118,7 +122,9 @@ export function EventsPage({
       )}
 
       <Stack spacing={2}>
-        {events.map((event) => {
+        {loading && <ListSkeleton count={3} height={120} />}
+        {!loading &&
+          events.map((event) => {
           const answers = attendance.filter((row) => row.eventId === event.id);
           const mine = answers.find((row) => row.userId === userId);
           const count = (status: AttendanceStatus) =>
@@ -216,7 +222,7 @@ export function EventsPage({
             </Card>
           );
         })}
-        {events.length === 0 && <Empty>イベントはまだありません</Empty>}
+        {!loading && events.length === 0 && <Empty>イベントはまだありません</Empty>}
       </Stack>
 
       <EventDialog

@@ -1,6 +1,7 @@
 import { Alert, Avatar, Box, Button, Chip, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { ListSkeleton } from "../Loading";
 
 type Member = {
   id: string;
@@ -109,7 +110,7 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
         </Alert>
       )}
       {loading ? (
-        <Typography color="text.secondary">読み込み中...</Typography>
+        <ListSkeleton count={5} height={68} />
       ) : (
         <Stack spacing={3}>
           {groups.map((group) => (

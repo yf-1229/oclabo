@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Notification } from "../shared/domain";
 import type { Task } from "../shared/tasks";
 import { api } from "./api";
+import { ListSkeleton } from "./Loading";
 import { Empty } from "./PageHeader";
 import { navigate } from "./router";
 
@@ -39,6 +40,7 @@ export function NotificationsDrawer({
 }) {
   const [items, setItems] = useState<Notification[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -47,11 +49,16 @@ export function NotificationsDrawer({
       onChanged();
     } catch {
       setError("通知を取得できませんでした");
+    } finally {
+      setLoading(false);
     }
   }, [onChanged]);
 
   useEffect(() => {
-    if (open) void load();
+    if (open) {
+      setLoading(true);
+      void load();
+    }
   }, [open, load, version]);
 
   async function markRead(id: string) {
@@ -112,7 +119,13 @@ export function NotificationsDrawer({
           </Typography>
         )}
         <Stack spacing={0} sx={{ py: 0 }}>
-          {items.map((item) => {
+          {loading && (
+            <Box sx={{ p: 1.25 }}>
+              <ListSkeleton count={4} height={56} />
+            </Box>
+          )}
+          {!loading &&
+            items.map((item) => {
             const title = (item.payload as { title?: string }).title;
             return (
               <ButtonBase
@@ -149,7 +162,7 @@ export function NotificationsDrawer({
               </ButtonBase>
             );
           })}
-          {items.length === 0 && <Empty>通知はありません</Empty>}
+          {!loading && items.length === 0 && <Empty>通知はありません</Empty>}
         </Stack>
       </Box>
     </Drawer>

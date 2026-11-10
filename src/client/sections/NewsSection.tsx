@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { News } from "../../shared/domain";
 import { TEXT_LIMITS } from "../../shared/limits";
 import { api } from "../api";
+import { ListSkeleton } from "../Loading";
 import { MarkdownEditor } from "../MarkdownEditor";
 import { Empty } from "../PageHeader";
 import { usePermissions } from "../permissions";
@@ -29,6 +30,7 @@ type Editing = { mode: "create" } | { mode: "edit"; item: News } | null;
 export function NewsSection() {
   const [items, setItems] = useState<News[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Editing>(null);
   const { can } = usePermissions();
 
@@ -39,6 +41,8 @@ export function NewsSection() {
       setError(null);
     } catch {
       setError("お知らせを取得できませんでした");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -89,8 +93,14 @@ export function NewsSection() {
       )}
 
       <Stack spacing={0}>
-        {items.map((item) => (
-          <Card
+        {loading && (
+          <Box sx={{ p: 2, borderBottom: "1px solid", borderColor: "divider" }}>
+            <ListSkeleton count={2} height={72} />
+          </Box>
+        )}
+        {!loading &&
+          items.map((item) => (
+            <Card
             key={item.id}
             sx={{
               p: 2,
@@ -131,7 +141,7 @@ export function NewsSection() {
             </Stack>
           </Card>
         ))}
-        {items.length === 0 && (
+        {!loading && items.length === 0 && (
           <Box sx={{ mt: 1.5 }}>
             <Empty>お知らせはまだありません</Empty>
           </Box>
