@@ -46,11 +46,20 @@ import {
   PRIORITY_LABELS,
   TASK_STATUSES,
   TASK_STATUS_LABELS,
+  compareDuePriority,
   type Priority,
   type Task,
   type TaskStatus,
 } from "../shared/tasks";
-import { formatDue, isOverdue, quickDue, toDateTimeInput } from "../shared/time";
+import {
+  dueDatePart,
+  dueTimePart,
+  formatDue,
+  isOverdue,
+  joinDue,
+  quickDue,
+  weekdayJst,
+} from "../shared/time";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
@@ -103,11 +112,13 @@ export function Board({
   version,
   groupId,
   groupName,
+  currentUserId,
   onOpenFile,
 }: {
   version: number;
   groupId?: string | null;
   groupName?: string;
+  currentUserId?: string | null;
   onOpenFile: (id: string) => void;
 }) {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -398,6 +409,7 @@ export function Board({
               key={status}
               status={status}
               tasks={tasks.filter((task) => task.status === status)}
+              currentUserId={currentUserId}
               files={files.filter((file) => file.status === status)}
               names={names}
               onDrop={move}
@@ -463,6 +475,7 @@ function Column({
   tasks,
   files,
   names,
+  currentUserId,
   onDrop,
   onMove,
   onReorderFile,
@@ -478,6 +491,7 @@ function Column({
   tasks: Task[];
   files: Attachment[];
   names: Record<string, string>;
+  currentUserId?: string | null;
   onDrop: (id: string, status: TaskStatus) => void;
   onMove: (id: string, status: TaskStatus) => void;
   onReorderFile: (id: string, status: TaskStatus, beforeId: string | null) => void;
@@ -492,6 +506,16 @@ function Column({
   const [over, setOver] = useState(false);
   const [dropBefore, setDropBefore] = useState<string | null>(null);
   const { can } = usePermissions();
+
+  // 自分のタスクを一番上に、残りは期限の日時→優先度の順に並べる。
+  const orderedTasks = [...tasks].sort((a, b) => {
+    const mineA = !!currentUserId && a.assigneeIds.includes(currentUserId) ? 0 : 1;
+    const mineB = !!currentUserId && b.assigneeIds.includes(currentUserId) ? 0 : 1;
+    return mineA !== mineB ? mineA - mineB : compareDuePriority(a, b);
+  });
+  const mineIds = new Set(
+    currentUserId ? tasks.filter((task) => task.assigneeIds.includes(currentUserId)).map((task) => task.id) : [],
+  );
 
   return (
     <Box
@@ -551,11 +575,12 @@ function Column({
       </Stack>
 
       <Stack spacing={1} sx={{ overflowY: "auto", minHeight: 8 }}>
-        {tasks.map((task) => (
+        {orderedTasks.map((task) => (
           <TaskCard
             key={task.id}
             task={task}
             assigneeNames={task.assigneeIds.flatMap((id) => names[id] ?? [])}
+            mine={mineIds.has(task.id)}
             onMove={onMove}
             onOpen={onOpen}
             onEdit={onEdit}
@@ -1018,6 +1043,7 @@ function SurveyPickerDialog({
 function TaskCard({
   task,
   assigneeNames,
+  mine,
   onMove,
   onOpen,
   onEdit,
@@ -1025,6 +1051,7 @@ function TaskCard({
 }: {
   task: Task;
   assigneeNames: string[];
+  mine?: boolean;
   onMove: (id: string, status: TaskStatus) => void;
   onOpen: (task: Task) => void;
   onEdit: (task: Task) => void;
@@ -1058,6 +1085,12 @@ function TaskCard({
         transition: "background-color 120ms, opacity 120ms",
         "&:hover": { bgcolor: "action.hover" },
         "&:active": { cursor: canEdit ? "grabbing" : "pointer" },
+        ...(mine && {
+          bgcolor: "action.selected",
+          border: "1px solid",
+          borderColor: "primary.main",
+          "&:hover": { bgcolor: "action.selected" },
+        }),
       }}
     >
       <Stack direction="row" spacing={0.5} sx={{ alignItems: "flex-start" }}>
@@ -1288,7 +1321,7 @@ function TaskDialog({
     setDescription(task?.description ?? "");
     setPriority(task?.priority ?? "medium");
     setStatus(task?.status ?? (state.mode === "create" ? state.status : "todo"));
-    setDueDate(toDateTimeInput(task?.dueDate ?? null));
+    setDueDate(task?.dueDate ?? "");
     setAssigneeIds(task?.assigneeIds ?? []);
     setLabels(task?.labels ?? []);
     setError(null);
@@ -1321,8 +1354,12 @@ function TaskDialog({
     // members は失敗時のフォールバック専用。再取得で一覧を巻き戻さないよう依存に含めない。
   }, [state, groupId]);
 
-  function setQuickDue(kind: "today" | "tomorrow" | "weekend" | "none") {
-    setDueDate(kind === "none" ? "" : quickDue(kind, dueDate));
+  function setQuickDue(kind: "today" | "tomorrow" | "weekend" | "nextweek" | "none") {
+    if (kind === "none") {
+      setDueDate("");
+      return;
+    }
+    setDueDate(joinDue(quickDue(kind), dueTimePart(dueDate)));
   }
 
   function selectRole(role: MemberSummary["role"]) {
@@ -1410,9 +1447,10 @@ function TaskDialog({
             <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", rowGap: 0.75 }}>
               {(
                 [
-                  ["today", "今日"],
-                  ["tomorrow", "明日"],
-                  ["weekend", "今週末"],
+                  ["today", `今日 (${weekdayJst(quickDue("today"))})`],
+                  ["tomorrow", `明日 (${weekdayJst(quickDue("tomorrow"))})`],
+                  ["weekend", `今週末 (${weekdayJst(quickDue("weekend"))})`],
+                  ["nextweek", `来週 (${weekdayJst(quickDue("nextweek"))})`],
                   ["none", "なし"],
                 ] as const
               ).map(([kind, text]) => (
@@ -1432,18 +1470,26 @@ function TaskDialog({
               sx={{ flexWrap: "wrap", gap: 1, alignItems: "center" }}
             >
               <TextField
-                type="datetime-local"
-                value={dueDate}
-                onChange={(event) => setDueDate(event.target.value)}
-                sx={{ ...boxedInput, minWidth: 210 }}
+                type="date"
+                value={dueDatePart(dueDate)}
+                onChange={(event) => setDueDate(joinDue(event.target.value, dueTimePart(dueDate)))}
+                sx={{ ...boxedInput, minWidth: 160 }}
                 slotProps={{
-                  htmlInput: { "aria-label": "期限" },
+                  htmlInput: { "aria-label": "期限日" },
                   input: {
                     startAdornment: (
                       <CalendarTodayIcon sx={{ fontSize: 18, mr: 1, color: "text.secondary" }} />
                     ),
                   },
                 }}
+              />
+              <TextField
+                type="time"
+                value={dueTimePart(dueDate)}
+                onChange={(event) => setDueDate(joinDue(dueDatePart(dueDate), event.target.value))}
+                disabled={!dueDatePart(dueDate)}
+                sx={{ ...boxedInput, minWidth: 120 }}
+                slotProps={{ htmlInput: { "aria-label": "期限の時刻" } }}
               />
               <TextField
                 select
