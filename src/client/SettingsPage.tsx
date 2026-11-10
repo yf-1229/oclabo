@@ -39,6 +39,42 @@ function submissionCount(payload: unknown): number {
   return 0;
 }
 
+/** Tally の回答エントリ一覧を取り出す。 */
+function tallySubmissions(payload: unknown): Record<string, unknown>[] {
+  if (!payload || typeof payload !== "object") return [];
+  const record = payload as Record<string, unknown>;
+  const list = Array.isArray(record.submissions)
+    ? record.submissions
+    : Array.isArray(record.data)
+      ? record.data
+      : [];
+  return list.filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object");
+}
+
+/** 自由回答 (テキスト入力) だけを抽出する。選択肢回答や回答 ID などは表示しない。 */
+function freeTextAnswers(payload: unknown): Array<{ question: string; answer: string }> {
+  const answers: Array<{ question: string; answer: string }> = [];
+  for (const submission of tallySubmissions(payload)) {
+    const responses = Array.isArray(submission.responses) ? (submission.responses as unknown[]) : [];
+    for (const response of responses) {
+      if (!response || typeof response !== "object") continue;
+      const record = response as Record<string, unknown>;
+      if (typeof record.value !== "string") continue;
+      const answer = record.value.trim();
+      if (!answer) continue;
+      const question = record.question as Record<string, unknown> | undefined;
+      const label =
+        typeof question?.label === "string" && question.label
+          ? question.label
+          : typeof record.questionId === "string"
+            ? record.questionId
+            : "";
+      answers.push({ question: label, answer });
+    }
+  }
+  return answers;
+}
+
 export function SettingsPage({
   version,
   role,
@@ -223,25 +259,22 @@ export function SettingsPage({
                 連携を解除
               </Button>
             </Stack>
-            {tally.snapshot && (
-              <Typography
-                component="pre"
-                variant="caption"
-                sx={{
-                  mt: 1.5,
-                  p: 1.5,
-                  bgcolor: "action.hover",
-                  border: "1px solid",
-                  borderColor: "divider",
-                  maxHeight: 240,
-                  overflow: "auto",
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-all",
-                }}
-              >
-                {JSON.stringify(tally.snapshot.payload, null, 2)}
-              </Typography>
-            )}
+            {tally.snapshot &&
+              freeTextAnswers(tally.snapshot.payload).map((entry, index) => (
+                <Box key={index} sx={{ mt: index === 0 ? 1.5 : 1 }}>
+                  {entry.question && (
+                    <Typography variant="caption" color="text.secondary">
+                      {entry.question}
+                    </Typography>
+                  )}
+                  <Typography
+                    variant="body2"
+                    sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+                  >
+                    {entry.answer}
+                  </Typography>
+                </Box>
+              ))}
           </Card>
         )}
 
