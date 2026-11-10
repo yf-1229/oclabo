@@ -192,15 +192,45 @@ export function Board({
   }, [search, tasks]);
 
   async function move(id: string, status: TaskStatus) {
-    await api(`/tasks/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
-    await load();
+    const original = tasks.find((task) => task.id === id);
+    if (!original || original.status === status) return;
+    // 楽観更新: サーバーを待たずに列を移し、結果が戻ってから確定する。
+    setTasks((current) => current.map((task) => (task.id === id ? { ...task, status } : task)));
+    try {
+      const data = await api<{ task: Task }>(`/tasks/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setTasks((current) => current.map((task) => (task.id === data.task.id ? data.task : task)));
+    } catch (err) {
+      setTasks((current) => current.map((task) => (task.id === id ? original : task)));
+      setError(describeError(err, "移動できませんでした"));
+    }
   }
 
   async function reorderFile(id: string, status: TaskStatus, beforeId: string | null) {
     const column = files.filter((file) => file.status === status && file.id !== id).map((file) => file.id);
     const ids = reorderIds(column, id, beforeId);
-    await api("/files/order", { method: "PATCH", body: JSON.stringify({ status, ids }) });
-    await load();
+    const previous = files;
+    const byId = new Map(files.map((file) => [file.id, file] as const));
+    const moved = byId.get(id);
+    if (moved) {
+      // 楽観更新: 対象列だけ新しい順序に組み替える。他列の並びは変えない。
+      const segment = ids.map((fileId) => {
+        const file = byId.get(fileId);
+        return fileId === id && file ? { ...file, status } : file;
+      });
+      setFiles((current) => [
+        ...current.filter((file) => file.status !== status && file.id !== id),
+        ...segment.filter((file): file is Attachment => !!file),
+      ]);
+    }
+    try {
+      await api("/files/order", { method: "PATCH", body: JSON.stringify({ status, ids }) });
+    } catch {
+      setFiles(previous);
+      setError("並べ替えを保存できませんでした");
+    }
   }
 
   async function removeFile(id: string) {

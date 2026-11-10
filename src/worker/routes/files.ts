@@ -283,11 +283,20 @@ fileRoutes.patch("/order", async (c) => {
     }
   }
   const now = new Date();
-  for (const [index, id] of parsed.data.ids.entries()) {
-    await db
+  // 1 枚ずつ UPDATE すると列の枚数 × DB 往復がかかるため、batch にまとめる。
+  // D1 は 1 バッチ 100 ステートメントまでなので分割する。
+  const updates = parsed.data.ids.map((id, index) =>
+    db
       .update(attachments)
       .set({ position: index, status: parsed.data.status, updatedAt: now })
-      .where(and(eq(attachments.id, id), isNull(attachments.deletedAt)));
+      .where(and(eq(attachments.id, id), isNull(attachments.deletedAt)))
+  );
+  for (let start = 0; start < updates.length; start += 100) {
+    const chunk = updates.slice(start, start + 100) as [
+      typeof updates[number],
+      ...typeof updates[number][],
+    ];
+    await db.batch(chunk);
   }
   await broadcast(c.env, { entity: "attachment", id: "order", action: "update" });
   return c.body(null, 204);
