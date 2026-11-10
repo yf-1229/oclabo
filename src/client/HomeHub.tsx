@@ -11,7 +11,7 @@ import {
   type SessionUser,
   type Task,
 } from "../shared/tasks";
-import { formatDue, isOverdue } from "../shared/time";
+import { formatDueWithWeekday, isOverdue } from "../shared/time";
 import { api } from "./api";
 import { LabelChips } from "./Labels";
 import { GroupSection } from "./sections/GroupSection";
@@ -251,7 +251,7 @@ function HomeDashboard({
                   <Chip
                     size="small"
                     variant="outlined"
-                    label={formatDue(task.dueDate)}
+                    label={formatDueWithWeekday(task.dueDate)}
                     sx={{
                       color: late ? "error.main" : "text.secondary",
                       borderColor: late ? "error.main" : "divider",

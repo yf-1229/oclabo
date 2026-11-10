@@ -51,16 +51,9 @@ import {
   type Task,
   type TaskStatus,
 } from "../shared/tasks";
-import {
-  dueDatePart,
-  dueTimePart,
-  formatDue,
-  isOverdue,
-  joinDue,
-  quickDue,
-  weekdayJst,
-} from "../shared/time";
+import { formatDueWithWeekday, isOverdue, toDateTimeInput } from "../shared/time";
 import { api } from "./api";
+import { DateTimeField } from "./DateTimeField";
 import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
@@ -1122,7 +1115,7 @@ function TaskCard({
                   fontWeight: overdue ? 600 : 400,
                 }}
               >
-                {formatDue(task.dueDate)}
+                {formatDueWithWeekday(task.dueDate)}
               </Typography>
             )}
             <Typography variant="caption" color="text.secondary">
@@ -1258,7 +1251,7 @@ function TaskDetailDialog({
               />
             )}
             {task?.dueDate && (
-              <Chip size="small" icon={<CalendarTodayIcon />} label={formatDue(task.dueDate)} />
+              <Chip size="small" icon={<CalendarTodayIcon />} label={formatDueWithWeekday(task.dueDate)} />
             )}
             <Chip
               size="small"
@@ -1354,14 +1347,6 @@ function TaskDialog({
     // members は失敗時のフォールバック専用。再取得で一覧を巻き戻さないよう依存に含めない。
   }, [state, groupId]);
 
-  function setQuickDue(kind: "today" | "tomorrow" | "weekend" | "nextweek" | "none") {
-    if (kind === "none") {
-      setDueDate("");
-      return;
-    }
-    setDueDate(joinDue(quickDue(kind), dueTimePart(dueDate)));
-  }
-
   function selectRole(role: MemberSummary["role"]) {
     setAssigneeIds(candidates.filter((member) => member.role === role).map((member) => member.id));
   }
@@ -1444,52 +1429,17 @@ function TaskDialog({
 
             <Divider />
 
-            <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", rowGap: 0.75 }}>
-              {(
-                [
-                  ["today", `今日 (${weekdayJst(quickDue("today"))})`],
-                  ["tomorrow", `明日 (${weekdayJst(quickDue("tomorrow"))})`],
-                  ["weekend", `今週末 (${weekdayJst(quickDue("weekend"))})`],
-                  ["nextweek", `来週 (${weekdayJst(quickDue("nextweek"))})`],
-                  ["none", "なし"],
-                ] as const
-              ).map(([kind, text]) => (
-                <Chip
-                  key={kind}
-                  size="small"
-                  variant="outlined"
-                  label={text}
-                  onClick={() => setQuickDue(kind)}
-                  sx={{ borderColor: "divider" }}
-                />
-              ))}
-            </Stack>
-
             <Stack
               direction="row"
               sx={{ flexWrap: "wrap", gap: 1, alignItems: "center" }}
             >
-              <TextField
-                type="date"
-                value={dueDatePart(dueDate)}
-                onChange={(event) => setDueDate(joinDue(event.target.value, dueTimePart(dueDate)))}
-                sx={{ ...boxedInput, minWidth: 160 }}
-                slotProps={{
-                  htmlInput: { "aria-label": "期限日" },
-                  input: {
-                    startAdornment: (
-                      <CalendarTodayIcon sx={{ fontSize: 18, mr: 1, color: "text.secondary" }} />
-                    ),
-                  },
-                }}
-              />
-              <TextField
-                type="time"
-                value={dueTimePart(dueDate)}
-                onChange={(event) => setDueDate(joinDue(dueDatePart(dueDate), event.target.value))}
-                disabled={!dueDatePart(dueDate)}
-                sx={{ ...boxedInput, minWidth: 120 }}
-                slotProps={{ htmlInput: { "aria-label": "期限の時刻" } }}
+              <DateTimeField
+                value={dueDate}
+                onChange={setDueDate}
+                label="期限"
+                quick
+                clearable
+                boxed
               />
               <TextField
                 select

@@ -21,6 +21,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Decision } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { api } from "./api";
+import { DateTimeField } from "./DateTimeField";
+import { formatDueWithWeekday } from "../shared/time";
 import { LabelChips, LabelEditor } from "./Labels";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
@@ -111,7 +113,7 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
                     <Chip size="small" label="ピン留め" sx={{ height: 20, fontSize: 11 }} />
                   )}
                   <Typography variant="caption" color="text.secondary">
-                    {decision.decidedAt}
+                    {formatDueWithWeekday(decision.decidedAt)}
                   </Typography>
                 </Stack>
                 {decision.body && (
@@ -249,13 +251,13 @@ function DecisionDialog({
               autoFocus
               fullWidth
             />
-            <TextField
+            <DateTimeField
               label="決定日"
-              type="date"
               value={decidedAt}
-              onChange={(event) => setDecidedAt(event.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
-              fullWidth
+              onChange={setDecidedAt}
+              dateOnly
+              quick
+              required
             />
             <TextField
               label="内容 (markdown)"
