@@ -69,7 +69,12 @@ export const theme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         html: { WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale" },
-        body: { backgroundColor: "var(--mui-palette-background-default, #F3F2EB)" },
+        body: {
+          backgroundColor: "var(--mui-palette-background-default, #F3F2EB)",
+          // どの画面でもテキスト選択・コピーが必ずできるようにする。
+          userSelect: "text",
+          WebkitTouchCallout: "default",
+        },
         "::selection": { backgroundColor: "rgba(23, 23, 15, 0.14)" },
         "@media (prefers-reduced-motion: reduce)": {
           "*, *::before, *::after": {
