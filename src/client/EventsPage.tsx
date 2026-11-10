@@ -28,6 +28,7 @@ import {
 import { formatDueWithWeekday } from "../shared/time";
 import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
+import { LinkifyText } from "./LinkifyText";
 import { LabelChips, LabelEditor } from "./Labels";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
@@ -166,7 +167,7 @@ export function EventsPage({
                       variant="body2"
                       sx={{ mt: 1, whiteSpace: "pre-wrap", lineHeight: 1.7 }}
                     >
-                      {event.description}
+                      <LinkifyText text={event.description} />
                     </Typography>
                   )}
                   {event.labels.length > 0 && (

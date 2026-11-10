@@ -1,8 +1,8 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, like, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { recordAudit, currentRow } from "../audit";
 import { getDb } from "../db/client";
-import { surveys, surveyAnalyses, surveyFeedback, tallySnapshots } from "../db/schema";
+import { attachments, surveys, surveyAnalyses, surveyFeedback, tallySnapshots } from "../db/schema";
 import { canAccessGroup, parseGroupId } from "../groups";
 import { requireUser } from "../middleware";
 import { can } from "../permissions";
@@ -635,4 +635,121 @@ surveyRoutes.delete("/:id", async (c) => {
   await recordAudit(db, c.get("user").id, "delete", "survey", id, before, null);
   await broadcast(c.env, { entity: "survey", id, action: "delete" });
   return c.body(null, 204);
+});
+
+// ---------------------------------------------------------------------------
+// 共有リンク (アンケート結果へのボードカード)。URL は Worker 側で組み立てるので
+// checkUrl (外部リンクの検証) ではなく、自分の発行したURLであることを前提に保存する。
+// ---------------------------------------------------------------------------
+
+/** アプリ自身の公開 URL。パスの生成は Worker 側に一本化する。 */
+function appOrigin(c: { env: App["Bindings"]; req: { url: string } }) {
+  const configured = c.env.BETTER_AUTH_URL;
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // fall through
+    }
+  }
+  return new URL(c.req.url).origin;
+}
+
+/** グループのボードに置かれたアンケートへのリンクを取り出す。 */
+async function surveyShareLinks(
+  db: ReturnType<typeof getDb>,
+  groupId: string,
+  surveyId: string,
+) {
+  return db
+    .select()
+    .from(attachments)
+    .where(
+      and(
+        eq(attachments.groupId, groupId),
+        like(attachments.url, `%?survey=${surveyId}`),
+        isNull(attachments.deletedAt),
+      ),
+    );
+}
+
+surveyRoutes.post("/:id/share", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const body = await c.req.json().catch(() => null);
+  const groupId = parseGroupId((body as { groupId?: unknown } | null)?.groupId);
+  if (!groupId) return c.json({ error: "group_required" }, 400);
+
+  const { error, row } = await accessibleSurvey(db, c.get("user"), id);
+  if (error) return c.json({ error }, error === "not_found" ? 404 : 403);
+  if (row!.groupId !== groupId) return c.json({ error: "forbidden" }, 403);
+  if (!(await can(db, c.get("user"), groupId, "file.upload"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const url = `${appOrigin(c)}/groups/${groupId}?survey=${row!.id}`;
+  const [existing] = await db
+    .select()
+    .from(attachments)
+    .where(and(eq(attachments.groupId, groupId), eq(attachments.url, url), isNull(attachments.deletedAt)))
+    .limit(1);
+  if (existing) return c.json({ attachmentId: existing.id, url, shared: true });
+
+  const [position] = await db
+    .select({ value: sql<number>`coalesce(max(${attachments.position}), -1)` })
+    .from(attachments)
+    .where(and(eq(attachments.status, "todo"), isNull(attachments.deletedAt)));
+
+  const now = new Date();
+  const attachmentId = crypto.randomUUID();
+  const [created] = await db
+    .insert(attachments)
+    .values({
+      id: attachmentId,
+      r2Key: "",
+      filename: row!.title,
+      contentType: "text/uri-list",
+      size: 0,
+      labels: JSON.stringify(["アンケート"]),
+      suggestedLabels: "[]",
+      bodyMarkdown: null,
+      status: "todo",
+      url,
+      position: Number(position?.value ?? -1) + 1,
+      groupId,
+      uploadedBy: c.get("user").id,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+
+  await recordAudit(db, c.get("user").id, "create", "attachment", attachmentId, null, created);
+  await broadcast(c.env, { entity: "attachment", id: attachmentId, action: "create" });
+  return c.json({ attachmentId, url, shared: true }, 201);
+});
+
+surveyRoutes.delete("/:id/share", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const groupId = parseGroupId(c.req.query("groupId"));
+  if (!groupId) return c.json({ error: "group_required" }, 400);
+
+  const { error, row } = await accessibleSurvey(db, c.get("user"), id);
+  if (error) return c.json({ error }, error === "not_found" ? 404 : 403);
+  if (row!.groupId !== groupId) return c.json({ error: "forbidden" }, 403);
+  if (!(await can(db, c.get("user"), groupId, "file.delete"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const links = await surveyShareLinks(db, groupId, id);
+  for (const link of links) {
+    const before = await currentRow(db, "attachment", link.id);
+    await db
+      .update(attachments)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(attachments.id, link.id), isNull(attachments.deletedAt)));
+    await recordAudit(db, c.get("user").id, "delete", "attachment", link.id, before, null);
+    await broadcast(c.env, { entity: "attachment", id: link.id, action: "delete" });
+  }
+  return c.json({ shared: false, removed: links.length });
 });

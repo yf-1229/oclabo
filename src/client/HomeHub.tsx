@@ -127,13 +127,14 @@ export function HomeHub({
         {tab === "home" && <HomeDashboard user={user} tasks={tasks} loading={tasksLoading} />}
         {tab === "groups" && <GroupSection role={user.role} />}
         {tab === "members" && <MemberSection currentUserId={user.id} />}
-        {tab === "personal" && <PersonalSettingsPage user={user} onUserChanged={onUserChanged} />}
+        {tab === "personal" && (
+          <PersonalSettingsPage user={user} version={version} onUserChanged={onUserChanged} />
+        )}
         {tab === "settings" && (
           <SettingsPage
             version={version}
             role={user.role}
             showExport={false}
-            showTally
             showGlobalPermissions={user.role === "owner"}
           />
         )}

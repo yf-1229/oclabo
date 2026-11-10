@@ -59,6 +59,7 @@ import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
+import { LinkifyText } from "./LinkifyText";
 import { LinkFavicon } from "./LinkFavicon";
 import { PageHeader } from "./PageHeader";
 import { boxedInput as sharedBoxedInput, PropertyGrid } from "./PropertyGrid";
@@ -297,23 +298,37 @@ export function Board({
     }
   }
 
-  async function addSurveyToBoard(survey: Survey) {
+  /** 共有リンク (アンケート結果ヘのカード) をボードに置く。URL は Worker 側で作られる。 */
+  async function shareSurvey(survey: Survey) {
     setSurveyDialog(false);
+    setError(null);
+    setNotice(null);
     try {
-      await api("/files/link", {
-        method: "POST",
-        body: JSON.stringify({
-          title: survey.title,
-          url: `${location.origin}/groups/${groupId}?survey=${survey.id}`,
-          status: "todo" as TaskStatus,
-          labels: ["アンケート"],
-          groupId,
-        }),
-      });
-      setNotice(`「${survey.title}」をボードに追加しました`);
+      const result = await api<{ attachmentId: string; url: string; shared: boolean }>(
+        `/surveys/${survey.id}/share`,
+        { method: "POST", body: JSON.stringify({ groupId }) },
+      );
+      setNotice(`「${survey.title}」をボードに共有しました`);
+      if (!result.shared) return;
       await load();
     } catch (err) {
-      setError(describeError(err, "アンケートをボードに追加できませんでした"));
+      setError(describeError(err, "アンケートを共有できませんでした"));
+    }
+  }
+
+  /** 共有を停止して、ボードからリンクカードを外す。 */
+  async function unshareSurvey(survey: Survey) {
+    setSurveyDialog(false);
+    setError(null);
+    setNotice(null);
+    try {
+      await api(`/surveys/${survey.id}/share?groupId=${encodeURIComponent(groupId ?? "")}`, {
+        method: "DELETE",
+      });
+      setNotice(`「${survey.title}」の共有を停止しました`);
+      await load();
+    } catch (err) {
+      setError(describeError(err, "共有を停止できませんでした"));
     }
   }
 
@@ -322,6 +337,13 @@ export function Board({
   const canCreateTask = can("task.create");
   const canUploadFile = can("file.upload");
   const canAddSurvey = canUploadFile && !!groupId;
+
+  // ボードに既に共有リンクが置かれているアンケート (?survey= の宛先)。
+  const sharedSurveyIds = new Set(
+    files
+      .map((file) => file.url?.split("?survey=")[1] ?? null)
+      .filter((value): value is string => !!value),
+  );
 
   const addAction =
     canCreateTask || canUploadFile ? (
@@ -504,8 +526,15 @@ export function Board({
         open={surveyDialog}
         loading={surveyLoading}
         surveys={surveys}
+        sharedIds={sharedSurveyIds}
+        canUnshare={can("file.delete")}
         onClose={() => setSurveyDialog(false)}
-        onSelect={addSurveyToBoard}
+        onSelect={(survey) => void shareSurvey(survey)}
+        onUnshare={(survey) => {
+          if (confirm(`「${survey.title}」の共有を停止しますか?ボードからカードが消えます。`)) {
+            void unshareSurvey(survey);
+          }
+        }}
       />
     </Box>
   );
@@ -1021,14 +1050,20 @@ function SurveyPickerDialog({
   open,
   loading,
   surveys,
+  sharedIds,
+  canUnshare,
   onClose,
   onSelect,
+  onUnshare,
 }: {
   open: boolean;
   loading: boolean;
   surveys: Survey[];
+  sharedIds: Set<string>;
+  canUnshare: boolean;
   onClose: () => void;
   onSelect: (survey: Survey) => void;
+  onUnshare: (survey: Survey) => void;
 }) {
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
@@ -1045,30 +1080,54 @@ function SurveyPickerDialog({
           選ぶと、そのアンケート結果へのリンクがボードに追加されます。
         </Typography>
         <Stack spacing={1}>
-          {surveys.map((survey) => (
-            <Card
-              key={survey.id}
-              onClick={() => onSelect(survey)}
-              sx={{
-                p: 1.5,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: 1.5,
-                "&:hover": { bgcolor: "action.hover" },
-              }}
-            >
-              <BallotOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} />
-              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                <Typography sx={{ fontSize: 14, fontWeight: 600, wordBreak: "break-word" }}>
-                  {survey.title}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
-                  {survey.rowCount}行・{survey.columns.length}列・{survey.fileName}
-                </Typography>
-              </Box>
-            </Card>
-          ))}
+          {surveys.map((survey) => {
+            const shared = sharedIds.has(survey.id);
+            return (
+              <Card
+                key={survey.id}
+                onClick={shared ? undefined : () => onSelect(survey)}
+                sx={{
+                  p: 1.5,
+                  cursor: shared ? "default" : "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1.5,
+                  "&:hover": shared ? undefined : { bgcolor: "action.hover" },
+                }}
+              >
+                <BallotOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} />
+                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                  <Typography sx={{ fontSize: 14, fontWeight: 600, wordBreak: "break-word" }}>
+                    {survey.title}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+                    {survey.rowCount}行・{survey.columns.length}列・{survey.fileName}
+                  </Typography>
+                </Box>
+                {shared ? (
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexShrink: 0 }}>
+                    <Chip size="small" color="primary" variant="outlined" label="共有中" />
+                    {canUnshare && (
+                      <Button
+                        size="small"
+                        color="error"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onUnshare(survey);
+                        }}
+                      >
+                        共有停止
+                      </Button>
+                    )}
+                  </Stack>
+                ) : (
+                  <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
+                    タップで共有
+                  </Typography>
+                )}
+              </Card>
+            );
+          })}
           {surveys.length === 0 && (
             <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
               {loading ? "読み込み中..." : "アンケートがありません。「要素」タブからCSVをアップロードできます。"}
@@ -1270,7 +1329,11 @@ function TaskDetailDialog({
             color={task?.description ? "text.primary" : "text.secondary"}
             sx={{ whiteSpace: "pre-wrap", lineHeight: 1.7 }}
           >
-            {task?.description || "詳細はありません"}
+            {task?.description ? (
+              <LinkifyText text={task.description} />
+            ) : (
+              "詳細はありません"
+            )}
           </Typography>
           {task && task.labels.length > 0 && <LabelChips labels={task.labels} />}
           <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>

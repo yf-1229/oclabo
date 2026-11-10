@@ -23,6 +23,7 @@ import { TEXT_LIMITS } from "../shared/limits";
 import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { formatDueWithWeekday } from "../shared/time";
+import { LinkifyText } from "./LinkifyText";
 import { LabelChips, LabelEditor } from "./Labels";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
@@ -134,7 +135,7 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
                     variant="body2"
                     sx={{ mt: 1, whiteSpace: "pre-wrap", lineHeight: 1.7 }}
                   >
-                    {decision.body}
+                    <LinkifyText text={decision.body} />
                   </Typography>
                 )}
                 {decision.labels.length > 0 && (

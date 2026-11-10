@@ -20,6 +20,7 @@ import type { Event as CalendarEvent, Minute } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
+import { LinkifyText } from "./LinkifyText";
 import { ListSkeleton } from "./Loading";
 import { formatDueWithWeekday } from "../shared/time";
 import { Empty, PageHeader } from "./PageHeader";
@@ -131,7 +132,7 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
                   variant="body2"
                   sx={{ mt: 1, whiteSpace: "pre-wrap", lineHeight: 1.7 }}
                 >
-                  {minute.bodyMarkdown}
+                  <LinkifyText text={minute.bodyMarkdown} />
                 </Typography>
                 {minute.url && (
                   <Button

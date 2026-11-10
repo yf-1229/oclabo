@@ -18,6 +18,7 @@ import type { Survey, SurveyAnalysis } from "../shared/domain";
 import { inferColumnLabels, type ColumnLabel } from "../shared/labels";
 import { api, cacheGet } from "./api";
 import { describeError } from "./errors";
+import { LinkifyText } from "./LinkifyText";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
@@ -279,7 +280,7 @@ export function SurveyPage({
                             color="text.secondary"
                             sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
                           >
-                            {analysis.memo}
+                            <LinkifyText text={analysis.memo} />
                           </Typography>
                         )}
                       </Box>

@@ -18,12 +18,15 @@ import type { SessionUser } from "../shared/tasks";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { PageHeader } from "./PageHeader";
+import { TallyCard } from "./TallyCard";
 
 export function PersonalSettingsPage({
   user,
+  version = 0,
   onUserChanged,
 }: {
   user: SessionUser;
+  version?: number;
   onUserChanged: (user: SessionUser) => void;
 }) {
   const [name, setName] = useState(user.name);
@@ -129,6 +132,8 @@ export function PersonalSettingsPage({
             sx={{ maxWidth: 360, mt: 1.5 }}
           />
         </Card>
+
+        <TallyCard version={version} />
 
         <Card sx={{ p: 2 }}>
           <FormControlLabel
