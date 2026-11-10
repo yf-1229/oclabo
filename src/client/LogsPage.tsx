@@ -22,6 +22,8 @@ import type {
 } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { api } from "./api";
+import { DateTimeField } from "./DateTimeField";
+import { formatDueWithWeekday } from "../shared/time";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
 import { Segmented } from "./Segmented";
@@ -288,7 +290,7 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
               <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                 <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{minute.title}</Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {minute.heldAt}
+                  {formatDueWithWeekday(minute.heldAt)}
                   {minute.eventId ? ` / ${eventNames[minute.eventId] ?? "イベント"}` : ""}
                 </Typography>
                 <Typography
@@ -408,14 +410,7 @@ function MinuteDialog({
               fullWidth
             />
             <Stack direction="row" spacing={1.5}>
-              <TextField
-                label="開催日"
-                type="date"
-                value={heldAt}
-                onChange={(event) => setHeldAt(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }}
-                fullWidth
-              />
+              <DateTimeField label="開催日" value={heldAt} onChange={setHeldAt} dateOnly quick required />
               <TextField
                 select
                 label="イベント"

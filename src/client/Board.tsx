@@ -46,11 +46,12 @@ import {
   PRIORITY_LABELS,
   TASK_STATUSES,
   TASK_STATUS_LABELS,
+  compareDuePriority,
   type Priority,
   type Task,
   type TaskStatus,
 } from "../shared/tasks";
-import { formatDue, isOverdue, toDateTimeInput } from "../shared/time";
+import { formatDueWithWeekday, isOverdue, toDateTimeInput } from "../shared/time";
 import { api } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { describeError } from "./errors";
@@ -104,11 +105,13 @@ export function Board({
   version,
   groupId,
   groupName,
+  currentUserId,
   onOpenFile,
 }: {
   version: number;
   groupId?: string | null;
   groupName?: string;
+  currentUserId?: string | null;
   onOpenFile: (id: string) => void;
 }) {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -399,6 +402,7 @@ export function Board({
               key={status}
               status={status}
               tasks={tasks.filter((task) => task.status === status)}
+              currentUserId={currentUserId}
               files={files.filter((file) => file.status === status)}
               names={names}
               onDrop={move}
@@ -464,6 +468,7 @@ function Column({
   tasks,
   files,
   names,
+  currentUserId,
   onDrop,
   onMove,
   onReorderFile,
@@ -479,6 +484,7 @@ function Column({
   tasks: Task[];
   files: Attachment[];
   names: Record<string, string>;
+  currentUserId?: string | null;
   onDrop: (id: string, status: TaskStatus) => void;
   onMove: (id: string, status: TaskStatus) => void;
   onReorderFile: (id: string, status: TaskStatus, beforeId: string | null) => void;
@@ -493,6 +499,16 @@ function Column({
   const [over, setOver] = useState(false);
   const [dropBefore, setDropBefore] = useState<string | null>(null);
   const { can } = usePermissions();
+
+  // 自分のタスクを一番上に、残りは期限の日時→優先度の順に並べる。
+  const orderedTasks = [...tasks].sort((a, b) => {
+    const mineA = !!currentUserId && a.assigneeIds.includes(currentUserId) ? 0 : 1;
+    const mineB = !!currentUserId && b.assigneeIds.includes(currentUserId) ? 0 : 1;
+    return mineA !== mineB ? mineA - mineB : compareDuePriority(a, b);
+  });
+  const mineIds = new Set(
+    currentUserId ? tasks.filter((task) => task.assigneeIds.includes(currentUserId)).map((task) => task.id) : [],
+  );
 
   return (
     <Box
@@ -552,11 +568,12 @@ function Column({
       </Stack>
 
       <Stack spacing={1} sx={{ overflowY: "auto", minHeight: 8 }}>
-        {tasks.map((task) => (
+        {orderedTasks.map((task) => (
           <TaskCard
             key={task.id}
             task={task}
             assigneeNames={task.assigneeIds.flatMap((id) => names[id] ?? [])}
+            mine={mineIds.has(task.id)}
             onMove={onMove}
             onOpen={onOpen}
             onEdit={onEdit}
@@ -1019,6 +1036,7 @@ function SurveyPickerDialog({
 function TaskCard({
   task,
   assigneeNames,
+  mine,
   onMove,
   onOpen,
   onEdit,
@@ -1026,6 +1044,7 @@ function TaskCard({
 }: {
   task: Task;
   assigneeNames: string[];
+  mine?: boolean;
   onMove: (id: string, status: TaskStatus) => void;
   onOpen: (task: Task) => void;
   onEdit: (task: Task) => void;
@@ -1059,6 +1078,12 @@ function TaskCard({
         transition: "background-color 120ms, opacity 120ms",
         "&:hover": { bgcolor: "action.hover" },
         "&:active": { cursor: canEdit ? "grabbing" : "pointer" },
+        ...(mine && {
+          bgcolor: "action.selected",
+          border: "1px solid",
+          borderColor: "primary.main",
+          "&:hover": { bgcolor: "action.selected" },
+        }),
       }}
     >
       <Stack direction="row" spacing={0.5} sx={{ alignItems: "flex-start" }}>
@@ -1090,7 +1115,7 @@ function TaskCard({
                   fontWeight: overdue ? 600 : 400,
                 }}
               >
-                {formatDue(task.dueDate)}
+                {formatDueWithWeekday(task.dueDate)}
               </Typography>
             )}
             <Typography variant="caption" color="text.secondary">
@@ -1226,7 +1251,7 @@ function TaskDetailDialog({
               />
             )}
             {task?.dueDate && (
-              <Chip size="small" icon={<CalendarTodayIcon />} label={formatDue(task.dueDate)} />
+              <Chip size="small" icon={<CalendarTodayIcon />} label={formatDueWithWeekday(task.dueDate)} />
             )}
             <Chip
               size="small"
@@ -1289,7 +1314,7 @@ function TaskDialog({
     setDescription(task?.description ?? "");
     setPriority(task?.priority ?? "medium");
     setStatus(task?.status ?? (state.mode === "create" ? state.status : "todo"));
-    setDueDate(toDateTimeInput(task?.dueDate ?? null));
+    setDueDate(task?.dueDate ?? "");
     setAssigneeIds(task?.assigneeIds ?? []);
     setLabels(task?.labels ?? []);
     setError(null);

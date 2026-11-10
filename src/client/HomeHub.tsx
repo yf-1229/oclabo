@@ -4,8 +4,14 @@ import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { Alert, Box, Chip, Skeleton, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
-import { PRIORITY_LABELS, TASK_STATUS_LABELS, type SessionUser, type Task } from "../shared/tasks";
-import { formatDue, isOverdue } from "../shared/time";
+import {
+  PRIORITY_LABELS,
+  TASK_STATUS_LABELS,
+  compareDuePriority,
+  type SessionUser,
+  type Task,
+} from "../shared/tasks";
+import { formatDueWithWeekday, isOverdue } from "../shared/time";
 import { api } from "./api";
 import { LabelChips } from "./Labels";
 import { GroupSection } from "./sections/GroupSection";
@@ -142,7 +148,7 @@ function HomeDashboard({
   const mine = tasks.filter((task) => task.assigneeIds.includes(user.id));
   const myTasks = mine
     .filter((task) => task.status !== "done")
-    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
+    .sort(compareDuePriority);
   const overdue = myTasks.filter((task) => isOverdue(task.dueDate)).length;
 
   const stats = [
@@ -245,7 +251,7 @@ function HomeDashboard({
                   <Chip
                     size="small"
                     variant="outlined"
-                    label={formatDue(task.dueDate)}
+                    label={formatDueWithWeekday(task.dueDate)}
                     sx={{
                       color: late ? "error.main" : "text.secondary",
                       borderColor: late ? "error.main" : "divider",

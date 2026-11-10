@@ -241,7 +241,7 @@ export function GroupView({
           ) : (
             <>
               {tab === "board" && (
-                <Board version={version} groupId={groupId} groupName={group?.name} onOpenFile={setFileId} />
+                <Board version={version} groupId={groupId} groupName={group?.name} currentUserId={userId} onOpenFile={setFileId} />
               )}
               {tab === "decisions" && <DecisionsPage version={version} groupId={groupId} />}
               {tab === "events" && <EventsPage version={version} userId={userId} groupId={groupId} />}

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { compareDuePriority, type Task } from "../src/shared/tasks";
 import { formatDue, formatDueWithWeekday, isOverdue, nowJst, quickDue, toDateTimeInput, weekdayJst } from "../src/shared/time";
 
 describe("nowJst", () => {
@@ -74,5 +75,42 @@ describe("quickDue", () => {
 
   test("来週は 7 日後", () => {
     expect(quickDue("nextweek", "", "2026-11-08T09:00")).toBe("2026-11-15T18:00");
+  });
+});
+
+const makeTask = (dueDate: string | null, priority: "high" | "medium" | "low") =>
+  ({
+    id: dueDate ?? priority,
+    title: "",
+    description: null,
+    status: "todo",
+    priority,
+    dueDate,
+    assigneeIds: [],
+    position: 0,
+    labels: [],
+    groupId: null,
+    createdBy: null,
+    createdAt: "",
+    updatedAt: "",
+    deletedAt: null,
+  }) as Task;
+
+describe("compareDuePriority", () => {
+  test("期限の日時で比較する (なしは最後)", () => {
+    expect(
+      compareDuePriority(makeTask("2026-11-09T10:00", "low"), makeTask("2026-11-08T18:00", "high")),
+    ).toBeGreaterThan(0);
+    expect(compareDuePriority(makeTask(null, "high"), makeTask("2026-11-08T18:00", "low"))).toBeGreaterThan(0);
+  });
+
+  test("期限が同じなら優先度で比較する", () => {
+    expect(
+      compareDuePriority(makeTask("2026-11-08T18:00", "high"), makeTask("2026-11-08T18:00", "low")),
+    ).toBeLessThan(0);
+    expect(
+      compareDuePriority(makeTask("2026-11-08T18:00", "low"), makeTask("2026-11-08T18:00", "high")),
+    ).toBeGreaterThan(0);
+    expect(compareDuePriority(makeTask(null, "medium"), makeTask(null, "medium"))).toBe(0);
   });
 });

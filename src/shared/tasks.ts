@@ -35,6 +35,15 @@ export type Task = {
   deletedAt: string | null;
 };
 
+const PRIORITY_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
+
+/** 期限の日時 (なしは最後)、次に優先度で比較する。 */
+export function compareDuePriority(a: Task, b: Task): number {
+  const due = (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999");
+  if (due !== 0) return due;
+  return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
+}
+
 export type AppRole = "owner" | "facilitator" | "member" | "guest";
 
 export type SessionUser = {

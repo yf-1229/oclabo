@@ -28,6 +28,7 @@ export function DateTimeField({
   clearable = false,
   required = false,
   boxed = false,
+  dateOnly = false,
   minWidth = 210,
 }: {
   value: string;
@@ -37,6 +38,8 @@ export function DateTimeField({
   clearable?: boolean;
   required?: boolean;
   boxed?: boolean;
+  /** 値を日付のみ (YYYY-MM-DD) にする。時刻入力を隠し、クイック候補も日付を返す。 */
+  dateOnly?: boolean;
   minWidth?: number;
 }) {
   const date = value.slice(0, 10);
@@ -54,7 +57,13 @@ export function DateTimeField({
 
   function combine(nextDate: string, nextTime: string) {
     if (!nextDate) return "";
+    if (dateOnly) return nextDate;
     return `${nextDate}T${nextTime || "23:59"}`;
+  }
+
+  function applyQuick(kind: (typeof QUICK_OPTIONS)[number][0]) {
+    const next = quickDue(kind, value);
+    onChange(dateOnly ? next.slice(0, 10) : next);
   }
 
   return (
@@ -67,7 +76,7 @@ export function DateTimeField({
               size="small"
               variant="outlined"
               label={text}
-              onClick={() => onChange(quickDue(kind, value))}
+              onClick={() => applyQuick(kind)}
               sx={{ borderColor: "divider" }}
             />
           ))}
@@ -100,10 +109,11 @@ export function DateTimeField({
           required={required}
           sx={{ ...inputSx, flex: 1 }}
         />
-        <TextField
-          type="time"
-          value={time}
-          onChange={(event) => onChange(combine(date, event.target.value))}
+        {!dateOnly && (
+          <TextField
+            type="time"
+            value={time}
+            onChange={(event) => onChange(combine(date, event.target.value))}
           slotProps={{
             htmlInput: { "aria-label": `${label ?? "日付"}の時刻` },
             input: {
@@ -112,8 +122,9 @@ export function DateTimeField({
               ),
             },
           }}
-          sx={{ ...inputSx, width: 130 }}
-        />
+            sx={{ ...inputSx, width: 130 }}
+          />
+        )}
         {clearable && (
           <IconButton size="small" onClick={() => onChange("")} aria-label={`${label ?? "日付"}を削除`}>
             <CloseIcon sx={{ fontSize: 18 }} />
