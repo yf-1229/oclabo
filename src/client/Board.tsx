@@ -344,7 +344,7 @@ export function Board({
         >
           追加
         </Button>
-        <Menu anchorEl={addMenu} open={!!addMenu} onClose={() => setAddMenu(null)}>
+        <Menu anchorEl={addMenu} open={!!addMenu} onClose={() => setAddMenu(null)} disableRestoreFocus>
           {canCreateTask && (
             <MenuItem
               onClick={() => {
@@ -786,7 +786,7 @@ function FileCard({
       </Stack>
 
       {isLink && (
-        <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+        <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} disableRestoreFocus>
           {canEdit && (
             <MenuItem
               onClick={() => {
@@ -1187,7 +1187,7 @@ function TaskCard({
         )}
       </Stack>
 
-      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} disableRestoreFocus>
         {canEdit && (
           <MenuItem
             onClick={() => {
