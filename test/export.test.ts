@@ -19,8 +19,9 @@ const bundle: ExportBundle = {
     { eventId: "e1", userId: "u1", status: "yes", comment: null },
     { eventId: "e1", userId: "u2", status: "no", comment: "出張" },
   ],
-  messages: [{ senderName: "山田", sentAt: "2026-11-01T09:00:00", body: "おはよう" }],
-  minutes: [{ title: "定例", heldAt: "2026-11-01", bodyMarkdown: "# 決定\n- 金曜" }],
+  minutes: [
+    { title: "定例", heldAt: "2026-11-01", bodyMarkdown: "# 決定\n- 金曜", url: "https://notion.so/teirei" },
+  ],
   members: { u1: "山田", u2: "佐藤" },
 };
 
@@ -35,9 +36,9 @@ describe("buildMarkdown", () => {
     expect(markdown).not.toContain("## 議事録");
   });
 
-  test("議事録と会話ログを時系列で含める", () => {
-    const markdown = buildMarkdown(["messages", "minutes"], bundle);
-    expect(markdown).toContain("山田**");
+  test("議事録に概要と Notion リンクを含める", () => {
+    const markdown = buildMarkdown(["minutes"], bundle);
     expect(markdown).toContain("# 決定");
+    expect(markdown).toContain("https://notion.so/teirei");
   });
 });

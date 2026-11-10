@@ -46,14 +46,13 @@ export function isDeletedUserEmail(email: string) {
   return email.endsWith(DELETED_USER_EMAIL_SUFFIX);
 }
 
-export const EXPORT_TYPES = ["tasks", "decisions", "events", "messages", "minutes"] as const;
+export const EXPORT_TYPES = ["tasks", "decisions", "events", "minutes"] as const;
 export type ExportType = (typeof EXPORT_TYPES)[number];
 
 export const EXPORT_LABELS: Record<ExportType, string> = {
   tasks: "タスク",
   decisions: "決定事項",
   events: "イベント・出欠",
-  messages: "会話ログ",
   minutes: "議事録",
 };
 
@@ -94,25 +93,13 @@ export type Attendance = {
   updatedAt: string;
 };
 
-export type Message = {
-  id: string;
-  conversationId: string;
-  senderName: string;
-  body: string;
-  sentAt: string;
-  sourceFileKey: string | null;
-  sourceHash: string | null;
-  groupId: string | null;
-  importedBy: string | null;
-  createdAt: string;
-};
-
 export type Minute = {
   id: string;
   title: string;
   heldAt: string;
   eventId: string | null;
   bodyMarkdown: string;
+  url: string | null;
   sourceFileKey: string | null;
   groupId: string | null;
   createdBy: string | null;

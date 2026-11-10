@@ -115,27 +115,13 @@ export const attendance = sqliteTable(
   (table) => [primaryKey({ columns: [table.eventId, table.userId] })],
 );
 
-export const messages = sqliteTable("messages", {
-  id: text("id").primaryKey(),
-  conversationId: text("conversation_id").notNull(),
-  senderName: text("sender_name").notNull(),
-  body: text("body").notNull(),
-  sentAt: text("sent_at").notNull(),
-  sourceFileKey: text("source_file_key"),
-  sourceHash: text("source_hash"),
-  groupId: text("group_id"),
-  importedBy: text("imported_by")
-    .notNull()
-    .references(() => user.id),
-  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
-});
-
 export const minutes = sqliteTable("minutes", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   heldAt: text("held_at").notNull(),
   eventId: text("event_id").references(() => events.id),
-  bodyMarkdown: text("body_markdown").notNull(),
+  bodyMarkdown: text("body_markdown").notNull().default(""),
+  url: text("url"),
   sourceFileKey: text("source_file_key"),
   groupId: text("group_id"),
   createdBy: text("created_by")

@@ -144,6 +144,12 @@ export const attendanceInput = z
   })
   .strict();
 
+const httpUrl = z
+  .string()
+  .trim()
+  .max(TEXT_LIMITS.url)
+  .refine((value) => checkUrl(value).ok, { message: "invalid_url" });
+
 export const minuteInput = z
   .object({
     title,
@@ -155,7 +161,8 @@ export const minuteInput = z
       .max(100)
       .nullish()
       .transform((v) => v ?? null),
-    bodyMarkdown: z.string().min(1).max(TEXT_LIMITS.minuteBody),
+    url: httpUrl,
+    bodyMarkdown: z.string().max(TEXT_LIMITS.minuteBody).default(""),
     groupId: z.string().trim().min(1).max(100),
   })
   .strict();
@@ -172,16 +179,11 @@ export const minutePatch = z
       .nullish()
       .transform((v) => v ?? null)
       .optional(),
-    bodyMarkdown: z.string().min(1).max(TEXT_LIMITS.minuteBody).optional(),
+    url: httpUrl.optional(),
+    bodyMarkdown: z.string().max(TEXT_LIMITS.minuteBody).optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "no fields to update" });
-
-const httpUrl = z
-  .string()
-  .trim()
-  .max(TEXT_LIMITS.url)
-  .refine((value) => checkUrl(value).ok, { message: "invalid_url" });
 
 export const fileDocumentInput = z
   .object({

@@ -4,6 +4,7 @@ import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
 import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
 import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import NotificationsIcon from "@mui/icons-material/Notifications";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import RestoreIcon from "@mui/icons-material/Restore";
@@ -24,7 +25,7 @@ const SECTIONS = [
   { id: "overview-board", num: "01", title: "ボード", body: "タスクとファイルを 予定 / 進行中 / 完了 の 3 列で整理します。カードはドラッグ&ドロップで移動でき、変更は全員の画面に1秒以内に反映されます。" },
   { id: "overview-decisions", num: "02", title: "決定事項", body: "決めたことを時系列で残し、ピン留めして全員で共有します。" },
   { id: "overview-attendance", num: "03", title: "出欠", body: "イベントを作ると、メンバーが yes / no / maybe で回答します。集計は自動です。" },
-  { id: "overview-logs", num: "04", title: "会話ログ・議事録", body: "LINE のトーク履歴 (.txt) をアップロードして取り込み、送信者やキーワードで絞り込めます。議事録は markdown で残します。" },
+  { id: "overview-logs", num: "04", title: "議事録", body: "Notion で作った議事録のリンクを登録して、概要と一緒に共有します。ワンクリックで Notion に飛べます。" },
   { id: "overview-files", num: "05", title: "ファイル", body: "共有ファイルをアップロードし、ラベルを付けて整理します。ラベル付けは AI の候補から人間が確定できます。" },
   { id: "overview-gwm", num: "06", title: "go-with-me 検索", body: "グループのファイル本文を横断で検索し、関連する抜粋を markdown でコピーできます。" },
   { id: "overview-history", num: "07", title: "履歴とロールバック", body: "すべての操作は履歴に残ります。オーナーは誤った操作を、1操作ずつ戻せます。" },
@@ -118,7 +119,7 @@ function Hero({ authenticated }: { authenticated: boolean }) {
         oclabo
       </Typography>
       <Typography variant="body1" color="text.secondary">
-        チームの決定事項・タスク・出欠・共有ファイル・会話ログを1か所で管理します。
+        チームの決定事項・タスク・出欠・共有ファイル・議事録を1か所で管理します。
         すべての変更は履歴に残り、リアルタイムで全員に同期されます。
       </Typography>
       <Stack direction="row" spacing={1.5} sx={{ mt: 2 }}>
@@ -321,58 +322,38 @@ function AttendanceDemo() {
   );
 }
 
-const LOG_SAMPLE = [
-  { sender: "yuta", date: "11/03 10:12", body: "リリース準備できた?" },
-  { sender: "mika", date: "11/03 10:15", body: "議事録はあとで共有します" },
-  { sender: "yuta", date: "11/04 09:00", body: "タスクの優先度を見直したほうがいいかも" },
+const MINUTE_SAMPLE = [
+  { title: "キックオフ", date: "11/03", url: "https://notion.so/kickoff", body: "ロゴの方向性と次回予定を決定" },
+  { title: "定例ミーティング", date: "11/10", url: "https://notion.so/weekly-1110", body: "リリース準備のタスク割り当てを確認" },
 ];
 
 function LogsDemo() {
-  const [query, setQuery] = useState("");
-  const [sender, setSender] = useState("全員");
-  const filtered = LOG_SAMPLE.filter(
-    (log) => (sender === "全員" || log.sender === sender) && (query === "" || log.body.includes(query)),
-  );
   return (
     <Card sx={{ p: 2, maxWidth: 560 }}>
-      <InputBase
-        placeholder="キーワードで絞り込み…"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        startAdornment={<SearchIcon fontSize="small" sx={{ mr: 1, color: "text.secondary" }} />}
-        sx={{ border: "1px solid", borderColor: "divider", px: 1, py: 0.5, mb: 1 }}
-      />
-      <Stack direction="row" spacing={0.5} sx={{ mb: 1.5, flexWrap: "wrap" }}>
-        {["全員", "yuta", "mika"].map((name) => (
-          <Chip
-            key={name}
-            size="small"
-            label={name}
-            clickable
-            color={sender === name ? "primary" : "default"}
-            variant={sender === name ? "filled" : "outlined"}
-            onClick={() => setSender(name)}
-          />
-        ))}
-      </Stack>
-      {filtered.map((log) => (
-        <Box key={log.date} sx={{ py: 0.75, borderBottom: "1px solid", borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
-          <Stack direction="row" spacing={1}>
-            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{log.sender}</Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center" }}>
-              {log.date}
+      {MINUTE_SAMPLE.map((minute) => (
+        <Box key={minute.url} sx={{ py: 0.75, borderBottom: "1px solid", borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "baseline" }}>
+            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{minute.title}</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {minute.date}
             </Typography>
           </Stack>
           <Typography variant="body2" sx={{ mt: 0.25 }}>
-            {log.body}
+            {minute.body}
           </Typography>
+          <Button
+            size="small"
+            variant="outlined"
+            href={minute.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            startIcon={<OpenInNewIcon fontSize="small" />}
+            sx={{ mt: 0.5 }}
+          >
+            Notion で開く
+          </Button>
         </Box>
       ))}
-      {filtered.length === 0 && (
-        <Typography variant="body2" color="text.secondary">
-          該当するログはありません
-        </Typography>
-      )}
     </Card>
   );
 }

@@ -327,11 +327,13 @@ function EventDialog({
             <PropertyGrid
               cells={[
                 {
+                  span: 2,
                   content: (
                     <DateTimeField label="開始" value={startsAt} onChange={setStartsAt} quick required />
                   ),
                 },
                 {
+                  span: 2,
                   content: (
                     <DateTimeField label="終了" value={endsAt} onChange={setEndsAt} clearable />
                   ),

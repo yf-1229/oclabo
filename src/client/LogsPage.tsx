@@ -1,5 +1,6 @@
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import {
   Alert,
   Box,
@@ -14,12 +15,8 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type {
-  Event as CalendarEvent,
-  Message as ChatMessage,
-  Minute,
-} from "../shared/domain";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { Event as CalendarEvent, Minute } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
@@ -28,206 +25,17 @@ import { formatDueWithWeekday } from "../shared/time";
 import { Empty, PageHeader } from "./PageHeader";
 import { boxedInput, PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
-import { Segmented } from "./Segmented";
-
-type Tab = "messages" | "minutes";
 
 const today = () => new Date().toISOString().slice(0, 10);
-const formatDateTime = (value: string) => value.replace("T", " ");
 
 export function LogsPage({ version, groupId }: { version: number; groupId?: string | null }) {
-  const [tab, setTab] = useState<Tab>("messages");
   return (
     <Box>
       <PageHeader
-        title="ログ"
-        description="LINE の会話履歴と議事録をまとめて閲覧します"
-        action={
-          <Segmented
-            value={tab}
-            onChange={setTab}
-            items={[
-              { value: "messages", label: "会話ログ" },
-              { value: "minutes", label: "議事録" },
-            ]}
-          />
-        }
+        title="議事録"
+        description="Notion の議事録リンクを登録して、概要と一緒に共有します"
       />
-      {tab === "messages" ? (
-        <MessagesPanel version={version} groupId={groupId ?? null} />
-      ) : (
-        <MinutesPanel version={version} groupId={groupId ?? null} />
-      )}
-    </Box>
-  );
-}
-
-function MessagesPanel({ version, groupId }: { version: number; groupId: string | null }) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [senders, setSenders] = useState<string[]>([]);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [sender, setSender] = useState("");
-  const [q, setQ] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const { can } = usePermissions();
-
-  const load = useCallback(async () => {
-    const params = new URLSearchParams();
-    if (groupId) params.set("groupId", groupId);
-    if (from) params.set("from", from);
-    if (to) params.set("to", to);
-    if (sender) params.set("sender", sender);
-    if (q) params.set("q", q);
-    try {
-      const cachedMessages = cacheGet<{ messages: ChatMessage[] }>(`/logs/messages?${params}`);
-      const cachedSenders = cacheGet<{ senders: string[] }>(`/logs/messages/senders?${params}`);
-      if (cachedMessages && cachedSenders) {
-        setMessages(cachedMessages.messages);
-        setSenders(cachedSenders.senders);
-        setLoading(false);
-      }
-      const [messageData, senderData] = await Promise.all([
-        api<{ messages: ChatMessage[] }>(`/logs/messages?${params}`),
-        api<{ senders: string[] }>(`/logs/messages/senders?${params}`),
-      ]);
-      setMessages(messageData.messages);
-      setSenders(senderData.senders);
-      setError(null);
-    } catch {
-      setError("会話ログを取得できませんでした");
-    } finally {
-      setLoading(false);
-    }
-  }, [from, to, sender, q, groupId]);
-
-  useEffect(() => {
-    void load();
-  }, [load, version]);
-
-  async function upload(file: File) {
-    setNotice(null);
-    setError(null);
-    const form = new FormData();
-    form.append("file", file);
-    if (groupId) form.append("groupId", groupId);
-    try {
-      const result = await api<{ imported: number }>("/logs/messages/import", {
-        method: "POST",
-        body: form,
-      });
-      setNotice(`${result.imported} 件を取り込みました`);
-      await load();
-    } catch (err) {
-      setError(
-        err instanceof Error && err.message === "duplicate_file"
-          ? "同じファイルは取り込み済みです"
-          : "取り込めませんでした。LINE のトーク履歴 (.txt) を選択してください。",
-      );
-    }
-  }
-
-  return (
-    <Box>
-      <Stack direction="row" sx={{ mb: 2, flexWrap: "wrap", gap: 1 }}>
-        <TextField
-          label="開始日"
-          type="date"
-          size="small"
-          value={from}
-          onChange={(event) => setFrom(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-        <TextField
-          label="終了日"
-          type="date"
-          size="small"
-          value={to}
-          onChange={(event) => setTo(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-        <TextField
-          select
-          label="送信者"
-          size="small"
-          slotProps={{ select: { displayEmpty: true } }}
-          value={sender}
-          onChange={(event) => setSender(event.target.value)}
-          sx={{ minWidth: 140 }}
-        >
-          <MenuItem value="">すべて</MenuItem>
-          {senders.map((name) => (
-            <MenuItem key={name} value={name}>
-              {name}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          label="キーワード"
-          size="small"
-          value={q}
-          onChange={(event) => setQ(event.target.value)}
-        />
-        <Box sx={{ flexGrow: 1 }} />
-        {can("log.import") && (
-          <>
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".txt,text/plain"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void upload(file);
-                event.target.value = "";
-              }}
-            />
-            <Button
-              variant="contained"
-              onClick={() => fileInput.current?.click()}
-              sx={{ height: 38 }}
-            >
-              LINE履歴を取り込む
-            </Button>
-          </>
-        )}
-      </Stack>
-
-      {notice && (
-        <Alert severity="success" sx={{ mb: 2 }}>
-          {notice}
-        </Alert>
-      )}
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      )}
-
-      <Stack spacing={1}>
-        {loading && <ListSkeleton count={4} height={72} />}
-        {!loading &&
-          messages.map((message) => (
-            <Card key={message.id} sx={{ p: 1.5 }}>
-            <Stack direction="row" sx={{ alignItems: "baseline", flexWrap: "wrap", gap: 1 }}>
-              <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{message.senderName}</Typography>
-              <Typography variant="caption" color="text.secondary">
-                {formatDateTime(message.sentAt)}
-              </Typography>
-            </Stack>
-            <Typography
-              variant="body2"
-              sx={{ mt: 0.5, whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.7 }}
-            >
-              {message.body}
-            </Typography>
-          </Card>
-        ))}
-        {!loading && messages.length === 0 && <Empty>会話ログはまだありません</Empty>}
-      </Stack>
+      <MinutesPanel version={version} groupId={groupId ?? null} />
     </Box>
   );
 }
@@ -325,6 +133,19 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
                 >
                   {minute.bodyMarkdown}
                 </Typography>
+                {minute.url && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<OpenInNewIcon />}
+                    href={minute.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    sx={{ mt: 1 }}
+                  >
+                    Notion で開く
+                  </Button>
+                )}
               </Box>
               {can("log.delete") && (
                 <Button
@@ -371,8 +192,8 @@ function MinuteDialog({
   const [title, setTitle] = useState("");
   const [heldAt, setHeldAt] = useState(today());
   const [eventId, setEventId] = useState("");
-  const [body, setBody] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [url, setUrl] = useState("");
+  const [summary, setSummary] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -381,8 +202,8 @@ function MinuteDialog({
       setTitle("");
       setHeldAt(today());
       setEventId("");
-      setBody("");
-      setFile(null);
+      setUrl("");
+      setSummary("");
       setError(null);
     }
   }, [open]);
@@ -392,29 +213,20 @@ function MinuteDialog({
     setBusy(true);
     setError(null);
     try {
-      if (file) {
-        const form = new FormData();
-        form.append("file", file);
-        form.append("title", title || file.name);
-        form.append("heldAt", heldAt);
-        if (eventId) form.append("eventId", eventId);
-        if (groupId) form.append("groupId", groupId);
-        await api("/logs/minutes", { method: "POST", body: form });
-      } else {
-        await api("/logs/minutes", {
-          method: "POST",
-          body: JSON.stringify({
-            title,
-            heldAt,
-            eventId: eventId || null,
-            bodyMarkdown: body,
-            groupId,
-          }),
-        });
-      }
+      await api("/logs/minutes", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          heldAt,
+          eventId: eventId || null,
+          url,
+          bodyMarkdown: summary,
+          groupId,
+        }),
+      });
       await onSaved();
     } catch {
-      setError("保存できませんでした。本文かファイルを確認してください。");
+      setError("保存できませんでした。Notion のリンクを確認してください。");
     } finally {
       setBusy(false);
     }
@@ -431,7 +243,7 @@ function MinuteDialog({
               label="タイトル"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              required={!file}
+              required
               autoFocus
               fullWidth
             />
@@ -467,36 +279,30 @@ function MinuteDialog({
               ]}
             />
             <TextField
-              label="本文 (markdown)"
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
-              multiline
-              minRows={8}
+              label="Notion リンク"
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              type="url"
+              required
               fullWidth
-              disabled={!!file}
-              slotProps={{ htmlInput: { maxLength: TEXT_LIMITS.minuteBody } }}
-              helperText={`${body.length.toLocaleString()} / ${TEXT_LIMITS.minuteBody.toLocaleString()}`}
             />
-            <Button component="label" variant="outlined" size="small" sx={{ alignSelf: "flex-start" }}>
-              {file ? file.name : ".md / .txt を選択"}
-              <input
-                type="file"
-                hidden
-                accept=".md,.markdown,.txt"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              />
-            </Button>
+            <TextField
+              label="概要"
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+              multiline
+              minRows={4}
+              fullWidth
+              slotProps={{ htmlInput: { maxLength: TEXT_LIMITS.minuteBody } }}
+              helperText={`${summary.length.toLocaleString()} / ${TEXT_LIMITS.minuteBody.toLocaleString()}`}
+            />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={onClose} sx={{ color: "text.secondary" }}>
             キャンセル
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={busy || (!file && (!title.trim() || !body.trim()))}
-          >
+          <Button type="submit" variant="contained" disabled={busy || !title.trim() || !url.trim()}>
             保存
           </Button>
         </DialogActions>

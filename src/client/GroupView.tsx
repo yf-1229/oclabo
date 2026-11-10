@@ -61,7 +61,7 @@ const TAB_LABELS: Record<TabKey, string> = {
   board: "ボード",
   decisions: "決定事項",
   events: "出欠",
-  logs: "ログ",
+  logs: "議事録",
   elements: "要素",
   "go-with-me": "go-with-me",
   history: "履歴",

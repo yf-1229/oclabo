@@ -100,7 +100,7 @@ export function DateTimeField({
           {required && " *"}
         </Typography>
       )}
-      <Stack direction="row">
+      <Stack direction="column" spacing={0.75}>
         <TextField
           type="date"
           value={date}
@@ -116,7 +116,7 @@ export function DateTimeField({
             },
           }}
           required={required}
-          sx={{ ...boxedInput, flex: 1, "& .MuiOutlinedInput-input": { pr: 0.5 } }}
+          sx={{ ...boxedInput, "& .MuiOutlinedInput-input": { pr: 0.5 } }}
         />
         {!dateOnly && (
           <TextField
@@ -138,7 +138,7 @@ export function DateTimeField({
                 ) : undefined,
               },
             }}
-            sx={{ ...boxedInput, width: 132, "& .MuiOutlinedInput-input": { pr: 0.5 } }}
+            sx={{ ...boxedInput, maxWidth: 260, "& .MuiOutlinedInput-input": { pr: 0.5 } }}
           />
         )}
       </Stack>

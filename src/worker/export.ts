@@ -13,8 +13,7 @@ export type ExportBundle = {
   decisions: Array<{ title: string; body: string; decidedAt: string }>;
   events: Array<{ id: string; title: string; startsAt: string; location: string | null }>;
   attendance: Array<{ eventId: string; userId: string; status: AttendanceStatus; comment: string | null }>;
-  messages: Array<{ senderName: string; sentAt: string; body: string }>;
-  minutes: Array<{ title: string; heldAt: string; bodyMarkdown: string }>;
+  minutes: Array<{ title: string; heldAt: string; bodyMarkdown: string; url: string | null }>;
   members: Record<string, string>;
 };
 
@@ -67,20 +66,6 @@ function eventSection(bundle: ExportBundle) {
   ].join("\n");
 }
 
-function messageSection(bundle: ExportBundle) {
-  const heading = "## 会話ログ";
-  if (bundle.messages.length === 0) return `${heading}\n\nなし\n`;
-  const ordered = [...bundle.messages].reverse();
-  return [
-    heading,
-    "",
-    ...ordered.map(
-      (message) => `- ${message.sentAt.replace("T", " ")} **${line(message.senderName)}**: ${message.body.replace(/\n/g, " / ")}`,
-    ),
-    "",
-  ].join("\n");
-}
-
 function minuteSection(bundle: ExportBundle) {
   const heading = "## 議事録";
   if (bundle.minutes.length === 0) return `${heading}\n\nなし\n`;
@@ -88,7 +73,8 @@ function minuteSection(bundle: ExportBundle) {
     heading,
     "",
     ...bundle.minutes.map(
-      (minute) => `### ${minute.heldAt} ${line(minute.title)}\n\n${minute.bodyMarkdown}\n`,
+      (minute) =>
+        `### ${minute.heldAt} ${line(minute.title)}\n${minute.url ? `\n${minute.url}\n` : ""}\n${minute.bodyMarkdown}\n`,
     ),
   ].join("\n");
 }
@@ -98,7 +84,6 @@ export function buildMarkdown(types: ExportType[], bundle: ExportBundle): string
   if (types.includes("tasks")) sections.push(taskSection(bundle));
   if (types.includes("decisions")) sections.push(decisionSection(bundle));
   if (types.includes("events")) sections.push(eventSection(bundle));
-  if (types.includes("messages")) sections.push(messageSection(bundle));
   if (types.includes("minutes")) sections.push(minuteSection(bundle));
   return sections.join("\n---\n\n");
 }

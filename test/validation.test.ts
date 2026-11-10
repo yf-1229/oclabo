@@ -161,6 +161,7 @@ describe("域の入力検証", () => {
       minuteInput.safeParse({
         title: "定例",
         heldAt: "2026-11-06",
+        url: "https://notion.so/abc",
         bodyMarkdown: "本文",
         groupId: "g1",
       }).success,
@@ -314,7 +315,7 @@ describe("file and minute group is required", () => {
       fileLinkInput.safeParse({ title: "x", url: "https://example.com", groupId: "g1" }).success,
     ).toBe(true);
     expect(
-      minuteInput.safeParse({ title: "x", heldAt: "2026-11-08", bodyMarkdown: "b" }).success,
+      minuteInput.safeParse({ title: "x", heldAt: "2026-11-08", url: "https://notion.so/x", bodyMarkdown: "b" }).success,
     ).toBe(false);
     expect(goWithMeSearchInput.safeParse({ query: "x" }).success).toBe(false);
     expect(goWithMeReindexInput.safeParse({}).success).toBe(false);

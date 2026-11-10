@@ -5,7 +5,6 @@ import {
   attendance,
   decisions,
   events,
-  messages,
   minutes,
   taskAssignees,
   tasks,
@@ -137,27 +136,13 @@ exportRoutes.post("/", async (c) => {
             ),
           )
       : [],
-    messages: types.includes("messages")
-      ? await db
-          .select({ senderName: messages.senderName, sentAt: messages.sentAt, body: messages.body })
-          .from(messages)
-          .where(
-            groupId
-              ? eq(messages.groupId, groupId)
-              : memberGroupIds
-                ? memberGroupIds.length
-                  ? inArray(messages.groupId, memberGroupIds)
-                  : eq(messages.groupId, "")
-                : undefined,
-          )
-          .orderBy(desc(messages.sentAt))
-      : [],
     minutes: types.includes("minutes")
       ? await db
           .select({
             title: minutes.title,
             heldAt: minutes.heldAt,
             bodyMarkdown: minutes.bodyMarkdown,
+            url: minutes.url,
           })
           .from(minutes)
           .where(
