@@ -1404,6 +1404,17 @@ function TaskDialog({
     );
   }
 
+  /** ワイルドカードで対象になるメンバー。選択の即時フィードバック用で、
+   *  保存するのはセレクタ側 (参照時に展開される) 。 */
+  const coveredIds = new Set<string>();
+  for (const selector of assigneeSelectors) {
+    for (const member of candidates) {
+      if (selector === "all" || member.role === selector) {
+        coveredIds.add(member.id);
+      }
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!state) return;
@@ -1601,6 +1612,11 @@ function TaskDialog({
               </Stack>
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
                 全員・役割で選ぶと、あとから参加したメンバーにも自動で適用されます
+                {coveredIds.size > 0 &&
+                  ` (該当: ${candidates
+                    .filter((member) => coveredIds.has(member.id))
+                    .map((member) => member.name)
+                    .join("、")})`}
               </Typography>
               <Box
                 sx={{
@@ -1625,7 +1641,10 @@ function TaskDialog({
                         control={
                           <Checkbox
                             size="small"
-                            checked={assigneeIds.includes(member.id)}
+                            checked={
+                              assigneeIds.includes(member.id) || coveredIds.has(member.id)
+                            }
+                            disabled={coveredIds.has(member.id)}
                             onChange={(event) =>
                               setAssigneeIds((prev) =>
                                 event.target.checked
