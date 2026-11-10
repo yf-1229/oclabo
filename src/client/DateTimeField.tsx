@@ -1,3 +1,4 @@
+import { useState } from "react";
 import AccessTimeIcon from "@mui/icons-material/AccessTimeOutlined";
 import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
 import CloseIcon from "@mui/icons-material/Close";
@@ -14,11 +15,16 @@ const QUICK_OPTIONS = [
   ["nextweek", "来週"],
 ] as const;
 
-const DEFAULT_TIME = "18:00";
+/** 値から時刻部分を取り出す。時刻なし (23:59 は日付のみ扱い) は空。 */
+function timePart(value: string): string {
+  const time = value.length > 10 ? value.slice(11, 16) : "";
+  return time === "23:59" ? "" : time;
+}
 
 /**
- * Todoist 風の日時指定。日付と時刻を別々に入力し、曜日付きで現在値を表示する。
+ * Todoist 風の日時指定。日付と時刻は完全に独立した入力で、それぞれ単独で設定・変更できる。
  * value は "" か JST の "YYYY-MM-DDTHH:mm"。時刻を空にすると 23:59 (日付のみ) 扱い。
+ * 日付が未設定の間に入力した時刻は保持され、日付が決まった時点で反映される。
  */
 export function DateTimeField({
   value,
@@ -43,7 +49,13 @@ export function DateTimeField({
   minWidth?: number;
 }) {
   const date = value.slice(0, 10);
-  const time = value.length > 10 ? value.slice(11, 16) : "";
+  const [time, setTime] = useState(() => timePart(value));
+  // 自分が出した値と異なる = 外部から変更されたので時刻も取り直す
+  const [emitted, setEmitted] = useState(value);
+  if (value !== emitted) {
+    setEmitted(value);
+    setTime(timePart(value));
+  }
   const inputSx = boxed
     ? {
         "& .MuiInputLabel-root": { display: "none" },
@@ -55,15 +67,27 @@ export function DateTimeField({
       }
     : undefined;
 
-  function combine(nextDate: string, nextTime: string) {
-    if (!nextDate) return "";
-    if (dateOnly) return nextDate;
-    return `${nextDate}T${nextTime || "23:59"}`;
+  function emit(nextDate: string, nextTime: string) {
+    if (!nextDate) {
+      onChange("");
+      return;
+    }
+    onChange(dateOnly ? nextDate : `${nextDate}T${nextTime || "23:59"}`);
   }
 
   function applyQuick(kind: (typeof QUICK_OPTIONS)[number][0]) {
+    // クイック候補は日付だけ動かし、時刻は現在の選択 (なければ親の値) のままにする
     const next = quickDue(kind, value);
-    onChange(dateOnly ? next.slice(0, 10) : next);
+    if (dateOnly) {
+      onChange(next.slice(0, 10));
+      return;
+    }
+    emit(next.slice(0, 10), time);
+  }
+
+  function clear() {
+    setTime("");
+    onChange("");
   }
 
   return (
@@ -85,7 +109,7 @@ export function DateTimeField({
               size="small"
               variant="outlined"
               label="なし"
-              onClick={() => onChange("")}
+              onClick={clear}
               sx={{ borderColor: "divider" }}
             />
           )}
@@ -96,7 +120,7 @@ export function DateTimeField({
           type="date"
           label={label}
           value={date}
-          onChange={(event) => onChange(combine(event.target.value, time))}
+          onChange={(event) => emit(event.target.value, time)}
           slotProps={{
             inputLabel: { shrink: true },
             htmlInput: { "aria-label": `${label ?? "日付"}の日付` },
@@ -113,7 +137,10 @@ export function DateTimeField({
           <TextField
             type="time"
             value={time}
-            onChange={(event) => onChange(combine(date, event.target.value))}
+            onChange={(event) => {
+              setTime(event.target.value);
+              emit(date, event.target.value);
+            }}
           slotProps={{
             htmlInput: { "aria-label": `${label ?? "日付"}の時刻` },
             input: {
@@ -126,16 +153,20 @@ export function DateTimeField({
           />
         )}
         {clearable && (
-          <IconButton size="small" onClick={() => onChange("")} aria-label={`${label ?? "日付"}を削除`}>
+          <IconButton size="small" onClick={clear} aria-label={`${label ?? "日付"}を削除`}>
             <CloseIcon sx={{ fontSize: 18 }} />
           </IconButton>
         )}
       </Stack>
-      {value && (
+      {value ? (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
           {formatDueWithWeekday(value)}
         </Typography>
-      )}
+      ) : !dateOnly && time ? (
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+          {time} (日付未設定)
+        </Typography>
+      ) : null}
     </Box>
   );
 }
