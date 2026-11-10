@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatDue, isOverdue, nowJst, quickDue, toDateTimeInput } from "../src/shared/time";
+import { formatDue, formatDueWithWeekday, isOverdue, nowJst, quickDue, toDateTimeInput, weekdayJst } from "../src/shared/time";
 
 describe("nowJst", () => {
   test("UTC を JST の YYYY-MM-DDTHH:mm にする", () => {
@@ -14,6 +14,26 @@ describe("formatDue", () => {
 
   test("23:59 は日付だけ", () => {
     expect(formatDue("2026-11-08T23:59")).toBe("11/8");
+  });
+});
+
+describe("weekdayJst", () => {
+  test("2026-11-08 は日曜", () => {
+    expect(weekdayJst("2026-11-08T18:00")).toBe("日");
+  });
+
+  test("2026-11-13 は金曜", () => {
+    expect(weekdayJst("2026-11-13")).toBe("金");
+  });
+});
+
+describe("formatDueWithWeekday", () => {
+  test("曜日付きで M/D (曜) HH:mm", () => {
+    expect(formatDueWithWeekday("2026-11-08T18:00")).toBe("11/8 (日) 18:00");
+  });
+
+  test("23:59 は曜日付き日付だけ", () => {
+    expect(formatDueWithWeekday("2026-11-13T23:59")).toBe("11/13 (金)");
   });
 });
 
@@ -50,5 +70,9 @@ describe("quickDue", () => {
 
   test("今週末は土曜なら当日", () => {
     expect(quickDue("weekend", "", "2026-11-14T09:00")).toBe("2026-11-14T18:00");
+  });
+
+  test("来週は 7 日後", () => {
+    expect(quickDue("nextweek", "", "2026-11-08T09:00")).toBe("2026-11-15T18:00");
   });
 });

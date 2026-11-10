@@ -50,8 +50,9 @@ import {
   type Task,
   type TaskStatus,
 } from "../shared/tasks";
-import { formatDue, isOverdue, quickDue, toDateTimeInput } from "../shared/time";
+import { formatDue, isOverdue, toDateTimeInput } from "../shared/time";
 import { api } from "./api";
+import { DateTimeField } from "./DateTimeField";
 import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
 import { LinkFavicon } from "./LinkFavicon";
@@ -1321,10 +1322,6 @@ function TaskDialog({
     // members は失敗時のフォールバック専用。再取得で一覧を巻き戻さないよう依存に含めない。
   }, [state, groupId]);
 
-  function setQuickDue(kind: "today" | "tomorrow" | "weekend" | "none") {
-    setDueDate(kind === "none" ? "" : quickDue(kind, dueDate));
-  }
-
   function selectRole(role: MemberSummary["role"]) {
     setAssigneeIds(candidates.filter((member) => member.role === role).map((member) => member.id));
   }
@@ -1407,43 +1404,17 @@ function TaskDialog({
 
             <Divider />
 
-            <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", rowGap: 0.75 }}>
-              {(
-                [
-                  ["today", "今日"],
-                  ["tomorrow", "明日"],
-                  ["weekend", "今週末"],
-                  ["none", "なし"],
-                ] as const
-              ).map(([kind, text]) => (
-                <Chip
-                  key={kind}
-                  size="small"
-                  variant="outlined"
-                  label={text}
-                  onClick={() => setQuickDue(kind)}
-                  sx={{ borderColor: "divider" }}
-                />
-              ))}
-            </Stack>
-
             <Stack
               direction="row"
               sx={{ flexWrap: "wrap", gap: 1, alignItems: "center" }}
             >
-              <TextField
-                type="datetime-local"
+              <DateTimeField
                 value={dueDate}
-                onChange={(event) => setDueDate(event.target.value)}
-                sx={{ ...boxedInput, minWidth: 210 }}
-                slotProps={{
-                  htmlInput: { "aria-label": "期限" },
-                  input: {
-                    startAdornment: (
-                      <CalendarTodayIcon sx={{ fontSize: 18, mr: 1, color: "text.secondary" }} />
-                    ),
-                  },
-                }}
+                onChange={setDueDate}
+                label="期限"
+                quick
+                clearable
+                boxed
               />
               <TextField
                 select

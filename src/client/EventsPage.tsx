@@ -25,14 +25,16 @@ import {
   type Event as CalendarEvent,
   type MemberSummary,
 } from "../shared/domain";
+import { formatDueWithWeekday } from "../shared/time";
 import { api } from "./api";
+import { DateTimeField } from "./DateTimeField";
 import { LabelChips, LabelEditor } from "./Labels";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
 
 type Editing = { mode: "create" } | { mode: "edit"; event: CalendarEvent } | null;
 
-const formatDateTime = (value: string) => value.replace("T", " ");
+const formatDateTime = (value: string) => formatDueWithWeekday(value);
 
 export function EventsPage({
   version,
@@ -305,23 +307,14 @@ function EventDialog({
               fullWidth
             />
             <Stack direction="row" spacing={1.5}>
-              <TextField
+              <DateTimeField
                 label="開始"
-                type="datetime-local"
                 value={startsAt}
-                onChange={(event) => setStartsAt(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }}
+                onChange={setStartsAt}
+                quick
                 required
-                fullWidth
               />
-              <TextField
-                label="終了"
-                type="datetime-local"
-                value={endsAt}
-                onChange={(event) => setEndsAt(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }}
-                fullWidth
-              />
+              <DateTimeField label="終了" value={endsAt} onChange={setEndsAt} clearable />
             </Stack>
             <TextField
               label="場所"
