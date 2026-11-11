@@ -200,3 +200,7 @@ LLMと連携して操作 (外部 LLM からアプリを操作する API)
 - OpenAPI スキーマを GET /api/ext/openapi.json で配布 (Bearer 認証の定義入り)。GPTs Actions の API Key 認証で使う。
 - verifyOrigin は対象外 (Bearer トークンのみでクッキーを使わないため CSRF 対象外)。担当者は members API で ID 解決。出欠は本人分のみ。
 - 退会時はトークンを削除。発行は 1 ユーザー 10 個まで。API の仕様変更は src/worker/openapi.ts に反映する。
+- TODO-04 追加 (アプリとして連携): ChatGPT と Claude に絞った「連携」タブ (/home?tab=integrations)。
+- ワンクリック接続: 「連携する」ボタンでサービス専用トークンを発行し、必要な URL・トークンをクリップボードへコピー、各サービスの設定画面 (ChatGPT は GPT エディタ、Claude は設定のコネクタ) を自動で開く。開いた画面への貼り付けだけで連携完了。カードには接続状態 (最終利用) と解除を表示。
+- Claude 向けに MCP サーバー (POST /api/ext/mcp, Streamable HTTP・ステートレス・JSON-RPC) を実装。ツールは REST と同一の service 関数 (権限・監査・同期込み)。ヘッダーを設定できない MCP クライアント向けに ?token= のフォールバックも許可 (可能なら Bearer ヘッダー)。
+- 汎用トークン管理カード (マイ設定) は連携タブに統合して削除。

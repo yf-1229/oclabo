@@ -1,0 +1,318 @@
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  IconButton,
+  Stack,
+  Typography,
+} from "@mui/material";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "./api";
+import { describeError } from "./errors";
+import { PageHeader } from "./PageHeader";
+
+type ApiToken = {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
+/** 連携 1 件の定義。name は API トークン名としても使う。 */
+type Service = {
+  key: "ChatGPT" | "Claude";
+  summary: string;
+  dashboardUrl: string;
+  steps: string[];
+  values: (secret: string, origin: string) => Array<{ label: string; value: string }>;
+  clipboardText: (secret: string, origin: string) => string;
+};
+
+const SERVICES: Service[] = [
+  {
+    key: "ChatGPT",
+    summary: "ChatGPT のチャットから、タスク・イベント・出欠を作成・更新できます。",
+    dashboardUrl: "https://chatgpt.com/gpts/editor",
+    steps: [
+      "開いた ChatGPT の GPT エディタで「アクション」→「新規アクションを作成」を開く",
+      "「Import from URL」に下のスキーマURLを貼り付けて Import する",
+      "「認証方法」で「API Key」を選ぶ (Bearer の場合は APIトークン、Custom ヘッダー Authorization の場合は APIキーを貼り付ける)",
+      "保存する。GPT に「oclabo のタスク一覧を見せて」などと話しかけると操作できる",
+    ],
+    values: (secret, origin) => [
+      { label: "スキーマURL", value: `${origin}/api/ext/openapi.json` },
+      { label: "APIキー (Bearer 付き)", value: `Bearer ${secret}` },
+      { label: "APIトークン", value: secret },
+    ],
+    clipboardText: (secret, origin) =>
+      `スキーマ URL: ${origin}/api/ext/openapi.json\nAPI キー: Bearer ${secret}`,
+  },
+  {
+    key: "Claude",
+    summary: "Claude のチャットから、タスク・イベント・出欠を作成・更新できます。",
+    dashboardUrl: "https://claude.ai/settings/connectors",
+    steps: [
+      "開いた Claude の設定で「コネクタ」→「カスタムコネクタを追加」を開く",
+      "MCP サーバー URL に下の MCP URL を貼り付ける (認証なしで接続できる URL)",
+      "追加する。チャットで「oclabo のタスク一覧を見せて」などと話しかけると操作できる",
+    ],
+    values: (secret, origin) => [
+      { label: "MCP URL", value: `${origin}/api/ext/mcp?token=${secret}` },
+      { label: "APIトークン", value: secret },
+    ],
+    clipboardText: (secret, origin) => `MCP URL: ${origin}/api/ext/mcp?token=${secret}`,
+  },
+];
+
+function formatDateTime(value: string | null) {
+  if (!value) return null;
+  return new Date(value).toLocaleString("ja-JP");
+}
+
+async function copyToClipboard(value: string) {
+  await navigator.clipboard.writeText(value).catch(() => undefined);
+}
+
+export function IntegrationsPage({ version = 0 }: { version?: number }) {
+  const [tokens, setTokens] = useState<ApiToken[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{ service: Service; secret: string } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ tokens: ApiToken[] }>("/me/api-tokens");
+      setTokens(data.tokens);
+      setError(null);
+    } catch {
+      setError("連携情報を取得できませんでした");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  /** ワンクリック接続: 専用トークンを発行し、必要な情報をコピーして設定画面を開く。 */
+  async function connect(service: Service) {
+    setBusy(service.key);
+    setError(null);
+    try {
+      // 同名トークンは失効して作り直す (シークレットは再表示できないため)。
+      for (const token of tokens.filter((entry) => entry.name === service.key)) {
+        await api(`/me/api-tokens/${token.id}`, { method: "DELETE" });
+      }
+      const data = await api<{ token: ApiToken; secret: string }>("/me/api-tokens", {
+        method: "POST",
+        body: JSON.stringify({ name: service.key }),
+      });
+      setTokens((current) => [
+        data.token,
+        ...current.filter((entry) => entry.name !== service.key),
+      ]);
+      const origin = window.location.origin;
+      await copyToClipboard(service.clipboardText(data.secret, origin));
+      window.open(service.dashboardUrl, "_blank", "noopener");
+      setIssued({ service, secret: data.secret });
+    } catch (err) {
+      setError(describeError(err, "連携の準備に失敗しました"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function revoke(service: Service) {
+    const targets = tokens.filter((entry) => entry.name === service.key);
+    if (targets.length === 0) return;
+    setBusy(service.key);
+    setError(null);
+    try {
+      for (const token of targets) {
+        await api(`/me/api-tokens/${token.id}`, { method: "DELETE" });
+      }
+      setTokens((current) => current.filter((entry) => entry.name !== service.key));
+    } catch (err) {
+      setError(describeError(err, "連携を解除できませんでした"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Box>
+      <PageHeader
+        title="連携"
+        description="ChatGPT と Claude から oclabo を操作できます。連携は自分のアカウントの権限で動き、操作は履歴に記録されます。"
+      />
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Stack spacing={2} sx={{ maxWidth: 720 }}>
+        {SERVICES.map((service) => {
+          const myTokens = tokens.filter((entry) => entry.name === service.key);
+          const latest = myTokens[0];
+          const lastUsed = myTokens.some((entry) => entry.lastUsedAt);
+          return (
+            <Card key={service.key} sx={{ p: 2.5 }}>
+              <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+                <Typography sx={{ fontSize: 17, fontWeight: 700 }}>{service.key}</Typography>
+                {latest ? (
+                  <Chip
+                    size="small"
+                    color={lastUsed ? "success" : "default"}
+                    variant={lastUsed ? "filled" : "outlined"}
+                    label={lastUsed ? "接続済み" : "設定中"}
+                  />
+                ) : (
+                  <Chip size="small" variant="outlined" label="未連携" />
+                )}
+                <Box sx={{ flexGrow: 1 }} />
+                <Button
+                  startIcon={<OpenInNewIcon />}
+                  disabled={busy !== null}
+                  onClick={() => void connect(service)}
+                >
+                  {latest ? "再連携する" : "連携する"}
+                </Button>
+                {latest && (
+                  <Button
+                    color="error"
+                    disabled={busy !== null}
+                    onClick={() => void revoke(service)}
+                  >
+                    解除
+                  </Button>
+                )}
+              </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                {service.summary}
+              </Typography>
+              {latest && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+                  発行: {new Date(latest.createdAt).toLocaleString("ja-JP")}
+                  {lastUsed &&
+                    ` / 最終利用: ${formatDateTime(
+                      myTokens.find((entry) => entry.lastUsedAt)?.lastUsedAt ?? null,
+                    )}`}
+                </Typography>
+              )}
+            </Card>
+          );
+        })}
+
+        <Card sx={{ p: 2.5, bgcolor: "action.hover", border: "none" }}>
+          <Typography variant="body2" color="text.secondary">
+            ボタンを押すと、連携に必要な URL とトークンが自動で発行・コピーされ、各サービスの設定画面が開きます。
+            開いた画面にコピーした内容を貼り付けるだけで連携は完了します。
+          </Typography>
+        </Card>
+      </Stack>
+
+      <SetupDialog
+        issued={issued}
+        onClose={() => {
+          setIssued(null);
+          void load();
+        }}
+      />
+    </Box>
+  );
+}
+
+function SetupDialog({
+  issued,
+  onClose,
+}: {
+  issued: { service: Service; secret: string } | null;
+  onClose: () => void;
+}) {
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setCopiedIndex(null);
+  }, [issued]);
+
+  if (!issued) return null;
+  const origin = window.location.origin;
+  const values = issued.service.values(issued.secret, origin);
+
+  async function copy(value: string, index: number) {
+    await copyToClipboard(value);
+    setCopiedIndex(index);
+  }
+
+  return (
+    <Dialog open={!!issued} onClose={onClose} fullWidth maxWidth="md">
+      <DialogTitle>{issued.service.key} との連携手順</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2}>
+          <Alert severity="info">
+            必要な URL とトークンはクリップボードにコピー済みです。設定画面が開いていない場合は、
+            手動で {issued.service.dashboardUrl} を開いてください。
+          </Alert>
+          <Stack component="ol" spacing={1} sx={{ m: 0, pl: 2.5 }}>
+            {issued.service.steps.map((step) => (
+              <Typography key={step} variant="body2" component="li">
+                {step}
+              </Typography>
+            ))}
+          </Stack>
+          <Divider />
+          {values.map((entry, index) => (
+            <Box key={entry.label}>
+              <Stack direction="row" sx={{ alignItems: "center", gap: 1, mb: 0.5 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                  {entry.label}
+                </Typography>
+                <Box sx={{ flexGrow: 1 }} />
+                <IconButton size="small" onClick={() => void copy(entry.value, index)} aria-label={`${entry.label}をコピー`}>
+                  <ContentCopyIcon fontSize="small" />
+                </IconButton>
+              </Stack>
+              <Typography
+                component="code"
+                variant="body2"
+                sx={{
+                  display: "block",
+                  wordBreak: "break-all",
+                  p: 1,
+                  borderRadius: 1,
+                  bgcolor: "action.hover",
+                }}
+              >
+                {entry.value}
+              </Typography>
+              {copiedIndex === index && (
+                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                  コピーしました
+                </Typography>
+              )}
+            </Box>
+          ))}
+          <Alert severity="warning">
+            トークンはこの画面を閉じると再表示できません。貼り付けに失敗したときは「再連携する」で発行し直してください。
+            連携を解除するとトークンはすぐ使えなくなります。
+          </Alert>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button variant="contained" onClick={onClose}>
+          完了
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

@@ -1,3 +1,4 @@
+import ExtensionOutlinedIcon from "@mui/icons-material/ExtensionOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
@@ -17,17 +18,19 @@ import { LabelChips } from "./Labels";
 import { GroupSection } from "./sections/GroupSection";
 import { MemberSection } from "./sections/MemberSection";
 import { NewsSection } from "./sections/NewsSection";
+import { IntegrationsPage } from "./IntegrationsPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 import { SettingsPage } from "./SettingsPage";
 import { VerticalNav } from "./VerticalNav";
 
-type TabKey = "home" | "groups" | "members" | "personal" | "settings";
+type TabKey = "home" | "groups" | "members" | "personal" | "integrations" | "settings";
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof HomeOutlinedIcon; ownerOnly?: boolean }> = [
   { key: "home", label: "ホーム", icon: HomeOutlinedIcon },
   { key: "groups", label: "グループ", icon: GroupsOutlinedIcon },
   { key: "members", label: "メンバー", icon: PeopleOutlinedIcon, ownerOnly: true },
   { key: "personal", label: "マイ設定", icon: SettingsOutlinedIcon },
+  { key: "integrations", label: "連携", icon: ExtensionOutlinedIcon },
   { key: "settings", label: "全体設定", icon: SettingsOutlinedIcon, ownerOnly: true },
 ];
 
@@ -48,7 +51,9 @@ export function HomeHub({
   const [tab, setTab] = useState<TabKey>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
     const valid = new Set<string>(
-      user.role === "owner" ? ["home", "groups", "members", "personal", "settings"] : ["home", "groups", "personal"],
+      user.role === "owner"
+        ? ["home", "groups", "members", "personal", "integrations", "settings"]
+        : ["home", "groups", "personal", "integrations"],
     );
     return valid.has(requested ?? "") ? (requested as TabKey) : "home";
   });
@@ -143,6 +148,7 @@ export function HomeHub({
         {tab === "personal" && (
           <PersonalSettingsPage user={user} version={version} onUserChanged={onUserChanged} />
         )}
+        {tab === "integrations" && <IntegrationsPage version={version} />}
         {tab === "settings" && (
           <SettingsPage
             version={version}

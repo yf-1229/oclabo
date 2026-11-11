@@ -59,7 +59,7 @@ const attendanceSchema = {
   },
 };
 
-const taskInputSchema = {
+export const taskInputSchema = {
   type: "object",
   required: ["title"],
   properties: {
@@ -85,13 +85,13 @@ const taskInputSchema = {
   additionalProperties: false,
 };
 
-const taskPatchSchema = {
+export const taskPatchSchema = {
   ...taskInputSchema,
   required: [],
   description: "更新する項目だけを含めること (1 つ以上)。",
 };
 
-const eventInputSchema = {
+export const eventInputSchema = {
   type: "object",
   required: ["title", "startsAt"],
   properties: {
@@ -105,13 +105,13 @@ const eventInputSchema = {
   additionalProperties: false,
 };
 
-const eventPatchSchema = {
+export const eventPatchSchema = {
   ...eventInputSchema,
   required: [],
   description: "更新する項目だけを含めること (1 つ以上)。",
 };
 
-const attendanceInputSchema = {
+export const attendanceInputSchema = {
   type: "object",
   required: ["status"],
   properties: {

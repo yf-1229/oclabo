@@ -40,7 +40,10 @@ export const requireOwner = createMiddleware<App>(async (c, next) => {
  */
 export const requireApiToken = createMiddleware<App>(async (c, next) => {
   const header = c.req.header("authorization") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  let token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  // ヘッダーを設定できない一部の MCP クライアント向けのフォールバック。
+  // URL はログに残りやすいため、可能なら Bearer ヘッダーを使うこと。
+  if (!token) token = c.req.query("token")?.trim() ?? "";
   if (!isApiTokenFormat(token)) return c.json({ error: "unauthorized" }, 401);
 
   const db = getDb(c.env.DB);
