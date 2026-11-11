@@ -26,7 +26,7 @@ function toGroup(row: Group) {
   };
 }
 
-async function visibleGroups(env: App["Bindings"], current: App["Variables"]["user"]) {
+export async function visibleGroups(env: App["Bindings"], current: App["Variables"]["user"]) {
   const db = getDb(env.DB);
   const all = await db.select().from(groups).orderBy(asc(groups.position), asc(groups.createdAt));
   if (seesAllGroups(current)) return all;

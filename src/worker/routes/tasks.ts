@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { scheduleCalendarSync } from "../calendar";
 import { getDb } from "../db/client";
@@ -21,6 +22,7 @@ import { parseTaskInput, parseTaskPatch } from "../tasks/validation";
 import {
   ASSIGNEE_SELECTORS,
   type AssigneeSelector,
+  type SessionUser,
 } from "../../shared/tasks";
 
 export const taskRoutes = new Hono<App>();
@@ -202,11 +204,15 @@ async function groupCondition(
   return ids.length ? inArray(tasks.groupId, ids) : eq(tasks.groupId, "");
 }
 
-taskRoutes.get("/", async (c) => {
+/** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う一覧。 */
+export async function listTasksResponse(
+  c: Context<App>,
+  current: SessionUser,
+  groupId: string | null,
+): Promise<Response> {
   const db = getDb(c.env.DB);
-  const groupId = parseGroupId(c.req.query("groupId"));
-  const group = await groupCondition(db, c.get("user"), groupId);
-  if (group === null) return c.json({ error: "forbidden" }, 403);
+  const group = await groupCondition(db, current, groupId);
+  if (group === null) return Response.json({ error: "forbidden" }, { status: 403 });
 
   const filters = [isNull(tasks.deletedAt)];
   if (group) filters.push(group);
@@ -215,35 +221,39 @@ taskRoutes.get("/", async (c) => {
     .from(tasks)
     .where(and(...filters))
     .orderBy(asc(tasks.position));
-  const visible = await visibleUserIdSet(db, c.get("user"));
+  const visible = await visibleUserIdSet(db, current);
   const assignees = await loadAssignees(
     db,
     rows.map((row) => row.id),
   );
   const selectorIds = expandRowsSelectors(rows, await expandSelectors(db, rows));
-  return c.json({
+  return Response.json({
     tasks: rows.map(
       (row) =>
         toTask(row, visible, assignees.get(row.id) ?? [], selectorIds.get(row.id) ?? []),
     ),
   });
-});
+}
 
-taskRoutes.post("/", async (c) => {
-  const body = await c.req.json().catch(() => null);
+/** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う作成処理。 */
+export async function createTaskResponse(
+  c: Context<App>,
+  current: SessionUser,
+  body: unknown,
+): Promise<Response> {
   const parsed = parseTaskInput(body);
   if (!parsed.success) {
-    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+    return Response.json({ error: "invalid_body", issues: parsed.error.issues }, { status: 400 });
   }
 
   const db = getDb(c.env.DB);
-  if (!(await can(db, c.get("user"), parsed.data.groupId, "task.create"))) {
-    return c.json({ error: "forbidden" }, 403);
+  if (!(await can(db, current, parsed.data.groupId, "task.create"))) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
   }
   const { labels, assigneeIds: parsedAssigneeIds, assigneeSelectors, ...rest } = parsed.data;
   const assigneeIds = [...new Set(parsedAssigneeIds)];
-  if (!(await validAssignees(db, c.get("user"), assigneeIds, parsed.data.groupId))) {
-    return c.json({ error: "invalid_assignee" }, 400);
+  if (!(await validAssignees(db, current, assigneeIds, parsed.data.groupId))) {
+    return Response.json({ error: "invalid_assignee" }, { status: 400 });
   }
 
   const id = crypto.randomUUID();
@@ -257,7 +267,7 @@ taskRoutes.post("/", async (c) => {
         labels: JSON.stringify(labels),
         assigneeSelectors: JSON.stringify(assigneeSelectors),
         position: Date.now(),
-        createdBy: c.get("user").id,
+        createdBy: current.id,
         createdAt: now,
         updatedAt: now,
       })
@@ -271,17 +281,16 @@ taskRoutes.post("/", async (c) => {
       : []),
   ]);
   const created = createdRows?.[0];
-  if (!created) return c.json({ error: "internal_error" }, 500);
+  if (!created) return Response.json({ error: "internal_error" }, { status: 500 });
 
-  await recordAudit(db, c.get("user").id, "create", "task", created.id, null, {
+  await recordAudit(db, current.id, "create", "task", created.id, null, {
     ...created,
     assigneeIds,
   });
   await broadcast(c.env, { entity: "task", id: created.id, action: "create" });
-  const actorId = c.get("user").id;
   try {
     for (const userId of assigneeIds) {
-      if (userId === actorId) continue;
+      if (userId === current.id) continue;
       await notify(db, userId, "task_assigned", {
         taskId: created.id,
         title: created.title,
@@ -293,29 +302,33 @@ taskRoutes.post("/", async (c) => {
   }
   if (created.dueDate) scheduleCalendarSync(c, null);
 
-  return c.json({ task: toTask(created, null, assigneeIds) }, 201);
-});
+  return Response.json({ task: toTask(created, null, assigneeIds) }, { status: 201 });
+}
 
-taskRoutes.patch("/:id", async (c) => {
-  const body = await c.req.json().catch(() => null);
+/** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う更新処理。 */
+export async function updateTaskResponse(
+  c: Context<App>,
+  current: SessionUser,
+  id: string,
+  body: unknown,
+): Promise<Response> {
   const parsed = parseTaskPatch(body);
   if (!parsed.success) {
-    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+    return Response.json({ error: "invalid_body", issues: parsed.error.issues }, { status: 400 });
   }
 
   const db = getDb(c.env.DB);
-  const id = c.req.param("id");
   const before = (await currentRow(db, "task", id)) as TaskRow | undefined;
-  if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await can(db, c.get("user"), before.groupId, "task.edit"))) {
-    return c.json({ error: "forbidden" }, 403);
+  if (!before) return Response.json({ error: "not_found" }, { status: 404 });
+  if (!(await can(db, current, before.groupId, "task.edit"))) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
   }
   if (
     parsed.data.groupId !== undefined &&
     parsed.data.groupId !== before.groupId &&
-    !(await can(db, c.get("user"), parsed.data.groupId, "task.edit"))
+    !(await can(db, current, parsed.data.groupId, "task.edit"))
   ) {
-    return c.json({ error: "forbidden" }, 403);
+    return Response.json({ error: "forbidden" }, { status: 403 });
   }
 
   const beforeIds = new Set(before.assigneeIds ?? []);
@@ -323,10 +336,10 @@ taskRoutes.patch("/:id", async (c) => {
   const nextAssigneeIds = [...new Set(nextIds ?? before.assigneeIds ?? [])];
   const nextSelectors = [...new Set(assigneeSelectors ?? selectorsOf(before))];
   const targetGroupId = parsed.data.groupId ?? before.groupId;
-  if (!targetGroupId) return c.json({ error: "group_required" }, 400);
+  if (!targetGroupId) return Response.json({ error: "group_required" }, { status: 400 });
   const added = nextAssigneeIds.filter((userId) => !beforeIds.has(userId));
-  if (!(await validAssignees(db, c.get("user"), added, targetGroupId))) {
-    return c.json({ error: "invalid_assignee" }, 400);
+  if (!(await validAssignees(db, current, added, targetGroupId))) {
+    return Response.json({ error: "invalid_assignee" }, { status: 400 });
   }
 
   const patch = {
@@ -344,7 +357,7 @@ taskRoutes.patch("/:id", async (c) => {
     .set(patch)
     .where(and(eq(tasks.id, id), isNull(tasks.deletedAt)))
     .returning();
-  if (!updated) return c.json({ error: "not_found" }, 404);
+  if (!updated) return Response.json({ error: "not_found" }, { status: 404 });
 
   if (nextIds !== undefined) {
     await db.batch([
@@ -359,17 +372,16 @@ taskRoutes.patch("/:id", async (c) => {
     ]);
   }
 
-  await recordAudit(db, c.get("user").id, "update", "task", id, before, {
+  await recordAudit(db, current.id, "update", "task", id, before, {
     ...updated,
     assigneeIds: nextAssigneeIds,
     assigneeSelectors: nextSelectors,
   });
   await broadcast(c.env, { entity: "task", id, action: "update" });
 
-  const actorId = c.get("user").id;
   try {
     for (const userId of nextAssigneeIds) {
-      if (userId === actorId) continue;
+      if (userId === current.id) continue;
       if (!beforeIds.has(userId)) {
         await notify(db, userId, "task_assigned", {
           taskId: updated.id,
@@ -394,9 +406,21 @@ taskRoutes.patch("/:id", async (c) => {
   );
   if (calendarRelevant) scheduleCalendarSync(c, null);
 
-  const visible = await visibleUserIdSet(db, c.get("user"));
-  return c.json({ task: toTask(updated, visible, nextAssigneeIds) });
-});
+  const visible = await visibleUserIdSet(db, current);
+  return Response.json({ task: toTask(updated, visible, nextAssigneeIds) });
+}
+
+taskRoutes.get("/", async (c) =>
+  listTasksResponse(c, c.get("user"), parseGroupId(c.req.query("groupId"))),
+);
+
+taskRoutes.post("/", async (c) =>
+  createTaskResponse(c, c.get("user"), await c.req.json().catch(() => null)),
+);
+
+taskRoutes.patch("/:id", async (c) =>
+  updateTaskResponse(c, c.get("user"), c.req.param("id"), await c.req.json().catch(() => null)),
+);
 
 taskRoutes.delete("/:id", async (c) => {
   const db = getDb(c.env.DB);

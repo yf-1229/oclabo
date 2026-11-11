@@ -266,6 +266,10 @@ export const meDeleteInput = z
   .object({ email: z.string().trim().min(1).max(255) })
   .strict();
 
+export const apiTokenInput = z
+  .object({ name: z.string().trim().min(1).max(50) })
+  .strict();
+
 export const groupInput = z
   .object({
     name: title,

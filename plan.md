@@ -190,3 +190,13 @@ UI（マイ設定）
 同時編集
 Tallyはアカウントごとに連携
 Googleカレンダと連携して、自分がアサインされている期限付きタスクと出席予定のイベントを表示
+
+# TODO-04
+LLMと連携して操作 (外部 LLM からアプリを操作する API)
+- アプリ内で LLM は動かさない。ChatGPT (Custom GPT の Actions など) が個人 API トークンで /api/ext/* を呼んで操作する。
+- 操作対象はタスク作成・更新、イベント作成・更新、自分の出欠登録。読み取り (me / members / tasks / events) も LLM の文脈解決用に提供。
+- トークンはマイ設定で発行/失効。形式は oclabo_ + 43 桁、DB には SHA-256 ハッシュのみ保存、発行時に一度だけ表示。
+- 権限チェック (can())・監査 (audit_logs)・同期 (broadcast)・通知は内部 API と同じ service 関数を共用。
+- OpenAPI スキーマを GET /api/ext/openapi.json で配布 (Bearer 認証の定義入り)。GPTs Actions の API Key 認証で使う。
+- verifyOrigin は対象外 (Bearer トークンのみでクッキーを使わないため CSRF 対象外)。担当者は members API で ID 解決。出欠は本人分のみ。
+- 退会時はトークンを削除。発行は 1 ユーザー 10 個まで。API の仕様変更は src/worker/openapi.ts に反映する。

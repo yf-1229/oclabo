@@ -22,6 +22,7 @@ const entityLabels: Record<string, string> = {
   attendance: "出欠",
   attachment: "ファイル",
   user: "ユーザー",
+  apiToken: "APIトークン",
 };
 
 const actionLabels: Record<string, string> = {

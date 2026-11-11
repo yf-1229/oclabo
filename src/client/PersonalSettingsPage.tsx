@@ -16,6 +16,7 @@ import {
 import { useState } from "react";
 import type { SessionUser } from "../shared/tasks";
 import { api } from "./api";
+import { ApiTokensCard } from "./ApiTokensCard";
 import { CalendarCard } from "./CalendarCard";
 import { describeError } from "./errors";
 import { PageHeader } from "./PageHeader";
@@ -136,6 +137,7 @@ export function PersonalSettingsPage({
 
         <TallyCard version={version} />
         <CalendarCard version={version} />
+        <ApiTokensCard version={version} />
 
         <Card sx={{ p: 2 }}>
           <FormControlLabel

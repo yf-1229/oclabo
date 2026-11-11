@@ -1,6 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { getDb } from "./db/client";
-import { groupMembers, groups } from "./db/schema";
+import { groupMembers, groups, user } from "./db/schema";
 
 type Db = ReturnType<typeof getDb>;
 type User = { id: string; role: string };
@@ -66,4 +66,27 @@ export function parseGroupId(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed ? trimmed.slice(0, 100) : null;
+}
+
+/** グループのメンバー一覧 (ID・名前)。外部 LLM 操作 API の担当者解決にも使う。 */
+export async function groupMemberSummaries(
+  db: Db,
+  current: User,
+  groupId: string,
+): Promise<Array<{ id: string; name: string }> | null> {
+  if (!(await canAccessGroup(db, current, groupId))) return null;
+  const rows = await db
+    .select({ id: user.id, name: user.name })
+    .from(groupMembers)
+    .leftJoin(user, eq(user.id, groupMembers.userId))
+    .where(
+      and(
+        eq(groupMembers.groupId, groupId),
+        eq(user.status, "active"),
+        ne(user.role, "guest"),
+      ),
+    )
+    .orderBy(asc(user.name));
+  // where が user 側の列にもあるため、NULL のまま落ちた行は無いはずだが型上は null 可。
+  return rows.map((row) => ({ id: row.id ?? "", name: row.name ?? "不明" })).filter((row) => row.id);
 }

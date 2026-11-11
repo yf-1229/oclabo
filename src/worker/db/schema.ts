@@ -293,6 +293,22 @@ export const surveyFeedback = sqliteTable(
   )],
 );
 
+/** 外部 LLM 操作用の個人 API トークン。ハッシュのみ保存し、平文は発行時に一度だけ返す。 */
+export const userApiTokens = sqliteTable(
+  "user_api_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    lastUsedAt: integer("last_used_at", { mode: "timestamp" }),
+  },
+  (table) => [index("user_api_tokens_user_idx").on(table.userId)],
+);
+
 export const notifications = sqliteTable("notifications", {
   id: text("id").primaryKey(),
   userId: text("user_id")

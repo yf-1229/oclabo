@@ -12,10 +12,14 @@ import {
   session,
   taskAssignees,
   user,
+  userApiTokens,
 } from "./db/schema";
 import { requireSession, requireUser } from "./middleware";
 import { broadcast } from "./realtime";
+import { extOpenApiSchema } from "./openapi";
 import { securityHeaders, verifyOrigin } from "./security";
+import { apiTokenRoutes } from "./routes/api-tokens";
+import { extRoutes } from "./routes/ext";
 import { adminRoutes } from "./routes/admin";
 import { calendarRoutes } from "./routes/calendar";
 import { decisionRoutes } from "./routes/decisions";
@@ -115,6 +119,7 @@ app.delete("/api/me", requireUser, async (c) => {
     db.delete(account).where(eq(account.userId, me.id)),
     db.delete(notifications).where(eq(notifications.userId, me.id)),
     db.delete(calendarConnections).where(eq(calendarConnections.userId, me.id)),
+    db.delete(userApiTokens).where(eq(userApiTokens.userId, me.id)),
     db.delete(groupMembers).where(eq(groupMembers.userId, me.id)),
     db.delete(groupMemberLevels).where(eq(groupMemberLevels.userId, me.id)),
     db.delete(taskAssignees).where(eq(taskAssignees.userId, me.id)),
@@ -168,6 +173,15 @@ app.get("/api/ws", requireUser, async (c) => {
 });
 
 app.route("/api/tasks", taskRoutes);
+
+// 外部 LLM 操作 API。OpenAPI スキーマは認証なしで配布する。
+app.get("/api/ext/openapi.json", (c) => {
+  let base = c.env.BETTER_AUTH_URL;
+  if (!base) base = new URL(c.req.url).origin;
+  return c.json(extOpenApiSchema(base));
+});
+app.route("/api/ext", extRoutes);
+app.route("/api/me/api-tokens", apiTokenRoutes);
 app.route("/api/decisions", decisionRoutes);
 app.route("/api/events", eventRoutes);
 app.route("/api/logs", logRoutes);

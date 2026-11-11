@@ -3,6 +3,11 @@ import type { App } from "./types";
 
 /** Same-origin check for state-changing API calls (cookies are SameSite=Lax too). */
 export const verifyOrigin: MiddlewareHandler<App> = async (c, next) => {
+  // 外部 LLM 操作 API は Bearer トークンのみで、クッキー認証ではないため対象外。
+  if (c.req.path.startsWith("/api/ext/")) {
+    await next();
+    return;
+  }
   if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
     const origin = c.req.header("origin");
     if (origin) {

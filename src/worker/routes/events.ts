@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { scheduleCalendarSync } from "../calendar";
 import { getDb } from "../db/client";
@@ -17,6 +18,7 @@ import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { attendanceInput, eventInput, eventPatch } from "../validation";
+import type { SessionUser } from "../../shared/tasks";
 
 export const eventRoutes = new Hono<App>();
 
@@ -51,11 +53,15 @@ async function groupCondition(
   return ids.length ? inArray(events.groupId, ids) : eq(events.groupId, "");
 }
 
-eventRoutes.get("/", async (c) => {
+/** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う一覧。 */
+export async function listEventsResponse(
+  c: Context<App>,
+  current: SessionUser,
+  groupId: string | null,
+): Promise<Response> {
   const db = getDb(c.env.DB);
-  const groupId = parseGroupId(c.req.query("groupId"));
-  const group = await groupCondition(db, c.get("user"), groupId);
-  if (group === null) return c.json({ error: "forbidden" }, 403);
+  const group = await groupCondition(db, current, groupId);
+  if (group === null) return Response.json({ error: "forbidden" }, { status: 403 });
 
   const filters = [isNull(events.deletedAt)];
   if (group) filters.push(group);
@@ -65,7 +71,7 @@ eventRoutes.get("/", async (c) => {
     .where(and(...filters))
     .orderBy(asc(events.startsAt));
   const eventIds = rows.map((row) => row.id);
-  const visible = await visibleUserIdSet(db, c.get("user"));
+  const visible = await visibleUserIdSet(db, current);
   const answers = eventIds.length
     ? await db
         .select()
@@ -77,21 +83,26 @@ eventRoutes.get("/", async (c) => {
           ),
         )
     : [];
-  return c.json({
+  return Response.json({
     events: rows.map((row) => toEvent(row, visible)),
     attendance: answers,
   });
-});
+}
 
-eventRoutes.post("/", async (c) => {
-  const parsed = eventInput.safeParse(await c.req.json().catch(() => null));
+/** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う作成処理。 */
+export async function createEventResponse(
+  c: Context<App>,
+  current: SessionUser,
+  body: unknown,
+): Promise<Response> {
+  const parsed = eventInput.safeParse(body);
   if (!parsed.success) {
-    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+    return Response.json({ error: "invalid_body", issues: parsed.error.issues }, { status: 400 });
   }
 
   const db = getDb(c.env.DB);
-  if (!(await can(db, c.get("user"), parsed.data.groupId, "event.create"))) {
-    return c.json({ error: "forbidden" }, 403);
+  if (!(await can(db, current, parsed.data.groupId, "event.create"))) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
   }
 
   const { labels, ...rest } = parsed.data;
@@ -102,30 +113,35 @@ eventRoutes.post("/", async (c) => {
       id: crypto.randomUUID(),
       ...rest,
       labels: JSON.stringify(labels),
-      createdBy: c.get("user").id,
+      createdBy: current.id,
       createdAt: now,
       updatedAt: now,
     })
     .returning();
 
-  await recordAudit(db, c.get("user").id, "create", "event", created!.id, null, created);
+  await recordAudit(db, current.id, "create", "event", created!.id, null, created);
   await broadcast(c.env, { entity: "event", id: created!.id, action: "create" });
   scheduleCalendarSync(c, null);
-  return c.json({ event: toEvent(created!, null) }, 201);
-});
+  return Response.json({ event: toEvent(created!, null) }, { status: 201 });
+}
 
-eventRoutes.patch("/:id", async (c) => {
-  const parsed = eventPatch.safeParse(await c.req.json().catch(() => null));
+/** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う更新処理。 */
+export async function updateEventResponse(
+  c: Context<App>,
+  current: SessionUser,
+  id: string,
+  body: unknown,
+): Promise<Response> {
+  const parsed = eventPatch.safeParse(body);
   if (!parsed.success) {
-    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+    return Response.json({ error: "invalid_body", issues: parsed.error.issues }, { status: 400 });
   }
 
   const db = getDb(c.env.DB);
-  const id = c.req.param("id");
   const before = (await currentRow(db, "event", id)) as Row | undefined;
-  if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await can(db, c.get("user"), before.groupId, "event.edit"))) {
-    return c.json({ error: "forbidden" }, 403);
+  if (!before) return Response.json({ error: "not_found" }, { status: 404 });
+  if (!(await can(db, current, before.groupId, "event.edit"))) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
   }
 
   const { labels, ...rest } = parsed.data;
@@ -138,48 +154,37 @@ eventRoutes.patch("/:id", async (c) => {
     })
     .where(and(eq(events.id, id), isNull(events.deletedAt)))
     .returning();
-  if (!updated) return c.json({ error: "not_found" }, 404);
+  if (!updated) return Response.json({ error: "not_found" }, { status: 404 });
 
-  await recordAudit(db, c.get("user").id, "update", "event", id, before, updated);
+  await recordAudit(db, current.id, "update", "event", id, before, updated);
   await broadcast(c.env, { entity: "event", id, action: "update" });
   scheduleCalendarSync(c, null);
-  const visible = await visibleUserIdSet(db, c.get("user"));
-  return c.json({ event: toEvent(updated, visible) });
-});
+  const visible = await visibleUserIdSet(db, current);
+  return Response.json({ event: toEvent(updated, visible) });
+}
 
-eventRoutes.delete("/:id", async (c) => {
-  const db = getDb(c.env.DB);
-  const id = c.req.param("id");
-  const before = (await currentRow(db, "event", id)) as Row | undefined;
-  if (!before) return c.json({ error: "not_found" }, 404);
-  if (!(await can(db, c.get("user"), before.groupId, "event.delete"))) {
-    return c.json({ error: "forbidden" }, 403);
-  }
-
-  await db.update(events).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(events.id, id));
-  await recordAudit(db, c.get("user").id, "delete", "event", id, before, null);
-  await broadcast(c.env, { entity: "event", id, action: "delete" });
-  scheduleCalendarSync(c, null);
-  return c.body(null, 204);
-});
-
-eventRoutes.put("/:id/attendance", async (c) => {
-  const parsed = attendanceInput.safeParse(await c.req.json().catch(() => null));
+/** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う出欠登録。 */
+export async function attendEventResponse(
+  c: Context<App>,
+  current: SessionUser,
+  eventId: string,
+  body: unknown,
+): Promise<Response> {
+  const parsed = attendanceInput.safeParse(body);
   if (!parsed.success) {
-    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+    return Response.json({ error: "invalid_body", issues: parsed.error.issues }, { status: 400 });
   }
 
   const db = getDb(c.env.DB);
-  const eventId = c.req.param("id");
-  const userId = c.get("user").id;
+  const userId = current.id;
   const [event] = await db
     .select({ id: events.id, groupId: events.groupId })
     .from(events)
     .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
     .limit(1);
-  if (!event) return c.json({ error: "not_found" }, 404);
-  if (!(await can(db, c.get("user"), event.groupId, "event.attend"))) {
-    return c.json({ error: "forbidden" }, 403);
+  if (!event) return Response.json({ error: "not_found" }, { status: 404 });
+  if (!(await can(db, current, event.groupId, "event.attend"))) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
   }
 
   const [before] = await db
@@ -210,5 +215,37 @@ eventRoutes.put("/:id/attendance", async (c) => {
   await broadcast(c.env, { entity: "attendance", id: eventId, action: "update" });
   // 出欠は自分のカレンダーにだけ反映する
   scheduleCalendarSync(c, [userId]);
-  return c.json({ attendance: saved });
+  return Response.json({ attendance: saved });
+}
+
+eventRoutes.get("/", async (c) =>
+  listEventsResponse(c, c.get("user"), parseGroupId(c.req.query("groupId"))),
+);
+
+eventRoutes.post("/", async (c) =>
+  createEventResponse(c, c.get("user"), await c.req.json().catch(() => null)),
+);
+
+eventRoutes.patch("/:id", async (c) =>
+  updateEventResponse(c, c.get("user"), c.req.param("id"), await c.req.json().catch(() => null)),
+);
+
+eventRoutes.delete("/:id", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const before = (await currentRow(db, "event", id)) as Row | undefined;
+  if (!before) return c.json({ error: "not_found" }, 404);
+  if (!(await can(db, c.get("user"), before.groupId, "event.delete"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  await db.update(events).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(events.id, id));
+  await recordAudit(db, c.get("user").id, "delete", "event", id, before, null);
+  await broadcast(c.env, { entity: "event", id, action: "delete" });
+  scheduleCalendarSync(c, null);
+  return c.body(null, 204);
 });
+
+eventRoutes.put("/:id/attendance", async (c) =>
+  attendEventResponse(c, c.get("user"), c.req.param("id"), await c.req.json().catch(() => null)),
+);
