@@ -18,8 +18,8 @@ npm run dev                      # http://localhost:5173
 オーナーはすぐに利用でき、`/members` から他のメンバーを承認できる。
 
 Google ログインには OAuth クライアントが必要。Google Cloud Console で OAuth クライアント ID を作成し、
-リダイレクト URI に `http://localhost:5173/api/auth/callback/google` を登録して、
-`GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` を `.dev.vars` に設定する。
+リダイレクト URI を登録して、`GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` を `.dev.vars` に設定する
+(一覧は「[外部サービスの登録](#外部サービスの登録)」を参照)。
 
 ## コマンド
 
@@ -117,6 +117,50 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
 - ラベル一括提案は `labels = '[]'` のファイルだけを対象にする。手動で付けたラベルは上書きせず、
   ラベリングのために AI へ送らない。
 
+## 外部サービスの登録
+
+アプリの外側で事前に登録・設定しておくもの。
+
+### Google Cloud Console (ログインとカレンダー連携で共通)
+
+OAuth クライアントを 1 つ作成し、**次の 4 つのリダイレクト URI** を登録する。
+
+| 用途 | リダイレクト URI |
+| --- | --- |
+| Google ログイン (ローカル) | `http://localhost:5173/api/auth/callback/google` |
+| Google ログイン (本番) | `https://oclabo.branchead.com/api/auth/callback/google` |
+| Google カレンダー連携 (ローカル) | `http://localhost:5173/api/calendar/callback` |
+| Google カレンダー連携 (本番) | `https://oclabo.branchead.com/api/calendar/callback` |
+
+- OAuth 同意画面に必要なスコープ:
+  - ログイン: `openid` / `email`
+  - カレンダー連携: `https://www.googleapis.com/auth/calendar.events` / `https://www.googleapis.com/auth/userinfo.email`
+- カレンダー連携は初回に Google の同意画面が出る (`access_type=offline` で更新トークンを取得)。
+  同意画面が「テスト」のままなら、利用する Gmail アドレスをテストユーザーに追加しておく。
+- 作成した `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` を `.dev.vars` (ローカル) か
+  `wrangler secret` (本番) に設定する。未設定のときは Google ログインもカレンダー連携も無効。
+
+### Resend (メール OTP)
+
+- 送信ドメインを認証し、`RESEND_API_KEY` と `EMAIL_FROM` を設定する。
+  `RESEND_API_KEY` 未設定時は、コードが dev サーバーのログに出る (`verification_otp_dev`)。
+
+### Cloudflare (デプロイ時に作成)
+
+- D1 (`oclabo`)、R2 バケット (`oclabo-files`)、`TEAM_ROOM` Durable Object。
+  `database_id` は `wrangler.jsonc` に反映する。詳細は「本番デプロイ」。
+
+### アプリ内で登録するもの (環境変数は不要)
+
+- OWNER_EMAIL: このメールのアカウントが初回ログイン時に `owner` / `active` になる。
+- Tally: 各ユーザーが自分の API キーとフォーム ID を ホーム → マイ設定 → Tally に保存する。
+- Google カレンダー連携: 各ユーザーが ホーム → マイ設定 → Google カレンダー で「Google と連携」する。
+
+### LLM (任意)
+
+- `LLM_API_URL` / `LLM_API_KEY` (ラベル候補)、`LLM_SYSTEMONE_URL` (go-with-me の第 2 候補)。
+  未設定時は Workers AI / キーワード候補にフォールバックする。
+
 ## 本番デプロイ
 
 ```bash
@@ -138,14 +182,18 @@ npm run deploy
 ```
 
 `BETTER_AUTH_URL` は `wrangler.jsonc` の `vars` (既定 `https://oclabo.branchead.com`)。
-Google Cloud Console の OAuth クライアントに `${BETTER_AUTH_URL}/api/auth/callback/google` を登録する。
+Google Cloud Console のリダイレクト URI は「[外部サービスの登録](#外部サービスの登録)」の一覧を登録する。
 Resend で送信ドメインを認証しておくこと。カスタムドメインの紐付けは Cloudflare ダッシュボードで行う。
 TeamRoom Durable Object の migration は `wrangler deploy` 時に適用される。
 
 ### 任意の外部連携
 
-- Tally: アカウント単位の連携。各ユーザーが `/settings` で API キーとフォーム ID を保存すると、
+- Tally: アカウント単位の連携。各ユーザーがホーム → マイ設定で API キーとフォーム ID を保存すると、
   「更新」で `https://api.tally.so/forms/{id}/submissions` を取得して自分のスナップショットに保存する。
+- Google カレンダー: アカウント単位の連携。ホーム → マイ設定で「Google と連携」すると、
+  担当の期限付きタスク (未完了。期限を 1 時間の時刻イベント) と出欠が出席/未定のイベントを
+  自分の Google カレンダーに同期する。タスク・イベント・出欠の変更は自動で反映されるほか、
+  「今すぐ同期」で手動更新できる。連携を解除しても Google 側に作成済みの予定は残る。
 - LLM ラベリング: `LLM_API_URL` (と必要なら `LLM_API_KEY`) を設定すると、ラベル候補を外部 API から
   取得する。未設定時はキーワード候補にフォールバックする。go-with-me のラベル一括提案は
   Workers AI の Clef-flash を使う。
