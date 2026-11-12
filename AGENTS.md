@@ -43,5 +43,6 @@ markdown エクスポート、go-with-me、ロール別 + グループ段階の�
 - `TEAM_ROOM` (DO) と `FILES` (R2) は `wrangler.jsonc` で定義。ローカルでも動く。
 - mutation 後は `recordAudit` + `broadcast` を呼ぶ。新規 entity を追加するときは
   `audit.ts` の `restore`/`currentRow` と `src/shared/domain.ts` の型も更新する。
-- 通知は `/api/notifications` を開いたときに期限分を遅延生成する。
+- 通知は `/api/notifications` を開いたときに期限分を遅延生成する。ブラウザ通知
+  (Web Push) は `VAPID_*` 両設定で有効 (詳細は README)。
 - アップロード上限は files 25MB / LINE 5MB / 議事録 1MB。

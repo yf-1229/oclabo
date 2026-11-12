@@ -270,6 +270,23 @@ export const apiTokenInput = z
   .object({ name: z.string().trim().min(1).max(50) })
   .strict();
 
+/** PushSubscription.toJSON() の内容。p256dh/auth は base64url。 */
+export const pushSubscribeInput = z
+  .object({
+    endpoint: z.string().url().max(2048),
+    keys: z
+      .object({
+        p256dh: z.string().min(1).max(512),
+        auth: z.string().min(1).max(512),
+      })
+      .strict(),
+  })
+  .strict();
+
+export const pushUnsubscribeInput = z
+  .object({ endpoint: z.string().url().max(2048) })
+  .strict();
+
 export const groupInput = z
   .object({
     name: title,

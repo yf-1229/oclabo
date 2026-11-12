@@ -17,7 +17,7 @@ notificationRoutes.use("*", requireUser);
 notificationRoutes.get("/", async (c) => {
   const db = getDb(c.env.DB);
   const userId = c.get("user").id;
-  await syncDueNotifications(db, userId);
+  await syncDueNotifications(db, c.env, userId);
 
   const rows = await db
     .select()

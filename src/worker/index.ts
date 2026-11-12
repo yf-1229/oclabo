@@ -9,6 +9,7 @@ import {
   groupMemberLevels,
   groupMembers,
   notifications,
+  pushSubscriptions,
   session,
   taskAssignees,
   user,
@@ -35,6 +36,7 @@ import { memberRoutes } from "./routes/members";
 import { newsRoutes } from "./routes/news";
 import { notificationRoutes } from "./routes/notifications";
 import { permissionRoutes } from "./routes/permissions";
+import { pushRoutes } from "./routes/push";
 import { surveyRoutes } from "./routes/surveys";
 import { tallyRoutes } from "./routes/tally";
 import { taskRoutes } from "./routes/tasks";
@@ -118,6 +120,7 @@ app.delete("/api/me", requireUser, async (c) => {
     db.delete(session).where(eq(session.userId, me.id)),
     db.delete(account).where(eq(account.userId, me.id)),
     db.delete(notifications).where(eq(notifications.userId, me.id)),
+    db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, me.id)),
     db.delete(calendarConnections).where(eq(calendarConnections.userId, me.id)),
     db.delete(userApiTokens).where(eq(userApiTokens.userId, me.id)),
     db.delete(groupMembers).where(eq(groupMembers.userId, me.id)),
@@ -189,6 +192,7 @@ app.route("/api/files", fileRoutes);
 app.route("/api/go-with-me", goWithMeRoutes);
 app.route("/api/history", historyRoutes);
 app.route("/api/notifications", notificationRoutes);
+app.route("/api/push", pushRoutes);
 app.route("/api/tally", tallyRoutes);
 app.route("/api/calendar", calendarRoutes);
 app.route("/api/export", exportRoutes);

@@ -79,6 +79,8 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
   期限が今日です (`task_due`) と期限超過 (`task_overdue`) は受信箱を開いたときに遅延生成する。
 - お知らせを投稿すると、承認済みのメンバー全員 (guest と投稿者を除く) に
   `news_posted` が届く。
+- ブラウザ通知 (Web Push) は任意。通知ドロワーで許可した端末には上記と同じ内容が
+  プッシュ配信される (VAPID 鍵の設定方法は「ブラウザ通知 (任意)」を参照)。
 
 ## 権限
 
@@ -129,7 +131,7 @@ OAuth クライアントを 1 つ作成し、**次の 4 つのリダイレクト
 | --- | --- |
 | Google ログイン (ローカル) | `http://localhost:5173/api/auth/callback/google` |
 | Google ログイン (本番) | `https://oclabo.branchead.com/api/auth/callback/google` |
-| Google カレンダー連携 (ローカル) | `http://localhost:5173/api/calendar/callback` |
+| Google カレンダー連携 (ローカル) | `https://oclabo.branchead.com/api/calendar/callback` |
 | Google カレンダー連携 (本番) | `https://oclabo.branchead.com/api/calendar/callback` |
 
 - OAuth 同意画面に必要なスコープ:
@@ -161,6 +163,16 @@ OAuth クライアントを 1 つ作成し、**次の 4 つのリダイレクト
 - `LLM_API_URL` / `LLM_API_KEY` (ラベル候補)、`LLM_SYSTEMONE_URL` (go-with-me の第 2 候補)。
   未設定時は Workers AI / キーワード候補にフォールバックする。
 
+### ブラウザ通知 (任意)
+
+- `npm run gen:vapid` で VAPID 鍵ペアを生成し、`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`
+  を `.dev.vars` (ローカル) か `wrangler secret` (本番) に設定する。両方設定でのみ Web Push が有効。
+- `VAPID_SUBJECT` (任意) はプッシュサービスへの連絡先 (`mailto:` から始める)。
+  未設定なら `mailto:noreply@<BETTER_AUTH_URL のホスト名>` を使う。
+- ユーザーは通知ドロワーの「ブラウザ通知 → 有効にする」で許可を与えると、
+  担当・期限・お知らせがブラウザ通知でも届く。
+- iOS Safari はホーム画面に追加した Web App でのみ通知を許可できる。
+
 ## 本番デプロイ
 
 ```bash
@@ -177,6 +189,9 @@ npx wrangler r2 bucket create oclabo-files
 npx wrangler secret put LLM_API_URL
 npx wrangler secret put LLM_API_KEY
 npx wrangler secret put LLM_SYSTEMONE_URL  # go-with-me の第2候補 (未設定なら Workers AI のみ)
+# 任意: ブラウザ通知 (npm run gen:vapid で生成)
+npx wrangler secret put VAPID_PUBLIC_KEY
+npx wrangler secret put VAPID_PRIVATE_KEY
 npm run db:migrate:remote
 npm run deploy
 ```

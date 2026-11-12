@@ -2,11 +2,14 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { nowJst } from "../shared/time";
 import { getDb } from "./db/client";
 import { notifications, taskAssignees, tasks } from "./db/schema";
+import { pushMessageFromPayload, pushToUser } from "./push";
+import type { Bindings } from "./types";
 
 type Db = ReturnType<typeof getDb>;
 
 export async function notify(
   db: Db,
+  env: Bindings,
   userId: string,
   type: string,
   payload: Record<string, unknown>,
@@ -18,10 +21,12 @@ export async function notify(
     payload: JSON.stringify(payload),
     createdAt: new Date(),
   });
+  // アプリ内通知の失敗にはしない。Push は pushToUser 内で失敗を握りつぶす。
+  await pushToUser(db, env, userId, pushMessageFromPayload(type, payload));
 }
 
 /** Create deadline notifications lazily when the user opens their inbox. */
-export async function syncDueNotifications(db: Db, userId: string) {
+export async function syncDueNotifications(db: Db, env: Bindings, userId: string) {
   const assigned = await db
     .select({ taskId: taskAssignees.taskId })
     .from(taskAssignees)
@@ -57,7 +62,7 @@ export async function syncDueNotifications(db: Db, userId: string) {
     if (!type) continue;
     const key = `${type}:${task.id}:${task.dueDate}`;
     if (seen.has(key)) continue;
-    await notify(db, userId, type, {
+    await notify(db, env, userId, type, {
       taskId: task.id,
       title: task.title,
       dueDate: task.dueDate,

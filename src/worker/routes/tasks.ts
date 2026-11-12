@@ -291,7 +291,7 @@ export async function createTaskResponse(
   try {
     for (const userId of assigneeIds) {
       if (userId === current.id) continue;
-      await notify(db, userId, "task_assigned", {
+      await notify(db, c.env, userId, "task_assigned", {
         taskId: created.id,
         title: created.title,
         groupId: created.groupId,
@@ -383,13 +383,13 @@ export async function updateTaskResponse(
     for (const userId of nextAssigneeIds) {
       if (userId === current.id) continue;
       if (!beforeIds.has(userId)) {
-        await notify(db, userId, "task_assigned", {
+        await notify(db, c.env, userId, "task_assigned", {
           taskId: updated.id,
           title: updated.title,
           groupId: updated.groupId,
         });
       } else if (before.dueDate !== updated.dueDate) {
-        await notify(db, userId, "task_due_changed", {
+        await notify(db, c.env, userId, "task_due_changed", {
           taskId: updated.id,
           title: updated.title,
           dueDate: updated.dueDate,

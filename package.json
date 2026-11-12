@@ -10,6 +10,7 @@
     "db:migrate": "wrangler d1 migrations apply oclabo --local",
     "db:migrate:remote": "wrangler d1 migrations apply oclabo --remote",
     "types": "wrangler types",
+    "gen:vapid": "node scripts/generate-vapid-keys.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

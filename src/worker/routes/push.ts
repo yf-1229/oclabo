@@ -1,0 +1,90 @@
+import { and, eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { getDb } from "../db/client";
+import { pushSubscriptions } from "../db/schema";
+import { requireUser } from "../middleware";
+import { vapidKeys } from "../push";
+import type { App } from "../types";
+import { pushSubscribeInput, pushUnsubscribeInput } from "../validation";
+
+/** 1 ユーザーあたりの購読上限 (端末数)。 */
+const MAX_SUBSCRIPTIONS_PER_USER = 10;
+
+export const pushRoutes = new Hono<App>();
+
+pushRoutes.use("*", requireUser);
+
+pushRoutes.get("/key", (c) => {
+  const keys = vapidKeys(c.env);
+  return c.json({ publicKey: keys?.publicKey ?? null });
+});
+
+pushRoutes.post("/subscribe", async (c) => {
+  const keys = vapidKeys(c.env);
+  if (!keys) return c.json({ error: "push_not_configured" }, 503);
+
+  const parsed = pushSubscribeInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+  const userId = c.get("user").id;
+  const { endpoint, keys: subscriptionKeys } = parsed.data;
+
+  const [existing] = await db
+    .select({ id: pushSubscriptions.id })
+    .from(pushSubscriptions)
+    .where(eq(pushSubscriptions.endpoint, endpoint))
+    .limit(1);
+  if (existing) {
+    // 端末の再購読。別ユーザーの行だったら乗っ取りになるため自分の行のみ更新する。
+    const [updated] = await db
+      .update(pushSubscriptions)
+      .set({ userId, p256dh: subscriptionKeys.p256dh, auth: subscriptionKeys.auth })
+      .where(and(eq(pushSubscriptions.id, existing.id), eq(pushSubscriptions.userId, userId)))
+      .returning({ id: pushSubscriptions.id });
+    if (!updated) return c.json({ error: "endpoint_taken" }, 409);
+    return c.json({ ok: true });
+  }
+
+  const mine = await db
+    .select({ id: pushSubscriptions.id })
+    .from(pushSubscriptions)
+    .where(eq(pushSubscriptions.userId, userId));
+  if (mine.length >= MAX_SUBSCRIPTIONS_PER_USER) {
+    return c.json({ error: "subscription_limit" }, 400);
+  }
+
+  await db
+    .insert(pushSubscriptions)
+    .values({
+      id: crypto.randomUUID(),
+      userId,
+      endpoint,
+      p256dh: subscriptionKeys.p256dh,
+      auth: subscriptionKeys.auth,
+      createdAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: pushSubscriptions.endpoint,
+      set: { userId, p256dh: subscriptionKeys.p256dh, auth: subscriptionKeys.auth },
+    });
+  return c.json({ ok: true }, 201);
+});
+
+pushRoutes.post("/unsubscribe", async (c) => {
+  const parsed = pushUnsubscribeInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  await getDb(c.env.DB)
+    .delete(pushSubscriptions)
+    .where(
+      and(
+        eq(pushSubscriptions.endpoint, parsed.data.endpoint),
+        eq(pushSubscriptions.userId, c.get("user").id),
+      ),
+    );
+  return c.json({ ok: true });
+});

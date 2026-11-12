@@ -1,5 +1,6 @@
 import CloseIcon from "@mui/icons-material/Close";
 import DoneAllIcon from "@mui/icons-material/DoneAll";
+import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import {
   Box,
   Button,
@@ -17,6 +18,13 @@ import type { Task } from "../shared/tasks";
 import { api, cacheGet } from "./api";
 import { ListSkeleton } from "./Loading";
 import { Empty } from "./PageHeader";
+import {
+  disableBrowserPush,
+  enableBrowserPush,
+  pushSupported,
+  refreshBrowserPush,
+  type PushUiState,
+} from "./push";
 import { navigate } from "./router";
 
 const typeLabels: Record<string, string> = {
@@ -41,6 +49,8 @@ export function NotificationsDrawer({
   const [items, setItems] = useState<Notification[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pushState, setPushState] = useState<PushUiState>("busy");
+  const pushAvailable = pushSupported();
 
   const load = useCallback(async () => {
     const cached = cacheGet<{ notifications: Notification[] }>("/notifications");
@@ -66,6 +76,31 @@ export function NotificationsDrawer({
       void load();
     }
   }, [open, load, version]);
+
+  const loadPush = useCallback(async () => {
+    if (!pushAvailable) return;
+    setPushState("busy");
+    setPushState(await refreshBrowserPush().catch((): PushUiState => "off"));
+  }, [pushAvailable]);
+
+  useEffect(() => {
+    if (open) void loadPush();
+  }, [open, loadPush]);
+
+  async function togglePush() {
+    setPushState("busy");
+    try {
+      if (pushState === "on") {
+        await disableBrowserPush();
+        setPushState("off");
+      } else {
+        // Notification.requestPermission はユーザー操作の中で呼ぶ必要がある。
+        setPushState(await enableBrowserPush());
+      }
+    } catch {
+      setPushState("off");
+    }
+  }
 
   async function markRead(id: string) {
     await api(`/notifications/${id}/read`, { method: "POST" });
@@ -119,6 +154,43 @@ export function NotificationsDrawer({
           </Stack>
         </Stack>
         <Divider />
+        {pushAvailable && (
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ alignItems: "center", justifyContent: "space-between", py: 1.25 }}
+          >
+            <Stack>
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+                <NotificationsActiveIcon sx={{ fontSize: 16, color: "text.secondary" }} />
+                <Typography sx={{ fontSize: 13, fontWeight: 600 }}>ブラウザ通知</Typography>
+              </Stack>
+              <Typography variant="caption" color="text.secondary">
+                {pushState === "on"
+                  ? "この端末に通知が届きます"
+                  : pushState === "denied"
+                    ? "ブラウザ設定で通知が拒否されています"
+                    : pushState === "unconfigured"
+                      ? "サーバーが未設定のため利用できません"
+                      : "許可すると期限やお知らせを受け取れます"}
+              </Typography>
+            </Stack>
+            {(pushState === "off" || pushState === "denied") && (
+              <Button
+                size="small"
+                disabled={pushState === "denied"}
+                onClick={() => void togglePush()}
+              >
+                有効にする
+              </Button>
+            )}
+            {pushState === "on" && (
+              <Button size="small" color="inherit" onClick={() => void togglePush()}>
+                無効にする
+              </Button>
+            )}
+          </Stack>
+        )}
         {error && (
           <Typography variant="body2" color="error" sx={{ py: 2 }}>
             {error}

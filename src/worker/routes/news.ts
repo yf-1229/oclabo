@@ -5,6 +5,7 @@ import { news, notifications, user } from "../db/schema";
 import { scrubUserId, visibleUserIdSet } from "../groups";
 import { requireUser } from "../middleware";
 import { can } from "../permissions";
+import { pushToUser, pushTitle } from "../push";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { newsInput, newsPatch } from "../validation";
@@ -75,6 +76,15 @@ newsRoutes.post("/", async (c) => {
         await db.insert(notifications).values(rows.slice(start, start + 20));
       }
       await broadcast(c.env, { entity: "notification", id: "news", action: "create" });
+      const message = {
+        type: "news_posted",
+        title: pushTitle("news_posted"),
+        body: created.title,
+        url: "/home",
+      };
+      for (const recipient of recipients) {
+        await pushToUser(db, c.env, recipient.id, message);
+      }
     }
   } catch {
     // 通知失敗で投稿を失敗させない
