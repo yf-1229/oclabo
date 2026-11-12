@@ -37,6 +37,8 @@ type Service = {
   summary: string;
   dashboardUrl: string;
   steps: string[];
+  /** 手順のあとに表示する補足 (代替手段など)。origin はアプリの URL。 */
+  note?: (origin: string) => string;
   values: (secret: string, origin: string) => Array<{ label: string; value: string }>;
   clipboardText: (secret: string, origin: string) => string;
 };
@@ -45,21 +47,22 @@ const SERVICES: Service[] = [
   {
     key: "ChatGPT",
     icon: ChatBubbleOutlineOutlinedIcon,
-    summary: "ChatGPT のチャットから、タスク・イベント・出欠を作成・更新できます。",
-    dashboardUrl: "https://chatgpt.com/gpts/editor",
+    summary:
+      "ChatGPT のチャットから、タスク・イベント・出欠を作成・更新できます。Claude と同じ MCP 接続方式です (ブラウザ版の有料プランで利用可)。",
+    dashboardUrl: "https://chatgpt.com/settings/plugins-settings",
     steps: [
-      "開いた ChatGPT の GPT エディタで「アクション」→「新規アクションを作成」を開く",
-      "「Import from URL」に下のスキーマURLを貼り付けて Import する",
-      "「認証方法」で「API Key」を選ぶ (Bearer の場合は APIトークン、Custom ヘッダー Authorization の場合は APIキーを貼り付ける)",
-      "保存する。GPT に「oclabo のタスク一覧を見せて」などと話しかけると操作できる",
+      "ChatGPT (ブラウザ版) の設定を開き、「プラグイン」または「アプリとコネクタ」→ 詳細設定 (Advanced settings) で「Developer mode」をオンにする",
+      "「作成 (Create)」を選んで、新しいカスタムコネクタを追加する",
+      "MCP サーバー URL に下の MCP URL を貼り付け、認証方法は「認証なし (No authentication)」を選ぶ",
+      "保存する。チャットのツール (プラグイン) メニューで oclabo を有効にして、「oclabo のタスク一覧を見せて」などと話しかけると操作できる",
     ],
+    note: (origin) =>
+      `代替手段 (GPT を自作する場合): GPT エディタの「アクション」で ${origin}/api/ext/openapi.json を Import し、認証方法「API Key」に「Bearer APIトークン」の形式で設定しても接続できます。`,
     values: (secret, origin) => [
-      { label: "スキーマURL", value: `${origin}/api/ext/openapi.json` },
-      { label: "APIキー (Bearer 付き)", value: `Bearer ${secret}` },
+      { label: "MCP URL", value: `${origin}/api/ext/mcp?token=${secret}` },
       { label: "APIトークン", value: secret },
     ],
-    clipboardText: (secret, origin) =>
-      `スキーマ URL: ${origin}/api/ext/openapi.json\nAPI キー: Bearer ${secret}`,
+    clipboardText: (secret, origin) => `MCP URL: ${origin}/api/ext/mcp?token=${secret}`,
   },
   {
     key: "Claude",
@@ -281,6 +284,11 @@ function SetupDialog({
               </Typography>
             ))}
           </Stack>
+          {issued.service.note && (
+            <Alert severity="info" variant="outlined">
+              {issued.service.note(origin)}
+            </Alert>
+          )}
           <Divider />
           {values.map((entry, index) => (
             <Box key={entry.label}>
