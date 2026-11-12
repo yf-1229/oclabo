@@ -15,8 +15,8 @@ export const calendarRoutes = new Hono<App>();
 
 calendarRoutes.use("*", requireUser);
 
-function personalUrl(env: App["Bindings"], outcome: "connected" | "error") {
-  return `${env.BETTER_AUTH_URL}/home?tab=personal&calendar=${outcome}`;
+function integrationsUrl(env: App["Bindings"], outcome: "connected" | "error") {
+  return `${env.BETTER_AUTH_URL}/home?tab=integrations&calendar=${outcome}`;
 }
 
 calendarRoutes.get("/", async (c) => {
@@ -43,11 +43,11 @@ calendarRoutes.get("/callback", async (c) => {
   if (!googleCalendarConfigured(c.env)) return c.json({ error: "google_not_configured" }, 400);
   const code = c.req.query("code");
   if (c.req.query("error") || !code) {
-    return c.redirect(personalUrl(c.env, "error"), 303);
+    return c.redirect(integrationsUrl(c.env, "error"), 303);
   }
   const tokens = await exchangeGoogleCode(c.env, code);
   if (!tokens?.refreshToken) {
-    return c.redirect(personalUrl(c.env, "error"), 303);
+    return c.redirect(integrationsUrl(c.env, "error"), 303);
   }
   const userId = c.get("user").id;
   const now = new Date();
@@ -72,7 +72,7 @@ calendarRoutes.get("/callback", async (c) => {
         updatedAt: now,
       },
     });
-  return c.redirect(personalUrl(c.env, "connected"), 303);
+  return c.redirect(integrationsUrl(c.env, "connected"), 303);
 });
 
 calendarRoutes.post("/sync", async (c) => {

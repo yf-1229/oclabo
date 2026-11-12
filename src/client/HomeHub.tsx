@@ -146,7 +146,7 @@ export function HomeHub({
         {tab === "groups" && <GroupSection role={user.role} />}
         {tab === "members" && <MemberSection currentUserId={user.id} />}
         {tab === "personal" && (
-          <PersonalSettingsPage user={user} version={version} onUserChanged={onUserChanged} />
+          <PersonalSettingsPage user={user} onUserChanged={onUserChanged} />
         )}
         {tab === "integrations" && <IntegrationsPage version={version} />}
         {tab === "settings" && (

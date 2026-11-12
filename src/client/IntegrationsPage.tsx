@@ -1,11 +1,11 @@
+import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
+import ChatBubbleOutlineOutlinedIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import {
   Alert,
   Box,
   Button,
-  Card,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -19,6 +19,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { PageHeader } from "./PageHeader";
+import { CalendarPlugin } from "./integrations/CalendarPlugin";
+import { PluginCard, type PluginStatus } from "./integrations/PluginCard";
+import { TallyPlugin } from "./integrations/TallyPlugin";
 
 type ApiToken = {
   id: string;
@@ -27,9 +30,10 @@ type ApiToken = {
   lastUsedAt: string | null;
 };
 
-/** 連携 1 件の定義。name は API トークン名としても使う。 */
+/** トークン型連携 1 件の定義。name は API トークン名としても使う。 */
 type Service = {
   key: "ChatGPT" | "Claude";
+  icon: typeof ChatBubbleOutlineOutlinedIcon;
   summary: string;
   dashboardUrl: string;
   steps: string[];
@@ -40,6 +44,7 @@ type Service = {
 const SERVICES: Service[] = [
   {
     key: "ChatGPT",
+    icon: ChatBubbleOutlineOutlinedIcon,
     summary: "ChatGPT のチャットから、タスク・イベント・出欠を作成・更新できます。",
     dashboardUrl: "https://chatgpt.com/gpts/editor",
     steps: [
@@ -58,6 +63,7 @@ const SERVICES: Service[] = [
   },
   {
     key: "Claude",
+    icon: AutoAwesomeOutlinedIcon,
     summary: "Claude のチャットから、タスク・イベント・出欠を作成・更新できます。",
     dashboardUrl: "https://claude.ai/settings/connectors",
     steps: [
@@ -82,6 +88,7 @@ async function copyToClipboard(value: string) {
   await navigator.clipboard.writeText(value).catch(() => undefined);
 }
 
+/** 連携タブ。ChatGPT / Claude / Google カレンダー / Tally をプラグインとして提示する。 */
 export function IntegrationsPage({ version = 0 }: { version?: number }) {
   const [tokens, setTokens] = useState<ApiToken[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +158,7 @@ export function IntegrationsPage({ version = 0 }: { version?: number }) {
     <Box>
       <PageHeader
         title="連携"
-        description="ChatGPT と Claude から oclabo を操作できます。連携は自分のアカウントの権限で動き、操作は履歴に記録されます。"
+        description="ChatGPT・Claude・Google カレンダー・Tally をプラグインとして追加できます。連携は自分のアカウントの権限で動き、操作は履歴に記録されます。"
       />
 
       {error && (
@@ -160,65 +167,69 @@ export function IntegrationsPage({ version = 0 }: { version?: number }) {
         </Alert>
       )}
 
-      <Stack spacing={2} sx={{ maxWidth: 720 }}>
+      <Box
+        sx={{
+          maxWidth: 960,
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" },
+          gap: 2,
+        }}
+      >
         {SERVICES.map((service) => {
+          const Icon = service.icon;
           const myTokens = tokens.filter((entry) => entry.name === service.key);
           const latest = myTokens[0];
           const lastUsed = myTokens.some((entry) => entry.lastUsedAt);
+          const status: PluginStatus = !latest ? "unlinked" : lastUsed ? "connected" : "pending";
           return (
-            <Card key={service.key} sx={{ p: 2.5 }}>
-              <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
-                <Typography sx={{ fontSize: 17, fontWeight: 700 }}>{service.key}</Typography>
-                {latest ? (
-                  <Chip
-                    size="small"
-                    color={lastUsed ? "success" : "default"}
-                    variant={lastUsed ? "filled" : "outlined"}
-                    label={lastUsed ? "接続済み" : "設定中"}
-                  />
-                ) : (
-                  <Chip size="small" variant="outlined" label="未連携" />
-                )}
-                <Box sx={{ flexGrow: 1 }} />
-                <Button
-                  startIcon={<OpenInNewIcon />}
-                  disabled={busy !== null}
-                  onClick={() => void connect(service)}
-                >
-                  {latest ? "再連携する" : "連携する"}
-                </Button>
-                {latest && (
+            <PluginCard
+              key={service.key}
+              icon={<Icon />}
+              name={service.key}
+              status={status}
+              summary={service.summary}
+              caption={
+                latest ? (
+                  <>
+                    発行: {new Date(latest.createdAt).toLocaleString("ja-JP")}
+                    {lastUsed &&
+                      ` / 最終利用: ${formatDateTime(
+                        myTokens.find((entry) => entry.lastUsedAt)?.lastUsedAt ?? null,
+                      )}`}
+                  </>
+                ) : undefined
+              }
+              actions={
+                <>
                   <Button
-                    color="error"
+                    variant="contained"
+                    startIcon={<OpenInNewIcon />}
                     disabled={busy !== null}
-                    onClick={() => void revoke(service)}
+                    onClick={() => void connect(service)}
                   >
-                    解除
+                    {latest ? "再連携する" : "連携する"}
                   </Button>
-                )}
-              </Stack>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                {service.summary}
-              </Typography>
-              {latest && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-                  発行: {new Date(latest.createdAt).toLocaleString("ja-JP")}
-                  {lastUsed &&
-                    ` / 最終利用: ${formatDateTime(
-                      myTokens.find((entry) => entry.lastUsedAt)?.lastUsedAt ?? null,
-                    )}`}
-                </Typography>
-              )}
-            </Card>
+                  {latest && (
+                    <Button color="error" disabled={busy !== null} onClick={() => void revoke(service)}>
+                      解除
+                    </Button>
+                  )}
+                </>
+              }
+            />
           );
         })}
 
-        <Card sx={{ p: 2.5, bgcolor: "action.hover", border: "none" }}>
-          <Typography variant="body2" color="text.secondary">
-            ボタンを押すと、連携に必要な URL とトークンが自動で発行・コピーされ、各サービスの設定画面が開きます。
-            開いた画面にコピーした内容を貼り付けるだけで連携は完了します。
-          </Typography>
-        </Card>
+        <CalendarPlugin version={version} />
+        <TallyPlugin version={version} />
+      </Box>
+
+      <Stack spacing={2} sx={{ maxWidth: 960, mt: 2 }}>
+        <Alert severity="info" icon={false}>
+          ChatGPT と Claude はボタンを押すと、連携に必要な URL とトークンが自動で発行・コピーされ、
+          各サービスの設定画面が開きます。開いた画面に貼り付けるだけで連携は完了します。
+          Google カレンダーは Google の同意画面で許可するだけ、Tally は API キーとフォーム ID を設定するだけで使えます。
+        </Alert>
       </Stack>
 
       <SetupDialog
