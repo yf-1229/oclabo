@@ -353,107 +353,6 @@ export function GoWithMePage({
           </Button>
         </Card>
 
-        <Card sx={{ p: 2 }}>
-          <Stack
-            direction="row"
-            spacing={2}
-            sx={{ alignItems: "center", justifyContent: "space-between" }}
-          >
-            <Box>
-              <Typography sx={{ fontSize: 16, fontWeight: 600 }}>インデックス</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                インデックス済み {indexStatus.indexed}件 / 未処理 {indexStatus.pending}件
-              </Typography>
-            </Box>
-            {canReindex && (
-              <Button
-                startIcon={<RefreshIcon />}
-                onClick={() => void reindex()}
-                disabled={reindexing}
-              >
-                {reindexing ? "再構築中..." : "インデックス再構築"}
-              </Button>
-            )}
-          </Stack>
-        </Card>
-
-        {canLabel && (
-          <Card sx={{ p: 2 }}>
-            <Stack
-              direction="row"
-              spacing={2}
-              sx={{ alignItems: "center", justifyContent: "space-between" }}
-            >
-              <Box>
-                <Typography sx={{ fontSize: 16, fontWeight: 600 }}>ラベル一括提案</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  ラベルのないファイルに候補を作成します
-                </Typography>
-              </Box>
-              <Button
-                startIcon={<AutoAwesomeOutlinedIcon />}
-                onClick={() => void labelBatch()}
-                disabled={labeling}
-              >
-                {labeling ? "提案中..." : "ラベル候補を作成"}
-              </Button>
-            </Stack>
-            {suggestions.length > 0 && (
-              <Stack spacing={1} sx={{ mt: 2 }}>
-                {suggestions.map((suggestion) => (
-                  <Box
-                    key={suggestion.fileId}
-                    sx={{
-                      p: 1.5,
-                      border: "1px solid",
-                      borderColor: "divider",
-                      pointerEvents: confirming === suggestion.fileId ? "none" : "auto",
-                      opacity: confirming === suggestion.fileId ? 0.6 : 1,
-                    }}
-                  >
-                    <Stack
-                      direction="row"
-                      spacing={1}
-                      sx={{ alignItems: "center", justifyContent: "space-between" }}
-                    >
-                      <Typography
-                        sx={{
-                          fontSize: 14,
-                          fontWeight: 600,
-                          minWidth: 0,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {suggestion.filename}
-                      </Typography>
-                      <Button
-                        size="small"
-                        onClick={() =>
-                          void confirmSuggestion(suggestion.fileId, [
-                            ...(suggestion.confirmed ?? []),
-                            ...suggestion.labels,
-                          ])
-                        }
-                      >
-                        すべて確定
-                      </Button>
-                    </Stack>
-                    <Box sx={{ mt: 0.75 }}>
-                      <LabelChips
-                        labels={[]}
-                        suggested={suggestion.labels}
-                        onAccept={(label) => void confirmOne(suggestion, label)}
-                      />
-                    </Box>
-                  </Box>
-                ))}
-              </Stack>
-            )}
-          </Card>
-        )}
-
         <Box>
           <Stack
             direction="row"
@@ -561,6 +460,109 @@ export function GoWithMePage({
             )}
           </Stack>
         </Box>
+
+
+        <Card sx={{ p: 2 }}>
+          <Stack
+            direction="row"
+            spacing={2}
+            sx={{ alignItems: "center", justifyContent: "space-between" }}
+          >
+            <Box>
+              <Typography sx={{ fontSize: 16, fontWeight: 600 }}>インデックス</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                インデックス済み {indexStatus.indexed}件 / 未処理 {indexStatus.pending}件
+              </Typography>
+            </Box>
+            {canReindex && (
+              <Button
+                startIcon={<RefreshIcon />}
+                onClick={() => void reindex()}
+                disabled={reindexing}
+              >
+                {reindexing ? "再構築中..." : "インデックス再構築"}
+              </Button>
+            )}
+          </Stack>
+        </Card>
+
+        {canLabel && (
+          <Card sx={{ p: 2 }}>
+            <Stack
+              direction="row"
+              spacing={2}
+              sx={{ alignItems: "center", justifyContent: "space-between" }}
+            >
+              <Box>
+                <Typography sx={{ fontSize: 16, fontWeight: 600 }}>ラベル一括提案</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  ラベルのないファイルに候補を作成します
+                </Typography>
+              </Box>
+              <Button
+                startIcon={<AutoAwesomeOutlinedIcon />}
+                onClick={() => void labelBatch()}
+                disabled={labeling}
+              >
+                {labeling ? "提案中..." : "ラベル候補を作成"}
+              </Button>
+            </Stack>
+            {suggestions.length > 0 && (
+              <Stack spacing={1} sx={{ mt: 2 }}>
+                {suggestions.map((suggestion) => (
+                  <Box
+                    key={suggestion.fileId}
+                    sx={{
+                      p: 1.5,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      pointerEvents: confirming === suggestion.fileId ? "none" : "auto",
+                      opacity: confirming === suggestion.fileId ? 0.6 : 1,
+                    }}
+                  >
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{ alignItems: "center", justifyContent: "space-between" }}
+                    >
+                      <Typography
+                        sx={{
+                          fontSize: 14,
+                          fontWeight: 600,
+                          minWidth: 0,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {suggestion.filename}
+                      </Typography>
+                      <Button
+                        size="small"
+                        onClick={() =>
+                          void confirmSuggestion(suggestion.fileId, [
+                            ...(suggestion.confirmed ?? []),
+                            ...suggestion.labels,
+                          ])
+                        }
+                      >
+                        すべて確定
+                      </Button>
+                    </Stack>
+                    <Box sx={{ mt: 0.75 }}>
+                      <LabelChips
+                        labels={[]}
+                        suggested={suggestion.labels}
+                        onAccept={(label) => void confirmOne(suggestion, label)}
+                      />
+                    </Box>
+                  </Box>
+                ))}
+              </Stack>
+            )}
+          </Card>
+        )}
+
       </Stack>
     </Box>
   );

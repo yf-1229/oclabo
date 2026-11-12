@@ -25,7 +25,7 @@ import {
   type Event as CalendarEvent,
   type MemberSummary,
 } from "../shared/domain";
-import { formatDueWithWeekday } from "../shared/time";
+import { formatDueWithWeekday, nowJst } from "../shared/time";
 import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { LinkifyText } from "./LinkifyText";
@@ -109,6 +109,110 @@ export function EventsPage({
 
   const names = Object.fromEntries(members.map((member) => [member.id, member.name]));
 
+  const now = nowJst();
+  const isPast = (event: CalendarEvent) => (event.endsAt ?? event.startsAt).slice(0, 16) < now;
+  const upcoming = events.filter((event) => !isPast(event));
+  const past = events.filter(isPast);
+
+  const renderEvent = (event: CalendarEvent) => {
+    const answers = attendance.filter((row) => row.eventId === event.id);
+    const mine = answers.find((row) => row.userId === userId);
+    const count = (status: AttendanceStatus) =>
+      answers.filter((row) => row.status === status).length;
+
+    return (
+      <Card
+        key={event.id}
+        title="ダブルクリックで編集"
+        onDoubleClick={(target) => {
+          if (!can("event.edit")) return;
+          if ((target.target as HTMLElement).closest("button")) return;
+          setEditing({ mode: "edit", event });
+        }}
+        sx={{ p: 2 }}
+      >
+        <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{event.title}</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {formatDateTime(event.startsAt)}
+              {event.endsAt ? ` - ${formatDateTime(event.endsAt)}` : ""}
+              {event.location ? ` @ ${event.location}` : ""}
+            </Typography>
+            {event.description && (
+              <Typography
+                variant="body2"
+                sx={{ mt: 1, whiteSpace: "pre-wrap", lineHeight: 1.7 }}
+              >
+                <LinkifyText text={event.description} />
+              </Typography>
+            )}
+            {event.labels.length > 0 && (
+              <Box sx={{ mt: 1 }}>
+                <LabelChips labels={event.labels} />
+              </Box>
+            )}
+
+            <Stack direction="row" sx={{ mt: 1.5, flexWrap: "wrap", gap: 0.5 }}>
+              {ATTENDANCE_STATUSES.map((status) => (
+                <Typography key={status} variant="caption" color="text.secondary">
+                  {ATTENDANCE_LABELS[status]} {count(status)}人
+                </Typography>
+              ))}
+            </Stack>
+
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: "block", mt: 1, lineHeight: 1.8 }}
+            >
+              {answers
+                .map(
+                  (row) =>
+                    `${names[row.userId] ?? "不明"}: ${ATTENDANCE_LABELS[row.status]}`,
+                )
+                .join(" / ") || "まだ回答はありません"}
+            </Typography>
+          </Box>
+
+          {can("event.edit") && (
+            <IconButton
+              size="small"
+              aria-label="編集"
+              onClick={() => setEditing({ mode: "edit", event })}
+            >
+              <EditOutlinedIcon fontSize="small" />
+            </IconButton>
+          )}
+          {can("event.delete") && (
+            <IconButton
+              size="small"
+              aria-label="削除"
+              onClick={() => void remove(event)}
+              sx={{ color: "text.secondary" }}
+            >
+              <DeleteOutlinedIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Stack>
+
+        {can("event.attend") && (
+          <ButtonGroup size="small" sx={{ mt: 1.5 }}>
+            {ATTENDANCE_STATUSES.map((status) => (
+              <Button
+                key={status}
+                variant={mine?.status === status ? "contained" : "outlined"}
+                onClick={() => void answer(event.id, status)}
+              >
+                {ATTENDANCE_LABELS[status]}
+              </Button>
+            ))}
+          </ButtonGroup>
+        )}
+      </Card>
+    );
+  };
+
   return (
     <Box>
       <PageHeader
@@ -136,106 +240,19 @@ export function EventsPage({
 
       <Stack spacing={2}>
         {loading && <ListSkeleton count={3} height={120} />}
-        {!loading &&
-          events.map((event) => {
-          const answers = attendance.filter((row) => row.eventId === event.id);
-          const mine = answers.find((row) => row.userId === userId);
-          const count = (status: AttendanceStatus) =>
-            answers.filter((row) => row.status === status).length;
-
-          return (
-            <Card
-              key={event.id}
-              title="ダブルクリックで編集"
-              onDoubleClick={(target) => {
-                if (!can("event.edit")) return;
-                if ((target.target as HTMLElement).closest("button")) return;
-                setEditing({ mode: "edit", event });
-              }}
-              sx={{ p: 2 }}
-            >
-              <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
-                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                  <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{event.title}</Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {formatDateTime(event.startsAt)}
-                    {event.endsAt ? ` - ${formatDateTime(event.endsAt)}` : ""}
-                    {event.location ? ` @ ${event.location}` : ""}
-                  </Typography>
-                  {event.description && (
-                    <Typography
-                      variant="body2"
-                      sx={{ mt: 1, whiteSpace: "pre-wrap", lineHeight: 1.7 }}
-                    >
-                      <LinkifyText text={event.description} />
-                    </Typography>
-                  )}
-                  {event.labels.length > 0 && (
-                    <Box sx={{ mt: 1 }}>
-                      <LabelChips labels={event.labels} />
-                    </Box>
-                  )}
-
-                  <Stack direction="row" sx={{ mt: 1.5, flexWrap: "wrap", gap: 0.5 }}>
-                    {ATTENDANCE_STATUSES.map((status) => (
-                      <Typography key={status} variant="caption" color="text.secondary">
-                        {ATTENDANCE_LABELS[status]} {count(status)}人
-                      </Typography>
-                    ))}
-                  </Stack>
-
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ display: "block", mt: 1, lineHeight: 1.8 }}
-                  >
-                    {answers
-                      .map(
-                        (row) =>
-                          `${names[row.userId] ?? "不明"}: ${ATTENDANCE_LABELS[row.status]}`,
-                      )
-                      .join(" / ") || "まだ回答はありません"}
-                  </Typography>
-                </Box>
-
-                {can("event.edit") && (
-                  <IconButton
-                    size="small"
-                    aria-label="編集"
-                    onClick={() => setEditing({ mode: "edit", event })}
-                  >
-                    <EditOutlinedIcon fontSize="small" />
-                  </IconButton>
-                )}
-                {can("event.delete") && (
-                  <IconButton
-                    size="small"
-                    aria-label="削除"
-                    onClick={() => void remove(event)}
-                    sx={{ color: "text.secondary" }}
-                  >
-                    <DeleteOutlinedIcon fontSize="small" />
-                  </IconButton>
-                )}
-              </Stack>
-
-              {can("event.attend") && (
-                <ButtonGroup size="small" sx={{ mt: 1.5 }}>
-                  {ATTENDANCE_STATUSES.map((status) => (
-                    <Button
-                      key={status}
-                      variant={mine?.status === status ? "contained" : "outlined"}
-                      onClick={() => void answer(event.id, status)}
-                    >
-                      {ATTENDANCE_LABELS[status]}
-                    </Button>
-                  ))}
-                </ButtonGroup>
-              )}
-            </Card>
-          );
-        })}
+        {!loading && upcoming.map(renderEvent)}
         {!loading && events.length === 0 && <Empty>イベントはまだありません</Empty>}
+
+        {!loading && past.length > 0 && (
+          <Box sx={{ pt: 2, borderTop: "1px solid", borderColor: "divider", opacity: 0.75 }}>
+            <Typography sx={{ fontSize: 15, fontWeight: 600, color: "text.secondary" }}>
+              過去のイベント
+            </Typography>
+            <Stack spacing={2} sx={{ mt: 2 }}>
+              {past.map(renderEvent)}
+            </Stack>
+          </Box>
+        )}
       </Stack>
 
       <EventDialog
