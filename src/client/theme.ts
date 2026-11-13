@@ -96,6 +96,11 @@ export const theme = createTheme({
           "60%": { transform: "scale(1.18)" },
           to: { transform: "scale(1)" },
         },
+        "@keyframes ocScaleIn": {
+          from: { opacity: 0, transform: "scale(0.85)" },
+          "70%": { opacity: 1, transform: "scale(1.06)" },
+          to: { opacity: 1, transform: "scale(1)" },
+        },
         "@media (prefers-reduced-motion: reduce)": {
           "*, *::before, *::after": {
             animationDuration: "0.01ms !important",
@@ -201,7 +206,9 @@ export const theme = createTheme({
           borderColor: "var(--mui-palette-divider)",
           boxShadow: "none",
           backgroundImage: "none",
-          transition: "background-color 140ms ease, border-color 140ms ease",
+          transition:
+            "background-color 140ms ease, border-color 140ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+          "&:hover": { transform: "translateY(-1px)" },
         },
       },
     },
@@ -338,7 +345,10 @@ export const theme = createTheme({
       styleOverrides: {
         root: { padding: 6 },
         track: { borderRadius: 0 },
-        thumb: { borderRadius: 0 },
+        thumb: {
+          borderRadius: 0,
+          transition: "transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+        },
       },
     },
     MuiTabs: {
@@ -348,7 +358,12 @@ export const theme = createTheme({
           borderBottom: "1px solid",
           borderColor: "var(--mui-palette-divider)",
         },
-        indicator: { height: 2, borderRadius: 0, backgroundColor: "var(--mui-palette-primary-main)" },
+        indicator: {
+          height: 2,
+          borderRadius: 0,
+          backgroundColor: "var(--mui-palette-primary-main)",
+          transition: "transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1), width 300ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+        },
       },
     },
     MuiTab: {
@@ -383,6 +398,8 @@ export const theme = createTheme({
           height: 22,
           border: "1px solid",
           borderColor: "var(--mui-palette-divider)",
+          transition: "transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+          "&:hover": { transform: "scale(1.05)" },
           "& .MuiChip-deleteIcon": { borderRadius: 0 },
         },
         sizeSmall: { height: 20, fontSize: 11 },
@@ -396,6 +413,7 @@ export const theme = createTheme({
           border: "1px solid",
           borderColor: "var(--mui-palette-divider)",
           borderLeft: "3px solid",
+          animation: "ocFadeUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both",
           "&.MuiAlert-standardError, &.MuiAlert-filledError": {
             borderLeftColor: "var(--mui-palette-error-main)",
           },
@@ -439,6 +457,7 @@ export const theme = createTheme({
           color: "var(--mui-palette-text-primary)",
           fontSize: 11.5,
           boxShadow: "none",
+          animation: "ocScaleIn 160ms cubic-bezier(0.34, 1.56, 0.64, 1) both",
         },
         arrow: { color: "var(--mui-palette-background-paper)" },
       },

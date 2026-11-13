@@ -105,7 +105,7 @@ export function NewsSection() {
           </Box>
         )}
         {!loading &&
-          items.map((item) => (
+          items.map((item, index) => (
             <Card
             key={item.id}
             sx={{
@@ -113,6 +113,7 @@ export function NewsSection() {
               border: 0,
               borderBottom: "1px solid",
               borderColor: "divider",
+              animation: `ocFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(index, 8) * 40}ms backwards`,
             }}
           >
             <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>

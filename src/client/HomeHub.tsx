@@ -136,6 +136,8 @@ export function HomeHub({
           })}
         </Tabs>
 
+        {/* タブを切り替えるたびに中身が浮き上がる */}
+        <Box key={tab} sx={{ animation: "ocFadeUp 300ms cubic-bezier(0.22, 1, 0.36, 1) both" }}>
         {error && (
           <Alert severity="error" sx={{ mb: 2 }}>
             {error}
@@ -157,6 +159,7 @@ export function HomeHub({
             showGlobalPermissions={user.role === "owner"}
           />
         )}
+        </Box>
       </Box>
     </Box>
   );
@@ -207,12 +210,13 @@ function HomeDashboard({
           borderColor: "divider",
         }}
       >
-        {stats.map((stat) => (
+        {stats.map((stat, index) => (
           <StatTile
             key={stat.label}
             label={stat.label}
             value={loading ? undefined : stat.value}
             dark={stat.dark}
+            sx={{ animation: `ocPopIn 260ms cubic-bezier(0.34, 1.56, 0.64, 1) ${index * 60}ms both` }}
           />
         ))}
       </Box>
@@ -252,7 +256,7 @@ function HomeDashboard({
             </Box>
           ))}
         {!loading &&
-          myTasks.map((task) => {
+          myTasks.map((task, index) => {
           const late = isOverdue(task.dueDate);
           return (
             <Box
@@ -263,6 +267,7 @@ function HomeDashboard({
                 borderBottom: "1px solid",
                 borderColor: "divider",
                 transition: "background-color 140ms ease",
+                animation: `ocFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(index, 8) * 40}ms both`,
                 "&:hover": { bgcolor: "action.hover" },
                 "&:last-child": { borderBottom: 0 },
               }}
@@ -306,13 +311,14 @@ function HomeDashboard({
   );
 }
 
-function StatTile({ label, value, dark }: { label: string; value?: number; dark?: boolean }) {
+function StatTile({ label, value, dark, sx }: { label: string; value?: number; dark?: boolean; sx?: object }) {
   return (
     <Box
       sx={{
         p: 2.25,
         bgcolor: dark ? "text.primary" : "background.paper",
         color: dark ? "background.default" : "text.primary",
+        ...sx,
       }}
     >
       <Typography

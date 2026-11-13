@@ -644,12 +644,13 @@ function Column({
       </Stack>
 
       <Stack spacing={1} sx={{ minHeight: 8 }}>
-        {orderedTasks.map((task) => (
+        {orderedTasks.map((task, index) => (
           <TaskCard
             key={task.id}
             task={task}
             assigneeText={assigneeLabel(task, names)}
             mine={mineIds.has(task.id)}
+            revealDelay={Math.min(index, 8) * 40}
             onMove={onMove}
             onOpen={onOpen}
             onEdit={onEdit}
@@ -1143,6 +1144,7 @@ function TaskCard({
   task,
   assigneeText,
   mine,
+  revealDelay = 0,
   onMove,
   onOpen,
   onEdit,
@@ -1151,6 +1153,7 @@ function TaskCard({
   task: Task;
   assigneeText: string;
   mine?: boolean;
+  revealDelay?: number;
   onMove: (id: string, status: TaskStatus) => void;
   onOpen: (task: Task) => void;
   onEdit: (task: Task) => void;
@@ -1182,6 +1185,7 @@ function TaskCard({
         cursor: canEdit ? "grab" : "pointer",
         opacity: dragging ? 0.4 : 1,
         transition: "background-color 120ms, opacity 120ms",
+        animation: `ocFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) ${revealDelay}ms backwards`,
         "&:hover": { bgcolor: "action.hover" },
         "&:active": { cursor: canEdit ? "grabbing" : "pointer" },
         ...(mine && {

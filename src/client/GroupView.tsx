@@ -236,6 +236,8 @@ export function GroupView({
             })}
           </Tabs>
 
+          {/* タブ切替のたびに中身が浮き上がる */}
+          <Box key={`${tab}-${fileId ?? ""}`} sx={{ animation: "ocFadeUp 300ms cubic-bezier(0.22, 1, 0.36, 1) both" }}>
           {fileId ? (
             <FileDetailPage
               fileId={fileId}
@@ -297,6 +299,7 @@ export function GroupView({
               )}
             </>
           )}
+          </Box>
         </Box>
       </Box>
     </Box>

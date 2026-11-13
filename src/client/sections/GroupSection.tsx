@@ -98,7 +98,8 @@ export function GroupSection({ role }: { role: AppRole }) {
           [0, 1, 2].map((key) => (
             <Skeleton key={key} variant="rounded" height={84} sx={{ borderRadius: 1 }} />
           ))}
-        {!loading && groups.map((group) => (
+        {!loading &&
+          groups.map((group, index) => (
           <Card
             key={group.id}
             onClick={() => navigate(`/groups/${group.id}`)}
@@ -108,6 +109,7 @@ export function GroupSection({ role }: { role: AppRole }) {
               display: "flex",
               alignItems: "center",
               gap: 1.5,
+              animation: `ocFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(index, 8) * 40}ms backwards`,
               "&:hover": { bgcolor: "action.hover" },
             }}
           >
