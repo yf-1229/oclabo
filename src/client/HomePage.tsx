@@ -143,6 +143,15 @@ function Footer({ authenticated }: { authenticated: boolean }) {
       <Button variant="contained" size="large" endIcon={<ArrowForwardIcon />} href={authenticated ? "/home" : "/login"}>
         {authenticated ? "アプリを開く" : "ログイン / 新規登録"}
       </Button>
+      <Stack direction="row" spacing={1}>
+        <Button size="small" href="/terms" sx={{ color: "text.secondary" }}>
+          利用規約
+        </Button>
+        <Typography sx={{ color: "text.secondary", alignSelf: "center" }}>/</Typography>
+        <Button size="small" href="/privacy" sx={{ color: "text.secondary" }}>
+          プライバシーポリシー
+        </Button>
+      </Stack>
     </Stack>
   );
 }

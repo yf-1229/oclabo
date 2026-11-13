@@ -22,6 +22,7 @@ import { GroupView } from "./GroupView";
 import { HomeHub } from "./HomeHub";
 import { HomePage } from "./HomePage";
 import { Loading, LoadingBar } from "./Loading";
+import { LegalPage } from "./LegalPage";
 import { ModeToggle } from "./ModeToggle";
 import { NotificationsDrawer } from "./NotificationsDrawer";
 import { PermissionsProvider } from "./permissions";
@@ -91,7 +92,7 @@ export function App() {
 
   // 未ログインは概要とプレビュー以外にアクセスできない。/home などは /login へ。
   useEffect(() => {
-    if (state.kind === "anon" && route.name !== "home" && route.name !== "preview" && route.name !== "login") {
+    if (state.kind === "anon" && route.name !== "home" && route.name !== "preview" && route.name !== "terms" && route.name !== "privacy" && route.name !== "login") {
       navigate("/login");
     }
   }, [state, route.name]);
@@ -136,6 +137,8 @@ export function App() {
   if (state.kind === "anon") {
     if (route.name === "home") return <HomePage authenticated={false} />;
     if (route.name === "preview") return <PreviewPage />;
+    if (route.name === "terms") return <LegalPage doc="terms" />;
+    if (route.name === "privacy") return <LegalPage doc="privacy" />;
     return <AuthPage onAuthenticated={load} />;
   }
 
@@ -146,6 +149,11 @@ export function App() {
 
   if (isGuest) {
     return <PreviewPage onLogout={logout} />;
+  }
+
+  // ログイン状態に関係なく、規約・ポリシーは専用ページで表示する。
+  if (route.name === "terms" || route.name === "privacy") {
+    return <LegalPage doc={route.name} />;
   }
 
   return (
