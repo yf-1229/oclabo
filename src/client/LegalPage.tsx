@@ -81,13 +81,24 @@ const DOCS = {
       },
     ],
   },
+  /** MIT ライセンス下の第三者コンテンツの著作権表示。 */
+  licenses: {
+    title: "オープンソースライセンス",
+    updated: "2026-11-19",
+    sections: [
+      {
+        heading: "css-animations",
+        body: "本サービスの UI モーション (スクワッシュ & オーバーシュートによるポップイン、跳ねるドットのローディング表示) は、yui540 による css-animations (https://github.com/yui540/css-animations) を参考に作成しています。\nCopyright (c) 2025 yui540\n上記の著作物は MIT ライセンスで公開されています。MITライセンスの全文は http://opensource.org/licenses/MIT で確認できます。",
+      },
+    ],
+  },
 } as const;
 
 export type LegalDoc = keyof typeof DOCS;
 
 export function LegalPage({ doc }: { doc: LegalDoc }) {
   const content = DOCS[doc];
-  const other: LegalDoc = doc === "terms" ? "privacy" : "terms";
+  const others: LegalDoc[] = (Object.keys(DOCS) as LegalDoc[]).filter((key) => key !== doc);
   return (
     <Box sx={{ minHeight: "100dvh" }}>
       <PublicNav current="overview" />
@@ -112,9 +123,11 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
           ))}
         </Stack>
         <Stack direction="row" spacing={1} sx={{ mt: 5, pt: 3, borderTop: "1px solid", borderColor: "divider" }}>
-          <Button size="small" variant="outlined" onClick={() => navigate(`/${other}`)}>
-            {DOCS[other].title}
-          </Button>
+          {others.map((key) => (
+            <Button key={key} size="small" variant="outlined" onClick={() => navigate(`/${key}`)}>
+              {DOCS[key].title}
+            </Button>
+          ))}
           <Button size="small" onClick={() => navigate("/")}>
             概要に戻る
           </Button>

@@ -76,6 +76,26 @@ export const theme = createTheme({
           WebkitTouchCallout: "default",
         },
         "::selection": { backgroundColor: "rgba(23, 23, 15, 0.14)" },
+        // UI モーションは yui540/css-animations (MIT) のスクワッシュ & オーバーシュート手法を参考にしている。
+        // 著作権表示は /licenses に記載。
+        "@keyframes ocPopIn": {
+          from: { opacity: 0, transform: "translateY(6px) scaleY(0.92)" },
+          "70%": { opacity: 1, transform: "translateY(0) scaleY(1.03)" },
+          to: { opacity: 1, transform: "translateY(0) scaleY(1)" },
+        },
+        "@keyframes ocFadeUp": {
+          from: { opacity: 0, transform: "translateY(8px)" },
+          to: { opacity: 1, transform: "translateY(0)" },
+        },
+        "@keyframes ocDotBounce": {
+          "0%, 100%": { transform: "translateY(0) scaleY(0.8)" },
+          "50%": { transform: "translateY(-9px) scaleY(1.15)" },
+        },
+        "@keyframes ocCheckPop": {
+          from: { transform: "scale(0.7)" },
+          "60%": { transform: "scale(1.18)" },
+          to: { transform: "scale(1)" },
+        },
         "@media (prefers-reduced-motion: reduce)": {
           "*, *::before, *::after": {
             animationDuration: "0.01ms !important",
@@ -99,13 +119,14 @@ export const theme = createTheme({
           backgroundColor: "var(--mui-palette-background-paper)",
           color: "var(--mui-palette-text-primary)",
           boxShadow: "none",
-          transition: "background-color 120ms ease, border-color 120ms ease, color 120ms ease",
+          transition: "background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease-out",
+          "transformOrigin": "center",
           "&:hover": {
             boxShadow: "none",
             backgroundColor: "var(--mui-palette-action-hover)",
             borderColor: "var(--mui-palette-text-secondary)",
           },
-          "&:active": { backgroundColor: "var(--mui-palette-action-selected)" },
+          "&:active": { backgroundColor: "var(--mui-palette-action-selected)", transform: "scale(0.96)" },
           "&.Mui-focusVisible": {
             outline: "2px solid",
             outlineColor: "var(--mui-palette-primary-main)",
@@ -152,11 +173,12 @@ export const theme = createTheme({
           border: "1px solid",
           borderColor: "var(--mui-palette-divider)",
           backgroundColor: "var(--mui-palette-background-paper)",
+          transition: "background-color 120ms ease, border-color 120ms ease, transform 80ms ease-out",
           "&:hover": {
             backgroundColor: "var(--mui-palette-action-hover)",
             borderColor: "var(--mui-palette-text-secondary)",
           },
-          "&:active": { backgroundColor: "var(--mui-palette-action-selected)" },
+          "&:active": { backgroundColor: "var(--mui-palette-action-selected)", transform: "scale(0.94)" },
           "&.Mui-disabled": {
             borderColor: "var(--mui-palette-divider)",
             color: "var(--mui-palette-text-disabled)",
@@ -195,6 +217,7 @@ export const theme = createTheme({
           border: "1px solid",
           borderColor: "var(--mui-palette-divider)",
           boxShadow: "none",
+          animation: "ocPopIn 200ms cubic-bezier(0.34, 1.56, 0.64, 1) both",
         },
       },
     },
@@ -236,6 +259,8 @@ export const theme = createTheme({
           border: "1px solid",
           borderColor: "var(--mui-palette-divider)",
           boxShadow: "none",
+          transformOrigin: "top",
+          animation: "ocPopIn 180ms cubic-bezier(0.34, 1.56, 0.64, 1) both",
         },
         list: { padding: 0 },
       },
@@ -300,7 +325,13 @@ export const theme = createTheme({
     },
     MuiCheckbox: {
       styleOverrides: {
-        root: { padding: 6, "& .MuiSvgIcon-root": { fontSize: 20 } },
+        root: {
+          padding: 6,
+          "& .MuiSvgIcon-root": { fontSize: 20 },
+          "&.Mui-checked .MuiSvgIcon-root, &.MuiCheckbox-indeterminate .MuiSvgIcon-root": {
+            animation: "ocCheckPop 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both",
+          },
+        },
       },
     },
     MuiSwitch: {

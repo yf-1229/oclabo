@@ -92,7 +92,7 @@ export function App() {
 
   // 未ログインは概要とプレビュー以外にアクセスできない。/home などは /login へ。
   useEffect(() => {
-    if (state.kind === "anon" && route.name !== "home" && route.name !== "preview" && route.name !== "terms" && route.name !== "privacy" && route.name !== "login") {
+    if (state.kind === "anon" && route.name !== "home" && route.name !== "preview" && route.name !== "terms" && route.name !== "privacy" && route.name !== "licenses" && route.name !== "login") {
       navigate("/login");
     }
   }, [state, route.name]);
@@ -139,6 +139,7 @@ export function App() {
     if (route.name === "preview") return <PreviewPage />;
     if (route.name === "terms") return <LegalPage doc="terms" />;
     if (route.name === "privacy") return <LegalPage doc="privacy" />;
+    if (route.name === "licenses") return <LegalPage doc="licenses" />;
     return <AuthPage onAuthenticated={load} />;
   }
 
@@ -151,8 +152,8 @@ export function App() {
     return <PreviewPage onLogout={logout} />;
   }
 
-  // ログイン状態に関係なく、規約・ポリシーは専用ページで表示する。
-  if (route.name === "terms" || route.name === "privacy") {
+  // ログイン状態に関係なく、規約・ポリシー・ライセンスは専用ページで表示する。
+  if (route.name === "terms" || route.name === "privacy" || route.name === "licenses") {
     return <LegalPage doc={route.name} />;
   }
 
@@ -357,7 +358,15 @@ function AppShell({
         </Container>
       </Box>
 
-      <Container maxWidth={false} sx={{ px: { xs: 2, md: 4 }, py: { xs: 3, sm: 3 } }}>
+      <Container
+        maxWidth={false}
+        sx={{
+          px: { xs: 2, md: 4 },
+          py: { xs: 3, sm: 3 },
+          animation: "ocFadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        }}
+        key={route.name === "group" ? `group-${route.id}` : route.name}
+      >
         <PermissionsProvider groupId={route.name === "group" ? route.id : null} version={version}>
           {content}
         </PermissionsProvider>

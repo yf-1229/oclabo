@@ -27,6 +27,7 @@ export type Route =
   | { name: "preview" }
   | { name: "terms" }
   | { name: "privacy" }
+  | { name: "licenses" }
   | { name: "notfound" };
 
 export function parseRoute(pathname: string): Route {
@@ -37,6 +38,7 @@ export function parseRoute(pathname: string): Route {
   if (pathname === "/preview") return { name: "preview" };
   if (pathname === "/terms") return { name: "terms" };
   if (pathname === "/privacy") return { name: "privacy" };
+  if (pathname === "/licenses") return { name: "licenses" };
   if (pathname === "/groups") return { name: "groups" };
   const match = pathname.match(/^\/groups\/([^/]+)\/?$/);
   if (match?.[1]) return { name: "group", id: decodeURIComponent(match[1]) };

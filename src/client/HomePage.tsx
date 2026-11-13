@@ -151,6 +151,10 @@ function Footer({ authenticated }: { authenticated: boolean }) {
         <Button size="small" href="/privacy" sx={{ color: "text.secondary" }}>
           プライバシーポリシー
         </Button>
+        <Typography sx={{ color: "text.secondary", alignSelf: "center" }}>/</Typography>
+        <Button size="small" href="/licenses" sx={{ color: "text.secondary" }}>
+          オープンソースライセンス
+        </Button>
       </Stack>
     </Stack>
   );

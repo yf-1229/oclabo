@@ -1,4 +1,4 @@
-import { Box, CircularProgress, LinearProgress, Skeleton, Stack, Typography } from "@mui/material";
+import { Box, LinearProgress, Skeleton, Stack, Typography } from "@mui/material";
 import { useSyncExternalStore } from "react";
 import { isBusy, subscribeBusy } from "./busy";
 
@@ -7,11 +7,31 @@ export function useBusy() {
   return useSyncExternalStore(subscribeBusy, isBusy);
 }
 
+/** 跳ねるボール風のドット 3 つ。css-animations の跳ねる玉の手法を踏襲。 */
+export function BouncingDots() {
+  return (
+    <Box sx={{ display: "inline-flex", gap: 0.5, alignItems: "flex-end", height: 14 }} aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <Box
+          key={i}
+          sx={{
+            width: 6,
+            height: 6,
+            bgcolor: "text.primary",
+            transformOrigin: "center bottom",
+            animation: `ocDotBounce 1s ease-in-out ${i * 0.14}s infinite`,
+          }}
+        />
+      ))}
+    </Box>
+  );
+}
+
 /** 画面の中央に置く読み込み中表示。 */
-export function Loading({ label = "読み込み中...", size = 28 }: { label?: string; size?: number }) {
+export function Loading({ label = "読み込み中..." }: { label?: string }) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 1.5, py: 8 }}>
-      <CircularProgress size={size} />
+      <BouncingDots />
       <Typography color="text.secondary">{label}</Typography>
     </Box>
   );
