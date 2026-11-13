@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { handleMcpMessage } from "../mcp";
 import { requireApiToken } from "../middleware";
+import { llmExtEnabled } from "../features";
 import type { App } from "../types";
 import {
   attendEventResponse,
@@ -26,6 +27,12 @@ import {
  * 内部 API と同じ service 関数 (routes/tasks.ts, routes/events.ts) を通す。
  */
 export const extRoutes = new Hono<App>();
+
+// 機能フラグが無効のときは API 全体を封鎖する。
+extRoutes.use("*", async (c, next) => {
+  if (!llmExtEnabled(c.env)) return c.notFound();
+  await next();
+});
 
 extRoutes.use("*", requireApiToken);
 

@@ -162,6 +162,9 @@ OAuth クライアントを 1 つ作成し、**次の 4 つのリダイレクト
 
 - `LLM_API_URL` / `LLM_API_KEY` (ラベル候補)、`LLM_SYSTEMONE_URL` (go-with-me の第 2 候補)。
   未設定時は Workers AI / キーワード候補にフォールバックする。
+- ChatGPT / Claude 連携 (外部 LLM 操作 API) と Tally 連携は `wrangler.jsonc` の `vars` で(`LLM_EXT_ENABLED` / `TALLY_ENABLED`)、
+  `"true"` のときだけ有効。現在は封鎖中 (`"false"`)。有効にすると連携タブにカードが現れ、`/api/ext` 系と `/api/tally` 系が開く。
+  変更後は `npm run types` で `worker-configuration.d.ts` を再生成。
 
 ### ブラウザ通知 (任意)
 

@@ -48,6 +48,7 @@ export function AddSurveySheet({
   onError: (message: string | null) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const [tallyEnabled, setTallyEnabled] = useState(false);
   const [tally, setTally] = useState<{
     configured: boolean;
     snapshot: TallySnapshotSummary | null;
@@ -57,8 +58,16 @@ export function AddSurveySheet({
   useEffect(() => {
     if (!open) return;
     setTally(null);
-    api<{ configured: boolean; snapshot: TallySnapshotSummary | null }>("/tally")
-      .then(setTally)
+    setTallyEnabled(false);
+    // TALLY_ENABLED が無効のときは導線自体を出さない。
+    api<{ ok: true; features: { tally: boolean } }>("/health")
+      .then((health) => {
+        if (!health.features.tally) return;
+        setTallyEnabled(true);
+        return api<{ configured: boolean; snapshot: TallySnapshotSummary | null }>("/tally").then(
+          setTally,
+        );
+      })
       .catch(() => setTally({ configured: false, snapshot: null }));
   }, [open]);
 
@@ -125,22 +134,24 @@ export function AddSurveySheet({
             </Stack>
           </Card>
 
-          <Card
-            variant="outlined"
-            sx={{ p: 2, cursor: "pointer", "&:hover": { bgcolor: "action.hover" } }}
-            onClick={() => importTally()}
-          >
-            <Stack direction="row" sx={{ alignItems: "center", gap: 1.5 }}>
-              <TableChartOutlinedIcon color={tally?.snapshot ? "primary" : "disabled"} />
-              <Typography sx={{ fontWeight: 700, flexGrow: 1 }}>Tally の回答を取り込む</Typography>
-              {importing && <CircularProgress size={18} />}
-            </Stack>
-            {tally && !tally.configured && (
-              <Alert severity="info" sx={{ mt: 1.5 }}>
-                Tally が未設定です。左側の「連携」タブで自分のアカウントを連携してください。
-              </Alert>
-            )}
-          </Card>
+          {tallyEnabled && (
+            <Card
+              variant="outlined"
+              sx={{ p: 2, cursor: "pointer", "&:hover": { bgcolor: "action.hover" } }}
+              onClick={() => importTally()}
+            >
+              <Stack direction="row" sx={{ alignItems: "center", gap: 1.5 }}>
+                <TableChartOutlinedIcon color={tally?.snapshot ? "primary" : "disabled"} />
+                <Typography sx={{ fontWeight: 700, flexGrow: 1 }}>Tally の回答を取り込む</Typography>
+                {importing && <CircularProgress size={18} />}
+              </Stack>
+              {tally && !tally.configured && (
+                <Alert severity="info" sx={{ mt: 1.5 }}>
+                  Tally が未設定です。左側の「連携」タブで自分のアカウントを連携してください。
+                </Alert>
+              )}
+            </Card>
+          )}
 
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             分析済みのアンケートは、下の一覧からタップして再分析できます。

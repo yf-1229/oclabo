@@ -50,7 +50,11 @@
 		}
 	],
 	"vars": {
-		"BETTER_AUTH_URL": "https://oclabo.branchead.com"
+		"BETTER_AUTH_URL": "https://oclabo.branchead.com",
+		// 外部 LLM 操作 API (ChatGPT / Claude 連携) 封鎖中。"true" で有効化。
+		"LLM_EXT_ENABLED": "false",
+		// Tally 連携 封鎖中。"true" で有効化。
+		"TALLY_ENABLED": "false"
 	},
 	"ratelimits": [
 		{

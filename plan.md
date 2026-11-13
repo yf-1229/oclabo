@@ -204,6 +204,10 @@ LLMと連携して操作 (外部 LLM からアプリを操作する API)
 - ワンクリック接続: 「連携する」ボタンでサービス専用トークンを発行し、必要な URL・トークンをクリップボードへコピー、各サービスの設定画面 (ChatGPT は設定のプラグイン / Developer mode、Claude は設定のコネクタ) を自動で開く。開いた画面への貼り付けだけで連携完了。カードには接続状態 (最終利用) と解除を表示。
 - ChatGPT も Claude と同じ MCP カスタムコネクタ方式 (ブラウザ版・有料プラン、Developer mode + 認証なし) で接続する。
   従来の GPT エディタの Actions (OpenAPI スキーマ + API Key) は、Setup ダイアログに代替手段として案内のみ。
+- 3 連携 (ChatGPT / Claude = LLM_EXT、Tally) は機能フラグで封鎖: vars の `LLM_EXT_ENABLED` / `TALLY_ENABLED` が
+  "true"/"1" のときだけ有効 (未設定・"false" は無効)。無効時は連携タブの該当カード・アンケートの Tally 取り込みを非表示にし、
+  /api/ext (スキーマ配布込み)・/api/me/api-tokens・/api/tally・/api/surveys/from-tally は 404。
+  クライアントは /api/health の features オブジェクトで有効判定する。
 - Claude 向けに MCP サーバー (POST /api/ext/mcp, Streamable HTTP・ステートレス・JSON-RPC) を実装。ツールは REST と同一の service 関数 (権限・監査・同期込み)。ヘッダーを設定できない MCP クライアント向けに ?token= のフォールバックも許可 (可能なら Bearer ヘッダー)。
 - 汎用トークン管理カード (マイ設定) は連携タブに統合して削除。
 - 連携タブはマーケットプレイス風のプラグイン一覧: ChatGPT / Claude / Google カレンダー / Tally を

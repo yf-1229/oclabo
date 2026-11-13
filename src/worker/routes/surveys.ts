@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, like, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { recordAudit, currentRow } from "../audit";
+import { tallyEnabled } from "../features";
 import { getDb } from "../db/client";
 import { attachments, surveys, surveyAnalyses, surveyFeedback, tallySnapshots } from "../db/schema";
 import { canAccessGroup, parseGroupId } from "../groups";
@@ -287,8 +288,9 @@ surveyRoutes.patch("/:id/labels", async (c) => {
   return c.json({ survey: serialize(updated) });
 });
 
-/** Tally の取得済み回答をアンケート (CSV) として取り込む。 */
+/** Tally の取得済み回答をアンケート (CSV) として取り込む。TALLY_ENABLED が無効なら封鎖。 */
 surveyRoutes.post("/from-tally", async (c) => {
+  if (!tallyEnabled(c.env)) return c.notFound();
   await uploadRateLimited(c);
   const body = await c.req.json().catch(() => null);
   const snapshotId = (body as { snapshotId?: unknown } | null)?.snapshotId;

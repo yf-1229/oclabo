@@ -17,6 +17,10 @@ export type Bindings = {
   LLM_API_URL?: string;
   LLM_API_KEY?: string;
   LLM_SYSTEMONE_URL?: string;
+  /** 外部 LLM 操作 API (/api/ext, /api/me/api-tokens) の有効フラグ。"true"/"1" で有効、未設定は無効。 */
+  LLM_EXT_ENABLED?: string;
+  /** Tally 連携 (/api/tally, /api/surveys/from-tally) の有効フラグ。"true"/"1" で有効、未設定は無効。 */
+  TALLY_ENABLED?: string;
   /** Web Push 用 VAPID 鍵 (両方設定で有効)。 */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;

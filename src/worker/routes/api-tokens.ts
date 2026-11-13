@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { recordAudit } from "../audit";
+import { llmExtEnabled } from "../features";
 import { getDb } from "../db/client";
 import { userApiTokens } from "../db/schema";
 import { requireUser } from "../middleware";
@@ -12,6 +13,12 @@ import { apiTokenInput } from "../validation";
 const MAX_TOKENS_PER_USER = 10;
 
 export const apiTokenRoutes = new Hono<App>();
+
+// トークンは外部 LLM 操作 API 専用なので、LLM_EXT_ENABLED が無効なら封鎖する。
+apiTokenRoutes.use("*", async (c, next) => {
+  if (!llmExtEnabled(c.env)) return c.notFound();
+  await next();
+});
 
 apiTokenRoutes.use("*", requireUser);
 

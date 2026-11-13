@@ -87,6 +87,15 @@ function formatDateTime(value: string | null) {
   return new Date(value).toLocaleString("ja-JP");
 }
 
+/** 有効なプラグインの一覧 (ヘッダー説明用)。無効化された連携は UI に出さない。 */
+function pluginNames(features: { llmExt: boolean; tally: boolean }) {
+  const names: string[] = [];
+  if (features.llmExt) names.push("ChatGPT", "Claude");
+  names.push("Google カレンダー");
+  if (features.tally) names.push("Tally");
+  return names;
+}
+
 async function copyToClipboard(value: string) {
   await navigator.clipboard.writeText(value).catch(() => undefined);
 }
@@ -97,11 +106,23 @@ export function IntegrationsPage({ version = 0 }: { version?: number }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [issued, setIssued] = useState<{ service: Service; secret: string } | null>(null);
+  // ChatGPT / Claude は LLM_EXT_ENABLED、Tally は TALLY_ENABLED で有効になる。
+  // 無効 (未設定) のときはカードを出さず、該当 API もサーバー側で封鎖される。
+  const [features, setFeatures] = useState<{ llmExt: boolean; tally: boolean }>({
+    llmExt: false,
+    tally: false,
+  });
 
   const load = useCallback(async () => {
     try {
-      const data = await api<{ tokens: ApiToken[] }>("/me/api-tokens");
-      setTokens(data.tokens);
+      const health = await api<{ ok: true; features: { llmExt: boolean; tally: boolean } }>(
+        "/health",
+      );
+      setFeatures(health.features);
+      if (health.features.llmExt) {
+        const data = await api<{ tokens: ApiToken[] }>("/me/api-tokens");
+        setTokens(data.tokens);
+      }
       setError(null);
     } catch {
       setError("連携情報を取得できませんでした");
@@ -161,7 +182,7 @@ export function IntegrationsPage({ version = 0 }: { version?: number }) {
     <Box>
       <PageHeader
         title="連携"
-        description="ChatGPT・Claude・Google カレンダー・Tally をプラグインとして追加できます。連携は自分のアカウントの権限で動き、操作は履歴に記録されます。"
+        description={`${pluginNames(features).join("・")} をプラグインとして追加できます。連携は自分のアカウントの権限で動き、操作は履歴に記録されます。`}
       />
 
       {error && (
@@ -178,7 +199,8 @@ export function IntegrationsPage({ version = 0 }: { version?: number }) {
           gap: 2,
         }}
       >
-        {SERVICES.map((service) => {
+        {features.llmExt &&
+          SERVICES.map((service) => {
           const Icon = service.icon;
           const myTokens = tokens.filter((entry) => entry.name === service.key);
           const latest = myTokens[0];
@@ -224,16 +246,18 @@ export function IntegrationsPage({ version = 0 }: { version?: number }) {
         })}
 
         <CalendarPlugin version={version} />
-        <TallyPlugin version={version} />
+        {features.tally && <TallyPlugin version={version} />}
       </Box>
 
-      <Stack spacing={2} sx={{ maxWidth: 960, mt: 2 }}>
-        <Alert severity="info" icon={false}>
-          ChatGPT と Claude はボタンを押すと、連携に必要な URL とトークンが自動で発行・コピーされ、
-          各サービスの設定画面が開きます。開いた画面に貼り付けるだけで連携は完了します。
-          Google カレンダーは Google の同意画面で許可するだけ、Tally は API キーとフォーム ID を設定するだけで使えます。
-        </Alert>
-      </Stack>
+      {(features.llmExt || features.tally) && (
+        <Stack spacing={2} sx={{ maxWidth: 960, mt: 2 }}>
+          <Alert severity="info" icon={false}>
+            ChatGPT と Claude はボタンを押すと、連携に必要な URL とトークンが自動で発行・コピーされ、
+            各サービスの設定画面が開きます。開いた画面に貼り付けるだけで連携は完了します。
+            Google カレンダーは Google の同意画面で許可するだけ、Tally は API キーとフォーム ID を設定するだけで使えます。
+          </Alert>
+        </Stack>
+      )}
 
       <SetupDialog
         issued={issued}

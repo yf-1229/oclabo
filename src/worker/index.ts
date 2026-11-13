@@ -17,6 +17,7 @@ import {
 } from "./db/schema";
 import { requireSession, requireUser } from "./middleware";
 import { broadcast } from "./realtime";
+import { llmExtEnabled, tallyEnabled } from "./features";
 import { extOpenApiSchema } from "./openapi";
 import { securityHeaders, verifyOrigin } from "./security";
 import { apiTokenRoutes } from "./routes/api-tokens";
@@ -50,7 +51,9 @@ const app = new Hono<App>();
 
 app.use("/api/*", securityHeaders, verifyOrigin);
 
-app.get("/api/health", (c) => c.json({ ok: true }));
+app.get("/api/health", (c) =>
+  c.json({ ok: true, features: { llmExt: llmExtEnabled(c.env), tally: tallyEnabled(c.env) } }),
+);
 
 app.post("/api/auth/guest", async (c) => {
   const key = `guest:${c.req.header("cf-connecting-ip") ?? "unknown"}`;
@@ -177,8 +180,9 @@ app.get("/api/ws", requireUser, async (c) => {
 
 app.route("/api/tasks", taskRoutes);
 
-// 外部 LLM 操作 API。OpenAPI スキーマは認証なしで配布する。
+// 外部 LLM 操作 API。OpenAPI スキーマは認証なしで配布する (LLM_EXT_ENABLED が無効なら封鎖)。
 app.get("/api/ext/openapi.json", (c) => {
+  if (!llmExtEnabled(c.env)) return c.notFound();
   let base = c.env.BETTER_AUTH_URL;
   if (!base) base = new URL(c.req.url).origin;
   return c.json(extOpenApiSchema(base));

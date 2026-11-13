@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { tallyEnabled } from "../features";
 import { getDb } from "../db/client";
 import { tallyConnections, tallySnapshots } from "../db/schema";
 import { requireUser } from "../middleware";
@@ -7,6 +8,12 @@ import type { App } from "../types";
 import { MAX_IMPORT_BYTES } from "../../shared/limits";
 
 export const tallyRoutes = new Hono<App>();
+
+// 機能フラグが無効のときは Tally 連携全体を封鎖する。
+tallyRoutes.use("*", async (c, next) => {
+  if (!tallyEnabled(c.env)) return c.notFound();
+  await next();
+});
 
 tallyRoutes.use("*", requireUser);
 
