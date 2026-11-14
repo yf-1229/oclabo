@@ -6,13 +6,16 @@ import {
   Box,
   Button,
   Container,
+  Divider,
   IconButton,
   ListItemIcon,
+  ListItemText,
   Menu,
   MenuItem,
   Stack,
   Typography,
 } from "@mui/material";
+import { useColorScheme } from "@mui/material/styles";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError, clearCache } from "./api";
@@ -23,7 +26,6 @@ import { HomeHub } from "./HomeHub";
 import { HomePage } from "./HomePage";
 import { Loading, LoadingBar } from "./Loading";
 import { LegalPage } from "./LegalPage";
-import { ModeToggle } from "./ModeToggle";
 import { NotificationsDrawer } from "./NotificationsDrawer";
 import { PermissionsProvider } from "./permissions";
 import { PreviewPage } from "./PreviewPage";
@@ -200,6 +202,13 @@ function AppShell({
   onLogout: () => void;
 }) {
   const [accountMenu, setAccountMenu] = useState<HTMLElement | null>(null);
+  const { mode, setMode } = useColorScheme();
+
+  const modeLabels: Record<string, string> = {
+    system: "端末の設定に合わせる",
+    light: "ライト",
+    dark: "ダーク",
+  };
 
   let content;
   switch (route.name) {
@@ -271,9 +280,6 @@ function AppShell({
             </Box>
             <Box sx={{ flexGrow: 1 }} />
             <HeaderCell>
-              <ModeToggle />
-            </HeaderCell>
-            <HeaderCell>
               <IconButton
                 aria-label="通知"
                 onClick={onOpenNotifications}
@@ -339,8 +345,21 @@ function AppShell({
                 onClose={() => setAccountMenu(null)}
                 anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
                 transformOrigin={{ vertical: "top", horizontal: "right" }}
-                slotProps={{ paper: { sx: { minWidth: 180 } } }}
+                slotProps={{ paper: { sx: { minWidth: 220 } } }}
               >
+                {mode && (["system", "light", "dark"] as const).map((value) => (
+                  <MenuItem
+                    key={value}
+                    selected={mode === value}
+                    onClick={() => {
+                      setMode(value);
+                      setAccountMenu(null);
+                    }}
+                  >
+                    <ListItemText>表示: {modeLabels[value]}</ListItemText>
+                  </MenuItem>
+                ))}
+                <Divider sx={{ my: 0.5 }} />
                 <MenuItem
                   onClick={() => {
                     setAccountMenu(null);

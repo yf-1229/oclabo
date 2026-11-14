@@ -461,12 +461,13 @@ export function Board({
       ) : (
         <Box
           sx={{
-            display: "flex",
+            display: { xs: "block", md: "flex" },
             gap: 0,
             alignItems: "flex-start",
-            overflowX: "auto",
+            // モバイルでは横スクロールさせず、各ステータス列を縦に並べる。横方向のスワイプはデスクトップのみ。
+            overflowX: { xs: "visible", md: "auto" },
             pb: 2,
-            scrollSnapType: { xs: "x mandatory", md: "none" },
+            scrollSnapType: { xs: "none", md: "none" },
           }}
         >
           {TASK_STATUSES.map((status) => (
@@ -609,17 +610,20 @@ function Column({
         else if (taskId && can("task.edit")) onDrop(taskId, status);
       }}
       sx={{
-        flex: { xs: "0 0 85%", sm: "0 0 320px" },
-        scrollSnapAlign: "start",
+        flex: { md: "0 0 320px" },
+        width: { xs: "100%", md: "auto" },
+        scrollSnapAlign: { md: "start" },
         bgcolor: over ? "action.hover" : "transparent",
-        borderRight: "1px solid",
+        borderRight: { md: "1px solid" },
+        borderBottom: { xs: "1px solid" },
         borderColor: "divider",
-        px: 1.5,
-        py: 1.5,
+        px: { xs: 0, sm: 1.5 },
+        pt: { sm: 1.5 },
+        pb: 1,
         display: "flex",
         flexDirection: "column",
         transition: "background-color 120ms",
-        "&:last-child": { borderRight: 0 },
+        "&:last-child": { borderRight: 0, borderBottom: 0 },
       }}
     >
       <Stack
@@ -627,8 +631,8 @@ function Column({
         sx={{
           alignItems: "center",
           justifyContent: "space-between",
-          mx: -1.5,
-          px: 1.5,
+          mx: { xs: 0, sm: -1.5 },
+          px: { xs: 0, sm: 1.5 },
           pb: 1,
           mb: 1.5,
           borderBottom: "1px solid",
@@ -690,7 +694,7 @@ function Column({
           onClick={onAdd}
           sx={{
             mt: 1,
-            mx: -1.5,
+            mx: { xs: 0, sm: -1.5 },
             justifyContent: "flex-start",
             color: "text.secondary",
             fontSize: 13,

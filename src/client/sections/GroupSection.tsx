@@ -82,7 +82,7 @@ export function GroupSection({ role }: { role: AppRole }) {
             onClick={() => setCreating(true)}
             sx={{ height: 34 }}
           >
-            グループ
+            グループを作成
           </Button>
         )}
       </Stack>

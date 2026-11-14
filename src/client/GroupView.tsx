@@ -1,3 +1,4 @@
+import ArrowBackOutlinedIcon from "@mui/icons-material/ArrowBackOutlined";
 import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
 import CategoryOutlinedIcon from "@mui/icons-material/CategoryOutlined";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
@@ -38,6 +39,7 @@ import { HistoryPage } from "./HistoryPage";
 import { Loading } from "./Loading";
 import { LogsPage } from "./LogsPage";
 import { PageHeader } from "./PageHeader";
+import { navigate } from "./router";
 import { usePermissions } from "./permissions";
 import { Segmented } from "./Segmented";
 import { SettingsPage } from "./SettingsPage";
@@ -180,6 +182,13 @@ export function GroupView({
 
   return (
     <Box>
+      <Button
+        startIcon={<ArrowBackOutlinedIcon sx={{ fontSize: 16 }} />}
+        onClick={() => navigate("/home")}
+        sx={{ px: 0, border: 0, bgcolor: "transparent", color: "text.secondary", mb: 0.5, fontSize: 12.5, "&:hover": { bgcolor: "transparent", color: "text.primary" } }}
+      >
+        ホームに戻る
+      </Button>
       <PageHeader title={group?.name ?? "グループ"} description={group?.description ?? undefined} />
 
       <Box sx={{ display: { xs: "block", md: "flex" }, gap: 4, alignItems: "flex-start" }}>
