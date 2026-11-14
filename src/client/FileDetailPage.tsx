@@ -12,6 +12,7 @@ import { TASK_STATUSES, TASK_STATUS_LABELS, type SessionUser, type TaskStatus } 
 import { api } from "./api";
 import { describeError } from "./errors";
 import { MarkdownEditor } from "./MarkdownEditor";
+import { MarkdownView } from "./InlineMarkdown";
 import { usePermissions } from "./permissions";
 import { SpreadsheetPreview } from "./SpreadsheetPreview";
 
@@ -281,12 +282,11 @@ export function FileDetailPage({
                   }
                 />
               ) : (
-                <Typography
-                  component="div"
-                  sx={{ whiteSpace: "pre-wrap", lineHeight: 1.7, fontSize: 15 }}
-                >
-                  {body || "本文はありません"}
-                </Typography>
+                body ? (
+                  <MarkdownView body={body} />
+                ) : (
+                  <Typography color="text.secondary">本文はありません</Typography>
+                )
               )}
             </>
           ) : spreadsheet ? (

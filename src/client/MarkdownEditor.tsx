@@ -3,19 +3,26 @@ import CheckBoxOutlinedIcon from "@mui/icons-material/CheckBoxOutlined";
 import CloudDoneOutlinedIcon from "@mui/icons-material/CloudDoneOutlined";
 import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
 import CodeIcon from "@mui/icons-material/Code";
+import FormatBoldIcon from "@mui/icons-material/FormatBold";
+import FormatClearIcon from "@mui/icons-material/FormatClear";
+import FormatItalicIcon from "@mui/icons-material/FormatItalic";
+import FormatStrikethroughIcon from "@mui/icons-material/FormatStrikethrough";
 import FormatQuoteIcon from "@mui/icons-material/FormatQuote";
 import FormatListBulletedIcon from "@mui/icons-material/FormatListBulleted";
 import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
+import LinkIcon from "@mui/icons-material/Link";
 import RedoIcon from "@mui/icons-material/Redo";
 import TitleIcon from "@mui/icons-material/Title";
 import UndoIcon from "@mui/icons-material/Undo";
 import {
   Box,
+  Button as MuiButton,
   Chip,
   Divider,
   IconButton,
   Menu,
   MenuItem,
+  Popover,
   Stack,
   TextField,
   Tooltip,
@@ -30,6 +37,7 @@ import {
   type Block,
   type BlockType,
 } from "../shared/docblocks";
+import { tokenizeInline } from "../shared/inlinemarkdown";
 import { blockFromYMap, newYBlock, type BlockMap } from "../shared/yblocks";
 import { useCollabDoc } from "./useCollabDoc";
 
@@ -394,6 +402,100 @@ export function MarkdownEditor({
     force((n) => n + 1);
   }, [isCollab]);
 
+  const [linkPopover, setLinkPopover] = useState<{ anchor: HTMLElement } | null>(null);
+  const [linkUrl, setLinkUrl] = useState("");
+  const linkButtonRef = useRef<HTMLElement | null>(null);
+
+  /** 選択範囲を markdown のインライン記法で囲む (Word の太字ボタン相当)。既に囲まれていれば外す。 */
+  const applyInline = useCallback(
+    (open: string, close: string) => {
+      if (!focusId) return;
+      const block = blocksRef.current.find((item) => item.id === focusId);
+      const element = textRefs.current.get(focusId);
+      if (!block || !element || block.type === "code") return;
+      const start = element.selectionStart ?? block.text.length;
+      const end = element.selectionEnd ?? start;
+      const text = block.text;
+      const before = text.slice(0, start);
+      const selected = text.slice(start, end);
+      const after = text.slice(end);
+
+      let next: string;
+      let selStart: number;
+      let selEnd: number;
+      if (
+        selected.length > open.length + close.length &&
+        selected.startsWith(open) &&
+        selected.endsWith(close)
+      ) {
+        const inner = selected.slice(open.length, selected.length - close.length);
+        next = before + inner + after;
+        selStart = start;
+        selEnd = start + inner.length;
+      } else if (before.endsWith(open) && after.startsWith(close)) {
+        next = before.slice(0, -open.length) + selected + after.slice(close.length);
+        selStart = start - open.length;
+        selEnd = end - open.length;
+      } else {
+        next = before + open + selected + close + after;
+        selStart = start + open.length;
+        selEnd = end + open.length;
+      }
+      if (next === text) return;
+      updateText(block.id, next);
+      // 再描画後にキャレットを復元する (input は同一の DOM 要素を使い続ける)
+      requestAnimationFrame(() => {
+        const el = textRefs.current.get(block.id);
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(selStart, selEnd);
+      });
+    },
+    [focusId, updateText],
+  );
+
+  /** 選択範囲 (未選択ならブロック全体) のインライン記法を剥がす。 */
+  const clearInline = useCallback(() => {
+    if (!focusId) return;
+    const block = blocksRef.current.find((item) => item.id === focusId);
+    const element = textRefs.current.get(focusId);
+    if (!block || !element || block.type === "code") return;
+    const start = element.selectionStart ?? 0;
+    const end = element.selectionEnd ?? start;
+    if (end > start) {
+      const selected = block.text.slice(start, end);
+      const cleared = tokenizeInline(selected)
+        .map((token) => token.text)
+        .join("");
+      updateText(block.id, block.text.slice(0, start) + cleared + block.text.slice(end));
+    } else {
+      updateText(block.id, block.text.replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1").replace(/[*~`]/g, ""));
+    }
+  }, [focusId, updateText]);
+
+  /** 選択範囲に [テキスト](URL) のリンクを付け、URL 入力ポップオーバーを閉じる。 */
+  const applyLink = useCallback(() => {
+    if (!focusId) return;
+    const block = blocksRef.current.find((item) => item.id === focusId);
+    const element = textRefs.current.get(focusId);
+    if (!block || !element || block.type === "code") return;
+    const start = element.selectionStart ?? block.text.length;
+    const end = element.selectionEnd ?? start;
+    const url = linkUrl.trim();
+    if (!url) return;
+    const selected = block.text.slice(start, end) || "リンク";
+    const wrapped = `[${selected}](${url})`;
+    updateText(block.id, block.text.slice(0, start) + wrapped + block.text.slice(end));
+    setLinkPopover(null);
+    setLinkUrl("");
+    requestAnimationFrame(() => {
+      const el = textRefs.current.get(block.id);
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start + wrapped.length, start + wrapped.length);
+    });
+  }, [focusId, linkUrl, updateText]);
+
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent, block: Block, index: number) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
@@ -402,9 +504,31 @@ export function MarkdownEditor({
         else undo();
         return;
       }
-      if (event.key === "Enter" && !event.shiftKey) {
+      if (event.metaKey || event.ctrlKey) {
+        const key = event.key.toLowerCase();
+        if (key === "b") {
+          event.preventDefault();
+          setFocusId(block.id);
+          applyInline("**", "**");
+          return;
+        }
+        if (key === "i") {
+          event.preventDefault();
+          setFocusId(block.id);
+          applyInline("*", "*");
+          return;
+        }
+        if (key === "k") {
+          event.preventDefault();
+          setFocusId(block.id);
+          setLinkUrl("");
+          setLinkPopover((prev) => (prev ? prev : { anchor: linkButtonRef.current! }));
+          return;
+        }
+      }
+      if (event.key === "Enter" && !event.shiftKey && block.type !== "code") {
         event.preventDefault();
-        addBlock(index + 1, block.type === "code" ? "paragraph" : block.type);
+        addBlock(index + 1, block.type);
         return;
       }
       if (event.key === "Backspace" && block.text === "" && blocksRef.current.length > 1) {
@@ -412,7 +536,7 @@ export function MarkdownEditor({
         removeBlock(block.id);
       }
     },
-    [addBlock, removeBlock, undo, redo],
+    [addBlock, removeBlock, undo, redo, applyInline],
   );
 
   const reportCursor = useCallback(
@@ -443,6 +567,7 @@ export function MarkdownEditor({
   const canUndo = isCollab ? (undoRef.current?.undoStack.length ?? 0) > 0 : past.current.length > 0;
   const canRedo = isCollab ? (undoRef.current?.redoStack.length ?? 0) > 0 : future.current.length > 0;
   const counter = isCollab ? docLength : value.length;
+  const focusBlock = blocks.find((item) => item.id === focusId) ?? null;
 
   return (
     <Box sx={{ border: "1px solid", borderColor: "divider", bgcolor: "background.paper", p: 1 }}>
@@ -495,6 +620,121 @@ export function MarkdownEditor({
         </Typography>
       </Stack>
       <Divider sx={{ mb: 1 }} />
+
+      {/* Word 風リボン: 編集中のブロックと選択範囲に作用する */}
+      <Stack
+        direction="row"
+        spacing={0.5}
+        sx={{ mb: 1, alignItems: "center", flexWrap: "wrap", rowGap: 0.5 }}
+      >
+        <TextField
+          select
+          size="small"
+          aria-label="段落の書式"
+          value={focusBlock?.type ?? "paragraph"}
+          disabled={!focusBlock}
+          onChange={(event) => {
+            if (focusId) changeType(focusId, event.target.value as BlockType);
+          }}
+          sx={{ minWidth: 118, "& .MuiOutlinedInput-root": { py: 0.25, bgcolor: "transparent" } }}
+        >
+          {BLOCK_TYPES.map((item) => (
+            <MenuItem key={item.type} value={item.type}>
+              {item.label}
+            </MenuItem>
+          ))}
+        </TextField>
+        <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
+        <Tooltip title="太字 (Ctrl+B)">
+          <IconButton
+            size="small"
+            aria-label="太字"
+            disabled={!focusBlock}
+            onClick={() => applyInline("**", "**")}
+          >
+            <FormatBoldIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="斜体 (Ctrl+I)">
+          <IconButton
+            size="small"
+            aria-label="斜体"
+            disabled={!focusBlock}
+            onClick={() => applyInline("*", "*")}
+          >
+            <FormatItalicIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="打消し線">
+          <IconButton
+            size="small"
+            aria-label="打消し線"
+            disabled={!focusBlock}
+            onClick={() => applyInline("~~", "~~")}
+          >
+            <FormatStrikethroughIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="コード">
+          <IconButton
+            size="small"
+            aria-label="インラインコード"
+            disabled={!focusBlock}
+            onClick={() => applyInline("`", "`")}
+          >
+            <CodeIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="リンク (Ctrl+K)">
+          <IconButton
+            size="small"
+            aria-label="リンク"
+            disabled={!focusBlock}
+            onClick={() => {
+              setLinkUrl("");
+              setLinkPopover({ anchor: linkButtonRef.current! });
+            }}
+            ref={(node: HTMLButtonElement | null) => {
+              linkButtonRef.current = node;
+            }}
+          >
+            <LinkIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="書式をクリア">
+          <IconButton
+            size="small"
+            aria-label="書式をクリア"
+            disabled={!focusBlock}
+            onClick={clearInline}
+          >
+            <FormatClearIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Stack>
+
+      <Popover
+        open={!!linkPopover}
+        anchorEl={linkPopover?.anchor ?? null}
+        onClose={() => setLinkPopover(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        slotProps={{ paper: { sx: { p: 1.5, border: "1px solid", borderColor: "divider" } } }}
+      >
+        <Stack direction="row" spacing={1} component="form" onSubmit={(event) => { event.preventDefault(); applyLink(); }}>
+          <TextField
+            size="small"
+            autoFocus
+            label="URL"
+            placeholder="https://..."
+            value={linkUrl}
+            onChange={(event) => setLinkUrl(event.target.value)}
+            sx={{ width: 300 }}
+          />
+          <MuiButton type="submit" variant="contained" size="small" disabled={!linkUrl.trim()}>
+            リンクを挿入
+          </MuiButton>
+        </Stack>
+      </Popover>
 
       <Box sx={{ minHeight, "&:focus-within": { outline: "none" } }}>
         {blocks.map((block, index) => {
