@@ -58,6 +58,8 @@ type TabKey =
   | "settings";
 
 type ElementView = "files" | "surveys";
+/** 「設定」タブ内のサブビュー。履歴・メンバーはオーナーのみ。 */
+type SettingsView = "basic" | "members" | "history";
 
 const TAB_LABELS: Record<TabKey, string> = {
   board: "ボード",
@@ -111,6 +113,7 @@ export function GroupView({
   const [group, setGroup] = useState<Group | null>(null);
   const [tab, setTab] = useState<TabKey>("board");
   const [elementView, setElementView] = useState<ElementView>("files");
+  const [settingsView, setSettingsView] = useState<SettingsView>("basic");
   const [surveyFocus, setSurveyFocus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
@@ -151,6 +154,7 @@ export function GroupView({
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
+  // 履歴・メンバーは個別タブではなく「設定」タブ配下に置き、グループ内の行き先を絞る。
   const tabs: TabKey[] = [
     "board",
     "decisions",
@@ -158,9 +162,18 @@ export function GroupView({
     "logs",
     "elements",
     "go-with-me",
-    ...(isOwner ? (["history", "members"] as TabKey[]) : []),
     ...(showSettings ? (["settings"] as TabKey[]) : []),
   ];
+
+  const settingsItems: Array<{ value: SettingsView; label: string }> = [
+    { value: "basic", label: "グループ設定" },
+  ];
+  if (isOwner) {
+    settingsItems.push(
+      { value: "members", label: "メンバー" },
+      { value: "history", label: "履歴" },
+    );
+  }
 
   if (error) {
     return (
@@ -295,16 +308,27 @@ export function GroupView({
                   onChanged={onChanged}
                 />
               )}
-              {tab === "history" && isOwner && <HistoryPage version={version} />}
-              {tab === "members" && isOwner && (
-                <GroupMembersPanel
-                  group={group}
-                  onGroupChanged={load}
-                  groupId={groupId}
-                />
-              )}
               {tab === "settings" && showSettings && (
-                <SettingsPage version={version} groupId={groupId} role={role} />
+                <Box sx={{ maxWidth: 720 }}>
+                  <Box sx={{ mb: 2 }}>
+                    <Segmented
+                      value={settingsView}
+                      onChange={setSettingsView}
+                      items={settingsItems}
+                    />
+                  </Box>
+                  {settingsView === "basic" && (
+                    <SettingsPage version={version} groupId={groupId} role={role} />
+                  )}
+                  {settingsView === "members" && isOwner && (
+                    <GroupMembersPanel
+                      group={group}
+                      onGroupChanged={load}
+                      groupId={groupId}
+                    />
+                  )}
+                  {settingsView === "history" && isOwner && <HistoryPage version={version} />}
+                </Box>
               )}
             </>
           )}

@@ -1202,39 +1202,65 @@ function TaskCard({
     >
       <Stack direction="row" spacing={0.5} sx={{ alignItems: "flex-start" }}>
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-          <Typography sx={{ fontSize: 14, lineHeight: 1.45, wordBreak: "break-word" }}>
+          <Typography
+            sx={{
+              fontSize: 14,
+              lineHeight: 1.45,
+              fontWeight: 600,
+              wordBreak: "break-word",
+              ...(task.status === "done" && {
+                textDecoration: "line-through",
+                fontWeight: 400,
+                color: "text.secondary",
+              }),
+            }}
+          >
             {task.title}
           </Typography>
           <Stack
             direction="row"
-            sx={{ mt: 1, alignItems: "center", flexWrap: "wrap", columnGap: 1.5, rowGap: 0.5 }}
+            sx={{ mt: 1, alignItems: "center", flexWrap: "wrap", columnGap: 1.25, rowGap: 0.5 }}
           >
-            <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.6 }}>
-              <Box
-                sx={{
-                  width: 8,
-                  height: 8,
-                  bgcolor: priorityColor[task.priority],
-                }}
-              />
+            <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+              <PersonOutlinedIcon sx={{ fontSize: 14, color: "text.secondary" }} />
+              <Typography variant="caption" color="text.secondary">
+                {assigneeText}
+              </Typography>
+            </Box>
+            {task.dueDate && (
+              overdue ? (
+                <Box
+                  sx={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 0.4,
+                    px: 0.75,
+                    py: 0.25,
+                    bgcolor: "error.main",
+                    color: "#fff",
+                    borderRadius: "var(--mui-shape-borderRadius)",
+                  }}
+                >
+                  <CalendarTodayIcon sx={{ fontSize: 13 }} />
+                  <Typography variant="caption" sx={{ fontWeight: 700, color: "inherit" }}>
+                    期限切れ {formatDueWithWeekday(task.dueDate)}
+                  </Typography>
+                </Box>
+              ) : (
+                <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.4 }}>
+                  <CalendarTodayIcon sx={{ fontSize: 13, color: "text.secondary" }} />
+                  <Typography variant="caption" color="text.secondary">
+                    {formatDueWithWeekday(task.dueDate)}
+                  </Typography>
+                </Box>
+              )
+            )}
+            <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+              <Box sx={{ width: 8, height: 8, bgcolor: priorityColor[task.priority], flexShrink: 0 }} />
               <Typography variant="caption" color="text.secondary">
                 {PRIORITY_LABELS[task.priority]}
               </Typography>
             </Box>
-            {task.dueDate && (
-              <Typography
-                variant="caption"
-                sx={{
-                  color: overdue ? "error.main" : "text.secondary",
-                  fontWeight: overdue ? 600 : 400,
-                }}
-              >
-                {formatDueWithWeekday(task.dueDate)}
-              </Typography>
-            )}
-            <Typography variant="caption" color="text.secondary">
-              {assigneeText}
-            </Typography>
           </Stack>
           {task.labels.length > 0 && (
             <Box sx={{ mt: 0.75 }}>

@@ -1,3 +1,4 @@
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import ExtensionOutlinedIcon from "@mui/icons-material/ExtensionOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
@@ -12,6 +13,7 @@ import {
   type SessionUser,
   type Task,
 } from "../shared/tasks";
+import type { Group } from "../shared/domain";
 import { formatDueWithWeekday, isOverdue } from "../shared/time";
 import { api, cacheGet } from "./api";
 import { LabelChips } from "./Labels";
@@ -20,6 +22,7 @@ import { MemberSection } from "./sections/MemberSection";
 import { NewsSection } from "./sections/NewsSection";
 import { IntegrationsPage } from "./IntegrationsPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
+import { navigate } from "./router";
 import { SettingsPage } from "./SettingsPage";
 import { VerticalNav } from "./VerticalNav";
 
@@ -144,7 +147,7 @@ export function HomeHub({
           </Alert>
         )}
 
-        {tab === "home" && <HomeDashboard user={user} tasks={tasks} loading={tasksLoading} />}
+        {tab === "home" && <HomeDashboard user={user} tasks={tasks} loading={tasksLoading} onOpenGroups={() => setTab("groups")} />}
         {tab === "groups" && <GroupSection role={user.role} />}
         {tab === "members" && <MemberSection currentUserId={user.id} />}
         {tab === "personal" && (
@@ -165,15 +168,67 @@ export function HomeHub({
   );
 }
 
+type GroupHomeRow = Group & { memberCount: number };
+
+function SectionHeader({ title, count, action }: { title: string; count?: string; action?: React.ReactNode }) {
+  return (
+    <Stack
+      direction="row"
+      sx={{
+        mx: { xs: -2, md: -4 },
+        px: { xs: 2, md: 4 },
+        pb: 1,
+        alignItems: "baseline",
+        justifyContent: "space-between",
+        borderBottom: "1px solid",
+        borderColor: "divider",
+      }}
+    >
+      <Typography variant="h6">{title}</Typography>
+      <Box sx={{ flexGrow: 1 }} />
+      {action}
+      {count && (
+        <Typography variant="caption" color="text.secondary">
+          {count}
+        </Typography>
+      )}
+    </Stack>
+  );
+}
+
 function HomeDashboard({
   user,
   tasks,
   loading,
+  onOpenGroups,
 }: {
   user: SessionUser;
   tasks: Task[];
   loading: boolean;
+  onOpenGroups: () => void;
 }) {
+  const [groups, setGroups] = useState<GroupHomeRow[]>([]);
+  const [groupsLoading, setGroupsLoading] = useState(true);
+
+  // ホームから目的のグループへ 1 クリックで入れるように、冒頭でグループ一覧を引く。
+  useEffect(() => {
+    let alive = true;
+    setGroupsLoading(true);
+    api<{ groups: GroupHomeRow[] }>("/groups")
+      .then((data) => {
+        if (!alive) return;
+        const cached = cacheGet<{ groups: GroupHomeRow[] }>("/groups");
+        setGroups(cached?.groups ?? data.groups);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setGroupsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const mine = tasks.filter((task) => task.assigneeIds.includes(user.id));
   const myTasks = mine
     .filter((task) => task.status !== "done")
@@ -221,23 +276,108 @@ function HomeDashboard({
         ))}
       </Box>
 
-      <Stack
-        direction="row"
+      <SectionHeader
+        title="グループ"
+        count={groupsLoading ? "—" : `${groups.length} 件`}
+        action={
+          <Typography
+            component="button"
+            type="button"
+            onClick={onOpenGroups}
+            sx={{
+              all: "unset",
+              cursor: "pointer",
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: "text.secondary",
+              mr: 1.5,
+              "&:hover": { color: "text.primary" },
+            }}
+          >
+            すべて見る
+          </Typography>
+        }
+      />
+      <Box
         sx={{
-          mx: { xs: -2, md: -4 },
-          px: { xs: 2, md: 4 },
-          pb: 1,
-          alignItems: "baseline",
-          justifyContent: "space-between",
-          borderBottom: "1px solid",
+          mt: 2,
+          mb: 5,
+          border: "1px solid",
           borderColor: "divider",
+          bgcolor: "background.paper",
         }}
       >
-        <Typography variant="h6">自分のタスク</Typography>
-        <Typography variant="caption" color="text.secondary">
-          {loading ? "—" : `${myTasks.length} 件`}
-        </Typography>
-      </Stack>
+        {groupsLoading &&
+          [0, 1].map((key) => (
+            <Box key={key} sx={{ px: 2, py: 2.25, borderBottom: "1px solid", borderColor: "divider" }}>
+              <Skeleton width="38%" height={20} />
+              <Skeleton width="18%" height={16} sx={{ mt: 1 }} />
+            </Box>
+          ))}
+        {!groupsLoading &&
+          groups.slice(0, 6).map((group) => (
+            <Box
+              key={group.id}
+              component="button"
+              type="button"
+              onClick={() => navigate(`/groups/${group.id}`)}
+              sx={{
+                all: "unset",
+                display: "flex",
+                width: "100%",
+                alignItems: "center",
+                gap: 1.5,
+                boxSizing: "border-box",
+                px: 2,
+                py: 1.5,
+                cursor: "pointer",
+                borderBottom: "1px solid",
+                borderColor: "divider",
+                transition: "background-color 140ms ease",
+                "&:hover": { bgcolor: "action.hover" },
+                "&:last-of-type": { borderBottom: 0 },
+                "&:focus-visible": {
+                  outline: "2px solid",
+                  outlineColor: "primary.main",
+                  outlineOffset: -2,
+                },
+              }}
+            >
+              <Box
+                sx={{
+                  width: 34,
+                  height: 34,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  border: "1px solid",
+                  borderColor: "divider",
+                  color: "text.secondary",
+                }}
+              >
+                <GroupsOutlinedIcon sx={{ fontSize: 18 }} />
+              </Box>
+              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                <Typography sx={{ fontSize: 14.5, fontWeight: 600 }}>{group.name}</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {group.memberCount} 人
+                </Typography>
+              </Box>
+              {group.isPublic && (
+                <Chip size="small" variant="outlined" label="全員に公開" sx={{ height: 22, fontSize: 11 }} />
+              )}
+              <ChevronRightIcon sx={{ color: "text.secondary", fontSize: 20 }} />
+            </Box>
+          ))}
+        {!groupsLoading && groups.length === 0 && (
+          <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 2 }}>
+            参加しているグループはありません
+          </Typography>
+        )}
+      </Box>
+
+      <SectionHeader title="自分のタスク" count={loading ? "—" : `${myTasks.length} 件`} />
 
       <Box
         sx={{
