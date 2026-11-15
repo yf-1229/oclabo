@@ -1,5 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import type { ReactNode } from "react";
+import { stickerColor } from "./theme";
 
 export function PageHeader({
   title,
@@ -28,7 +29,7 @@ export function PageHeader({
             height: 18,
             mb: 1,
             borderRadius: "50%",
-            bgcolor: "#ffd731",
+            bgcolor: stickerColor(title),
             border: "1px solid",
             borderColor: "text.primary",
             transform: "rotate(-8deg)",

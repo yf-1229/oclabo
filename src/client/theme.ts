@@ -73,6 +73,36 @@ export const stickerPalette = {
   voltageViolet,
 };
 
+export const stickerColors = [electricBlue, mintPop, lavender, ember, sunburst, voltageViolet];
+
+/** 各ステッカー色のパステル wash (広い面積の背景用)。stickerColors と同じ順序。 */
+export const stickerWashColors = [
+  "#dceeff", // electricBlue
+  "#d9f6ea", // mintPop
+  "#e9ccff", // lavender
+  "#ffe4d8", // ember
+  "#fff3c2", // sunburst
+  "#e6e0fb", // voltageViolet
+];
+
+/** 文字列から 6 色パレットへ決定論的に割り当てる。同じキーは必ず同じ色になる。 */
+export function stickerColor(key: string): string {
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return stickerColors[hash % stickerColors.length]!;
+}
+
+/** stickerColor に対応するパステル wash。 */
+export function stickerWash(key: string): string {
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return stickerWashColors[hash % stickerWashColors.length]!;
+}
+
 export const fontStacks = {
   body: '"M PLUS Rounded 1c", "Noto Sans JP", ui-sans-serif, system-ui, -apple-system, sans-serif',
   display: '"Bowlby One", "M PLUS Rounded 1c", "Noto Sans JP", sans-serif',
