@@ -80,6 +80,7 @@ export function SpreadsheetPreview({ attachment }: { attachment: AttachmentDetai
         sx={{
           maxHeight: 480,
           border: "1px solid",
+          borderRadius: 1,
           borderColor: "divider",
           bgcolor: "background.paper",
         }}

@@ -303,6 +303,7 @@ function HomeDashboard({
           mt: 2,
           mb: 5,
           border: "1px solid",
+          borderRadius: 1,
           borderColor: "divider",
           bgcolor: "background.paper",
         }}
@@ -352,6 +353,7 @@ function HomeDashboard({
                   justifyContent: "center",
                   flexShrink: 0,
                   border: "1px solid",
+                  borderRadius: 1,
                   borderColor: "divider",
                   color: "text.secondary",
                 }}
@@ -384,6 +386,7 @@ function HomeDashboard({
           mt: 2,
           mb: 5,
           border: "1px solid",
+          borderRadius: 1,
           borderColor: "divider",
           bgcolor: "background.paper",
         }}

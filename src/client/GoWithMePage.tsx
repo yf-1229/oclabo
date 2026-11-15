@@ -515,6 +515,7 @@ export function GoWithMePage({
                     sx={{
                       p: 1.5,
                       border: "1px solid",
+                      borderRadius: 1,
                       borderColor: "divider",
                       pointerEvents: confirming === suggestion.fileId ? "none" : "auto",
                       opacity: confirming === suggestion.fileId ? 0.6 : 1,

@@ -1,6 +1,6 @@
 import { Box, Button } from "@mui/material";
 
-/** 罫線で区切ったセグメント。外枠が太線、区切りは外枠で止まる。 */
+/** ピル型のセグメント。外枠は黒 1px、選択側は黒塗りで角丸。 */
 export function Segmented<T extends string>({
   value,
   onChange,
@@ -15,12 +15,15 @@ export function Segmented<T extends string>({
       role="tablist"
       sx={{
         display: "inline-flex",
+        gap: 0.5,
+        p: 0.5,
         border: "1px solid",
-        borderColor: "divider",
+        borderColor: "text.primary",
+        borderRadius: 1600,
         bgcolor: "background.paper",
       }}
     >
-      {items.map((item, index) => {
+      {items.map((item) => {
         const selected = item.value === value;
         return (
           <Button
@@ -31,16 +34,18 @@ export function Segmented<T extends string>({
             onClick={() => onChange(item.value)}
             sx={{
               minWidth: 0,
-              px: 1.5,
+              px: 2,
               py: 0.25,
               fontSize: 13,
-              fontWeight: selected ? 600 : 500,
-              color: selected ? "background.default" : "text.secondary",
+              borderRadius: 1600,
+              fontWeight: selected ? 700 : 500,
+              color: selected ? "background.paper" : "text.secondary",
               bgcolor: selected ? "text.primary" : "transparent",
               border: 0,
-              borderLeft: index === 0 ? 0 : "1px solid",
-              borderColor: "divider",
-              "&:hover": { bgcolor: selected ? "text.primary" : "action.hover" },
+              "&:hover": {
+                bgcolor: selected ? "text.primary" : "action.hover",
+                border: 0,
+              },
             }}
           >
             {item.label}

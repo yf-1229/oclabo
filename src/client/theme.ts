@@ -415,12 +415,8 @@ export const theme = createTheme({
           fontSize: 13.5,
           fontWeight: 700,
           color: "var(--mui-palette-text-secondary)",
-          borderRight: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
-          "&:last-of-type": { borderRight: 0 },
           "&.Mui-selected": {
             color: "var(--mui-palette-text-primary)",
-            backgroundColor: "var(--mui-palette-action-selected)",
           },
           "&.Mui-focusVisible": {
             outline: "2px solid",

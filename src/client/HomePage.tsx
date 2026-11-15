@@ -431,7 +431,7 @@ function GwmDemo() {
       <InputBase
         defaultValue="デプロイ構成について"
         startAdornment={<SearchIcon fontSize="small" sx={{ mr: 1, color: "text.secondary" }} />}
-        sx={{ border: "1px solid", borderColor: "divider", px: 1, py: 0.5, mb: 1 }}
+        sx={{ border: "1px solid", borderRadius: 1, borderColor: "divider", px: 1, py: 0.5, mb: 1 }}
       />
       <Card sx={{ p: 1.5, mb: 1 }}>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.5 }}>

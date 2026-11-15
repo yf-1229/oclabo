@@ -570,7 +570,7 @@ export function MarkdownEditor({
   const focusBlock = blocks.find((item) => item.id === focusId) ?? null;
 
   return (
-    <Box sx={{ border: "1px solid", borderColor: "divider", bgcolor: "background.paper", p: 1 }}>
+    <Box sx={{ border: "1px solid", borderRadius: 1, borderColor: "divider", bgcolor: "background.paper", p: 1 }}>
       <Stack direction="row" spacing={0.5} sx={{ mb: 1, alignItems: "center" }}>
         <Tooltip title="元に戻す">
           <span>
@@ -718,7 +718,7 @@ export function MarkdownEditor({
         anchorEl={linkPopover?.anchor ?? null}
         onClose={() => setLinkPopover(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-        slotProps={{ paper: { sx: { p: 1.5, border: "1px solid", borderColor: "divider" } } }}
+        slotProps={{ paper: { sx: { p: 1.5, border: "1px solid", borderRadius: 1, borderColor: "divider" } } }}
       >
         <Stack direction="row" spacing={1} component="form" onSubmit={(event) => { event.preventDefault(); applyLink(); }}>
           <TextField

@@ -182,6 +182,7 @@ function MemberRow({
         p: 1.5,
         bgcolor: "background.paper",
         border: "1px solid",
+        borderRadius: 1,
         borderColor: "divider",
       }}
     >

@@ -111,6 +111,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
           sx={{
             p: { xs: 3, sm: 4 },
             border: "1px solid",
+            borderRadius: 1,
             borderColor: "divider",
             borderTop: "3px solid",
             borderTopColor: "primary.main",

@@ -473,6 +473,7 @@ function GroupMembersPanel({
               gap: 2,
               p: 1.5,
               border: "1px solid",
+              borderRadius: 1,
               borderColor: "divider",
             }}
           >

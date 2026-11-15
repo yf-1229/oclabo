@@ -88,6 +88,7 @@ export function StatusPage({
             width: 60,
             height: 60,
             border: "1px solid",
+            borderRadius: 1,
             borderColor: "divider",
             bgcolor: "background.paper",
             color: "primary.main",

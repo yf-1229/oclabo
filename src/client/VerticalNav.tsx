@@ -25,6 +25,7 @@ export function VerticalNav<K extends string>({
       aria-label={ariaLabel}
       sx={{
         border: "1px solid",
+        borderRadius: 1,
         borderColor: "divider",
         bgcolor: "background.paper",
       }}

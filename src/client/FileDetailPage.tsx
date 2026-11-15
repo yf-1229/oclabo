@@ -300,6 +300,7 @@ export function FileDetailPage({
                 maxWidth: "100%",
                 maxHeight: 480,
                 border: "1px solid",
+                borderRadius: 1,
                 borderColor: "divider",
                 display: "block",
               }}

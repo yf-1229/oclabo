@@ -935,6 +935,7 @@ function LinkDialog({
               width: 44,
               height: 44,
               border: "1px solid",
+              borderRadius: 1,
               borderColor: "divider",
               bgcolor: "action.hover",
               display: "grid",
@@ -950,6 +951,7 @@ function LinkDialog({
               width: 44,
               height: 44,
               border: "1px solid",
+              borderRadius: 1,
               borderColor: "divider",
               bgcolor: "action.hover",
               display: "grid",
@@ -1203,6 +1205,7 @@ function TaskCard({
         ...(mine && {
           bgcolor: "action.selected",
           border: "1px solid",
+          borderRadius: 1,
           borderColor: "primary.main",
           "&:hover": { bgcolor: "action.selected" },
         }),
@@ -1726,6 +1729,7 @@ function TaskDialog({
               <Box
                 sx={{
                   border: "1px solid",
+                  borderRadius: 1,
                   borderColor: "divider",
                   maxHeight: 200,
                   overflow: "auto",

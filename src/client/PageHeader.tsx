@@ -76,8 +76,8 @@ export function Empty({ children }: { children: ReactNode }) {
         px: 2,
         py: 2,
         border: "1px solid",
+        borderRadius: 1,
         borderColor: "divider",
-        borderRadius: 4,
         color: "text.secondary",
       }}
     >
