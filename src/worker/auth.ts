@@ -1,3 +1,4 @@
+import { and, eq, ne } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP } from "better-auth/plugins/email-otp";
@@ -14,10 +15,15 @@ function escapeHtml(value: string) {
   );
 }
 
-/** ログイン用ワンタイムコード (OTP) を送る。RESEND_API_KEY が無いときは dev ログに出す。 */
-async function sendOtpEmail(env: Bindings, to: string, code: string) {
+/** ログイン・メールアドレス変更用ワンタイムコード (OTP) を送る。RESEND_API_KEY が無いときは dev ログに出す。 */
+async function sendOtpEmail(
+  env: Bindings,
+  to: string,
+  code: string,
+  type: "sign-in" | "email-verification" | "forget-password" | "change-email" = "sign-in",
+) {
   if (!env.RESEND_API_KEY) {
-    console.log(JSON.stringify({ event: "verification_otp_dev", to, code }));
+    console.log(JSON.stringify({ event: "verification_otp_dev", to, code, type }));
     return;
   }
   if (!env.EMAIL_FROM) {
@@ -25,6 +31,19 @@ async function sendOtpEmail(env: Bindings, to: string, code: string) {
     // 本番運用ではまず失敗するため、誤設定をログで目立たせる。
     console.error(JSON.stringify({ event: "otp_email_from_missing" }));
   }
+
+  const isChangeEmail = type === "change-email";
+  const body = isChangeEmail
+    ? [
+        "<p>メールアドレス変更用の確認コードは以下の通りです。5分以内に入力してください。</p>",
+        `<p style="font-size: 28px; font-weight: 700; letter-spacing: 0.2em;">${escapeHtml(code)}</p>`,
+        "<p>心当たりがない場合は、このメールを破棄してください。</p>",
+      ]
+    : [
+        "<p>ログイン用の確認コードは以下の通りです。5分以内に入力してください。</p>",
+        `<p style="font-size: 28px; font-weight: 700; letter-spacing: 0.2em;">${escapeHtml(code)}</p>`,
+        "<p>心当たりがない場合は、このメールを破棄してください。</p>",
+      ];
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -36,12 +55,8 @@ async function sendOtpEmail(env: Bindings, to: string, code: string) {
       body: JSON.stringify({
         from: env.EMAIL_FROM ?? "oclabo <onboarding@resend.dev>",
         to,
-        subject: "oclabo ログインコード",
-        html: [
-          "<p>ログイン用の確認コードは以下の通りです。5分以内に入力してください。</p>",
-          `<p style="font-size: 28px; font-weight: 700; letter-spacing: 0.2em;">${escapeHtml(code)}</p>`,
-          "<p>心当たりがない場合は、このメールを破棄してください。</p>",
-        ].join(""),
+        subject: isChangeEmail ? "oclabo メールアドレス変更コード" : "oclabo ログインコード",
+        html: body.join(""),
       }),
     });
 
@@ -82,8 +97,11 @@ function build(env: Bindings) {
         storeOTP: "hashed",
         // 誤照合 3 回で OTP を無効化する (better-auth 既定値を明示)。
         allowedAttempts: 3,
-        sendVerificationOTP: async ({ email, otp }) => {
-          await sendOtpEmail(env, email, otp);
+        // マイ設定からのメールアドレス変更。新しいアドレスに OTP を送り、
+        // 認証してはじめて user.email を書き換える。
+        changeEmail: { enabled: true },
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          await sendOtpEmail(env, email, otp, type);
         },
       }),
     ],
@@ -112,6 +130,8 @@ function build(env: Bindings) {
         "/email-otp/send-verification-otp": { window: 300, max: 5 },
         // OTP 照合の総当たり。allowedAttempts=3 が主防御だが、IP 単位でも絞る。
         "/sign-in/email-otp": { window: 300, max: 10 },
+        "/email-otp/request-email-change": { window: 300, max: 5 },
+        "/email-otp/change-email": { window: 300, max: 10 },
       },
     },
     user: {
@@ -132,6 +152,25 @@ function build(env: Bindings) {
               ...initialUserFields(user.email, ownerEmail, guestEmail),
             },
           }),
+        },
+      },
+      account: {
+        create: {
+          after: async (created) => {
+            // Google 連携は 1 ユーザー 1 アカウント。新しい Google アカウントを
+            // リンクしたときは古い行を削除して差し替え、旧アカウントでの
+            // ログイン出来ないようにする。
+            if (created.providerId !== "google") return;
+            await getDb(env.DB)
+              .delete(schema.account)
+              .where(
+                and(
+                  eq(schema.account.userId, created.userId),
+                  eq(schema.account.providerId, "google"),
+                  ne(schema.account.id, created.id),
+                ),
+              );
+          },
         },
       },
     },

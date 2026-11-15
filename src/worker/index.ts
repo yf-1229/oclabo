@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { getAuth, signInGuest } from "./auth";
 import { recordAudit } from "./audit";
@@ -62,9 +62,39 @@ app.post("/api/auth/guest", async (c) => {
   return signInGuest(c.env);
 });
 
+// メールアドレス変更と Google 連携は、アクティブな (ゲストでない) メンバーだけが使える。
+// better-auth のエンドポイントはセッションがあれば通るため、ここでアプリ層の条件を課す。
+for (const path of [
+  "/api/auth/email-otp/request-email-change",
+  "/api/auth/email-otp/change-email",
+  "/api/auth/link-social",
+]) {
+  app.on("POST", path, async (c) => {
+    const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "unauthorized" }, 401);
+    const user = session.user as unknown as { role: string; emailVerified: boolean; status: string };
+    if (user.role === "guest" || !user.emailVerified || user.status !== "active") {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    return getAuth(c.env).handler(c.req.raw);
+  });
+}
+
 app.on(["GET", "POST"], "/api/auth/*", (c) => getAuth(c.env).handler(c.req.raw));
 
 app.get("/api/me", requireSession, (c) => c.json({ user: c.get("user") }));
+
+/** ログイン手段の連携状態。Google 連携の表示・変更 UI が使う。 */
+app.get("/api/me/accounts", requireUser, async (c) => {
+  const rows = await getDb(c.env.DB)
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.userId, c.get("user").id), eq(account.providerId, "google")));
+  return c.json({
+    google: rows.length > 0,
+    googleEnabled: !!(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+  });
+});
 
 app.patch("/api/me", requireUser, async (c) => {
   const parsed = meSettingsInput.safeParse(await c.req.json().catch(() => null));

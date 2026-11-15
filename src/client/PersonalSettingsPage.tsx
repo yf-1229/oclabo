@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   Card,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -13,11 +14,20 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SessionUser } from "../shared/tasks";
 import { api } from "./api";
+import { authClient } from "./auth-client";
 import { describeError } from "./errors";
 import { PageHeader } from "./PageHeader";
+
+type Accounts = { google: boolean; googleEnabled: boolean };
+
+function otpError(error: { code?: string }, fallback: string) {
+  if (error.code === "OTP_EXPIRED") return "認証コードの有効期限が切れています。再送信してください。";
+  if (error.code === "TOO_MANY_ATTEMPTS") return "試行回数が多すぎます。認証コードを再送信してください。";
+  return fallback;
+}
 
 export function PersonalSettingsPage({
   user,
@@ -30,10 +40,33 @@ export function PersonalSettingsPage({
   const [aiEnabled, setAiEnabled] = useState(user.aiEnabled ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Google 連携のコールバック (?google=...) で戻ってきたときの通知
+  const [notice, setNotice] = useState<string | null>(() => {
+    const flag = new URLSearchParams(window.location.search).get("google");
+    if (flag === "linked") return "Google連携を更新しました。";
+    if (flag === "error") return "Google連携できませんでした。";
+    return null;
+  });
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
+  const [googleDialogOpen, setGoogleDialogOpen] = useState(false);
+  const [accounts, setAccounts] = useState<Accounts | null>(null);
 
   const isOwner = user.role === "owner";
+
+  useEffect(() => {
+    let alive = true;
+    api<Accounts>("/me/accounts")
+      .then((data) => {
+        if (alive) setAccounts(data);
+      })
+      .catch(() => {
+        if (alive) setAccounts(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   function resetFeedback() {
     setError(null);
@@ -65,6 +98,12 @@ export function PersonalSettingsPage({
 
   async function saveName() {
     await patchMe({ name });
+  }
+
+  /** メールアドレス変更の反映。セッション cookie は better-auth が更新済み。 */
+  async function refreshUser() {
+    const data = await api<{ user: SessionUser }>("/me");
+    onUserChanged(data.user);
   }
 
   async function deleteAccount() {
@@ -120,15 +159,42 @@ export function PersonalSettingsPage({
               保存
             </Button>
           </Stack>
-          <TextField
-            label="メールアドレス"
-            value={user.email}
-            fullWidth
-            size="small"
-            slotProps={{ input: { readOnly: true } }}
-            sx={{ maxWidth: 360, mt: 1.5 }}
-          />
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 1.5, alignItems: "flex-start" }}>
+            <TextField
+              label="メールアドレス"
+              value={user.email}
+              fullWidth
+              size="small"
+              slotProps={{ input: { readOnly: true } }}
+              sx={{ maxWidth: 360 }}
+              helperText="ログインと通知に使うアドレスです。変更には新しいアドレスへの認証コードが必要です。"
+            />
+            <Button variant="outlined" onClick={() => setEmailDialogOpen(true)} sx={{ height: 40 }}>
+              変更
+            </Button>
+          </Stack>
         </Card>
+
+        {accounts?.googleEnabled && (
+          <Card sx={{ p: 2 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Typography sx={{ fontSize: 16, fontWeight: 600, flexGrow: 1 }}>Google連携</Typography>
+              <Chip
+                size="small"
+                variant="outlined"
+                label={accounts.google ? "連携済み" : "未連携"}
+                color={accounts.google ? "success" : "default"}
+              />
+            </Stack>
+            <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>
+              Google アカウントでログインできます。別の Google アカウントに変えるときは、
+              新しいメールアドレスに届く認証コードで本人確認が必要です。
+            </Typography>
+            <Button variant="outlined" onClick={() => setGoogleDialogOpen(true)}>
+              {accounts.google ? "Google連携を変更" : "Googleと連携する"}
+            </Button>
+          </Card>
+        )}
 
         <Card sx={{ p: 2 }}>
           <FormControlLabel
@@ -180,7 +246,224 @@ export function PersonalSettingsPage({
         onClose={() => setDeleteOpen(false)}
         onDelete={() => void deleteAccount()}
       />
+
+      <AccountEmailDialog
+        open={emailDialogOpen}
+        currentEmail={user.email}
+        linkGoogle={false}
+        onClose={() => setEmailDialogOpen(false)}
+        onEmailChanged={async () => {
+          await refreshUser();
+          setNotice("メールアドレスを変更しました");
+        }}
+      />
+
+      <AccountEmailDialog
+        open={googleDialogOpen}
+        currentEmail={user.email}
+        linkGoogle
+        onClose={() => setGoogleDialogOpen(false)}
+        onEmailChanged={refreshUser}
+      />
     </Box>
+  );
+}
+
+/**
+ * メールアドレス変更 (と Google連携変更) のダイアログ。
+ * 新しいメールアドレスに認証コード (OTP) を送り、認証してはじめて変更される。
+ * linkGoogle が true のときは認証後に Google OAuth で連携を差し替える。
+ */
+function AccountEmailDialog({
+  open,
+  currentEmail,
+  linkGoogle,
+  onClose,
+  onEmailChanged,
+}: {
+  open: boolean;
+  currentEmail: string;
+  linkGoogle: boolean;
+  onClose: () => void;
+  onEmailChanged: () => Promise<void> | void;
+}) {
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [newEmail, setNewEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [resendIn, setResendIn] = useState(0);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = window.setInterval(() => setResendIn((seconds) => seconds - 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [resendIn > 0]);
+
+  // 開くたびに状態をリセットする
+  useEffect(() => {
+    if (!open) return;
+    setStep("email");
+    setNewEmail("");
+    setCode("");
+    setError(null);
+    setNotice(null);
+    setResendIn(0);
+  }, [open]);
+
+  const normalized = newEmail.trim().toLowerCase();
+  const sameAsCurrent = normalized === currentEmail.toLowerCase();
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized);
+
+  async function linkSocial() {
+    setBusy(true);
+    setError(null);
+    const result = await authClient.linkSocial({
+      provider: "google",
+      callbackURL: `${window.location.origin}/home?tab=personal&google=linked`,
+      errorCallbackURL: `${window.location.origin}/home?tab=personal&google=error`,
+    });
+    setBusy(false);
+    if (result.error) setError("Google の認証画面に移動できませんでした。時間をおいて再試行してください。");
+    // 成功時はブラウザ全体が Google へ遷移する
+  }
+
+  async function sendCode() {
+    setBusy(true);
+    setError(null);
+    const result = await authClient.emailOtp.requestEmailChange({ newEmail: normalized });
+    setBusy(false);
+    if (result.error) {
+      setError("認証コードを送信できませんでした。時間をおいて再試行してください。");
+      return;
+    }
+    setStep("code");
+    setCode("");
+    setResendIn(60);
+    setNotice(`${normalized} に認証コードを送信しました。5分以内に入力してください。`);
+  }
+
+  async function submitEmailStep() {
+    if (!emailValid) return;
+    if (sameAsCurrent) {
+      // 現在のメールアドレスは認証済み。Google 連携ならそのまま OAuth へ。
+      if (linkGoogle) {
+        await linkSocial();
+      } else {
+        setError("現在のメールアドレスと同じです。");
+      }
+      return;
+    }
+    await sendCode();
+  }
+
+  async function verifyCode() {
+    setBusy(true);
+    setError(null);
+    const result = await authClient.emailOtp.changeEmail({ newEmail: normalized, otp: code.trim() });
+    if (result.error) {
+      setBusy(false);
+      setError(otpError(result.error, "変更できませんでした。認証コードを確認してください。"));
+      return;
+    }
+    await onEmailChanged();
+    if (linkGoogle) {
+      await linkSocial();
+      return;
+    }
+    setBusy(false);
+    onClose();
+  }
+
+  return (
+    <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
+      <DialogTitle>
+        {linkGoogle ? "Google連携" : "メールアドレスを変更"}
+      </DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 0.5 }}>
+          {error && <Alert severity="error">{error}</Alert>}
+          {notice && <Alert severity="success">{notice}</Alert>}
+          {step === "email" ? (
+            <>
+              <Typography variant="body2" color="text.secondary">
+                {linkGoogle
+                  ? "連携する Google アカウントのメールアドレスを入力してください。現在のメールアドレスと異なる場合は、新しいアドレスに認証コードを送って本人確認します。"
+                  : "新しいメールアドレスを入力してください。そのアドレスに認証コードを送り、認証してはじめて変更されます。"}
+              </Typography>
+              <TextField
+                label={linkGoogle ? "Google アカウントのメールアドレス" : "新しいメールアドレス"}
+                type="email"
+                value={newEmail}
+                onChange={(event) => setNewEmail(event.target.value)}
+                autoFocus
+                fullWidth
+                error={newEmail.length > 0 && !emailValid}
+                helperText={
+                  newEmail.length > 0 && !emailValid ? "メールアドレスの形式が正しくありません" : ""
+                }
+              />
+            </>
+          ) : (
+            <>
+              <Typography variant="body2" color="text.secondary">
+                {normalized} 宛に送信した認証コードを入力してください。
+              </Typography>
+              <TextField
+                label="認証コード (6桁)"
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                fullWidth
+                slotProps={{ htmlInput: { pattern: "[0-9]*", inputMode: "numeric" } }}
+              />
+              <Button
+                onClick={() => void sendCode()}
+                disabled={busy || resendIn > 0}
+                sx={{ color: "text.secondary", alignSelf: "flex-start" }}
+              >
+                {resendIn > 0 ? `認証コードを再送信 (${resendIn}秒)` : "認証コードを再送信"}
+              </Button>
+              <Button
+                onClick={() => {
+                  setStep("email");
+                  setError(null);
+                  setNotice(null);
+                }}
+                sx={{ color: "text.secondary", alignSelf: "flex-start" }}
+              >
+                メールアドレスを入力し直す
+              </Button>
+            </>
+          )}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={busy} sx={{ color: "text.secondary" }}>
+          キャンセル
+        </Button>
+        {step === "email" ? (
+          <Button
+            variant="contained"
+            disabled={busy || !emailValid}
+            onClick={() => void submitEmailStep()}
+          >
+            {linkGoogle && sameAsCurrent ? "Googleで認証する" : "認証コードを送信"}
+          </Button>
+        ) : (
+          <Button
+            variant="contained"
+            disabled={busy || code.length !== 6}
+            onClick={() => void verifyCode()}
+          >
+            {linkGoogle ? "認証して連携" : "認証して変更"}
+          </Button>
+        )}
+      </DialogActions>
+    </Dialog>
   );
 }
 
