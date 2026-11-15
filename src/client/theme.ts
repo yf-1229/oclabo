@@ -85,7 +85,7 @@ export const theme = createTheme({
     light: { palette: lightPalette },
     dark: { palette: darkPalette },
   },
-  shape: { borderRadius: 20 },
+  shape: { borderRadius: 24 },
   typography: {
     fontFamily: fontStacks.body,
     h3: { fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em", lineHeight: 1.2 },
@@ -133,6 +133,10 @@ export const theme = createTheme({
           "60%": { transform: "scale(1.18)" },
           to: { transform: "scale(1)" },
         },
+        "@keyframes ocMarquee": {
+          from: { transform: "translateX(0)" },
+          to: { transform: "translateX(-50%)" },
+        },
         "@keyframes ocScaleIn": {
           from: { opacity: 0, transform: "scale(0.85)" },
           "70%": { opacity: 1, transform: "scale(1.06)" },
@@ -167,8 +171,9 @@ export const theme = createTheme({
             boxShadow: "none",
             backgroundColor: "var(--mui-palette-action-hover)",
             borderColor: "var(--mui-palette-text-primary)",
+            transform: "translateY(-1px)",
           },
-          "&:active": { backgroundColor: "var(--mui-palette-action-selected)", transform: "scale(0.97)" },
+          "&:active": { backgroundColor: "var(--mui-palette-action-selected)", transform: "scale(0.96)" },
           "&.Mui-focusVisible": {
             outline: "2px solid",
             outlineColor: electricBlue,
@@ -246,12 +251,12 @@ export const theme = createTheme({
         root: {
           border: "1px solid",
           borderColor: "var(--mui-palette-text-primary)",
-          borderRadius: 20,
+          borderRadius: 24,
           boxShadow: "none",
           backgroundImage: "none",
           transition:
-            "background-color 140ms ease, border-color 140ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
-          "&:hover": { transform: "translateY(-2px) rotate(-0.3deg)" },
+            "background-color 140ms ease, border-color 140ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+          "&:hover": { transform: "translateY(-3px) rotate(-0.5deg)" },
         },
       },
     },
@@ -263,7 +268,7 @@ export const theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: {
-          borderRadius: 30,
+          borderRadius: 40,
           border: "1px solid",
           borderColor: "var(--mui-palette-text-primary)",
           boxShadow: "none",
@@ -305,7 +310,7 @@ export const theme = createTheme({
       styleOverrides: {
         paper: {
           marginTop: 6,
-          borderRadius: 20,
+          borderRadius: 24,
           border: "1px solid",
           borderColor: "var(--mui-palette-text-primary)",
           boxShadow: "none",
@@ -349,7 +354,7 @@ export const theme = createTheme({
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
-          borderRadius: 16,
+          borderRadius: 20,
           backgroundColor: "var(--mui-palette-background-paper)",
           "& .MuiOutlinedInput-notchedOutline": {
             border: "1px solid",
@@ -435,8 +440,8 @@ export const theme = createTheme({
           borderRadius: 1600,
           border: "1px solid",
           borderColor: "var(--mui-palette-text-primary)",
-          transition: "transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1)",
-          "&:hover": { transform: "scale(1.03)", backgroundColor: "var(--mui-palette-action-hover)" },
+          transition: "transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+          "&:hover": { transform: "scale(1.05) rotate(-2deg)", backgroundColor: "var(--mui-palette-action-hover)" },
         },
         sizeSmall: { height: 22, fontSize: 12 },
       },

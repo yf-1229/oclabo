@@ -1,7 +1,7 @@
 import { Box, Button, Container, Stack, Typography } from "@mui/material";
 import { navigate } from "./router";
 
-/** ログアウト状態で表示する上部ナビ。 */
+/** ログアウト状態で表示する上部ナビ。浮いたピルバー。 */
 export function PublicNav({ current }: { current: "overview" | "preview" }) {
   return (
     <Box
@@ -10,13 +10,25 @@ export function PublicNav({ current }: { current: "overview" | "preview" }) {
         position: "sticky",
         top: 0,
         zIndex: 10,
-        bgcolor: "background.paper",
-        borderBottom: "1px solid",
-        borderColor: "divider",
+        px: { xs: 1.5, md: 3 },
+        pt: { xs: 1, md: 1.5 },
       }}
     >
-      <Container maxWidth="lg">
-        <Stack direction="row" sx={{ height: 56, alignItems: "center", gap: 1 }}>
+      <Container maxWidth="lg" sx={{ px: { xs: 1, md: 2 } }}>
+        <Stack
+          direction="row"
+          sx={{
+            height: 52,
+            alignItems: "center",
+            gap: 1,
+            bgcolor: "background.paper",
+            border: "1px solid",
+            borderColor: "text.primary",
+            borderRadius: 1600,
+            px: 1,
+            overflow: "hidden",
+          }}
+        >
           <Typography
             component="button"
             type="button"
@@ -24,9 +36,12 @@ export function PublicNav({ current }: { current: "overview" | "preview" }) {
             sx={{
               all: "unset",
               cursor: "pointer",
+              px: 1.5,
               fontSize: 17,
               fontWeight: 800,
               color: "primary.main",
+              transition: "transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+              "&:hover": { transform: "rotate(-2deg)" },
             }}
           >
             oclabo

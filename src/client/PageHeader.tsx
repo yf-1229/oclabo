@@ -13,16 +13,14 @@ export function PageHeader({
   return (
     <Box
       sx={{
-        mx: { xs: -2, md: -4 },
         mb: 3,
         display: "flex",
         flexDirection: { xs: "column", md: "row" },
-        alignItems: "stretch",
-        borderBottom: "1px solid",
-        borderColor: "divider",
+        alignItems: { xs: "stretch", md: "flex-end" },
+        gap: 1,
       }}
     >
-      <Box sx={{ flexGrow: 1, minWidth: 0, px: { xs: 2, md: 4 }, pb: 2 }}>
+      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
         <Box
           aria-hidden
           sx={{
@@ -34,6 +32,8 @@ export function PageHeader({
             border: "1px solid",
             borderColor: "text.primary",
             transform: "rotate(-8deg)",
+            transition: "transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+            "&:hover": { transform: "rotate(8deg) scale(1.15)" },
           }}
         />
         <Typography variant="h3">{title}</Typography>
@@ -49,17 +49,8 @@ export function PageHeader({
             display: "flex",
             flexWrap: "wrap",
             rowGap: 1,
-            alignItems: "flex-end",
-            justifyContent: { xs: "flex-end", md: "flex-start" },
-            px: { xs: 2, md: 3 },
-            pt: { xs: 1, md: 0 },
-            borderTop: { xs: "1px solid", md: 0 },
-            borderLeft: { xs: 0, md: "1px solid" },
-            borderColor: "divider",
-            // ボタン下辺は帯の罫線に譲る (横罫線が画面端まで続く)
-            "& .MuiButton-root.MuiButton-outlined, & .MuiButton-root.MuiButton-contained, & .MuiButton-root.MuiButton-text":
-              { borderBottom: "none", flexShrink: 0 },
-            "& [role='tablist']": { borderBottom: "none" },
+            alignItems: "center",
+            justifyContent: { xs: "flex-start", md: "flex-end" },
           }}
         >
           {action}

@@ -16,7 +16,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useColorScheme } from "@mui/material/styles";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError, clearCache } from "./api";
 import { authClient } from "./auth-client";
@@ -247,14 +247,24 @@ function AppShell({
           position: "sticky",
           top: 0,
           zIndex: 20,
-          bgcolor: "background.paper",
-          borderBottom: "1px solid",
-          borderColor: "divider",
+          // ヘッダーは浮いたピルバー。角丸 + 黒枠でステッカーらしく。
+          px: { xs: 1.5, md: 3 },
+          pt: { xs: 1, md: 1.5 },
         }}
       >
         <LoadingBar />
-        <Container maxWidth={false} sx={{ px: { xs: 2, md: 4 } }}>
-          <Stack direction="row" sx={{ height: 56, alignItems: "stretch", gap: 0 }}>
+        <Container
+          maxWidth={false}
+          sx={{
+            px: { xs: 1, md: 2 },
+            bgcolor: "background.paper",
+            border: "1px solid",
+            borderColor: "text.primary",
+            borderRadius: 1600,
+            overflow: "hidden",
+          }}
+        >
+          <Stack direction="row" sx={{ height: 52, alignItems: "center", gap: 1 }}>
             <Typography
               component="button"
               type="button"
@@ -264,115 +274,106 @@ function AppShell({
                 cursor: "pointer",
                 display: "flex",
                 alignItems: "center",
-                pr: 2,
-                borderRight: "1px solid",
-                borderColor: "divider",
+                px: 1.5,
                 fontSize: 18,
                 fontWeight: 800,
                 letterSpacing: "-0.04em",
                 color: "text.primary",
+                "&:hover": { transform: "rotate(-2deg)" },
+                transition: "transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
               }}
             >
               oclabo
             </Typography>
-            <Box sx={{ display: "flex", alignItems: "center", pl: 1.5 }}>
+            <Box sx={{ display: "flex", alignItems: "center" }}>
               <Sunameri />
             </Box>
             <Box sx={{ flexGrow: 1 }} />
-            <HeaderCell>
-              <IconButton
-                aria-label="通知"
-                onClick={onOpenNotifications}
-                sx={{
-                  color: "text.secondary",
-                  "& .MuiBadge-badge": { top: 4, right: 4 },
-                }}
-              >
-                <Badge badgeContent={unread} color="error" max={99}>
-                  <NotificationsIcon fontSize="small" />
-                </Badge>
-              </IconButton>
-            </HeaderCell>
-            <Box
+            <IconButton
+              aria-label="通知"
+              onClick={onOpenNotifications}
               sx={{
-                display: "flex",
-                alignItems: "stretch",
-                borderLeft: "1px solid",
-                borderColor: "divider",
+                color: "text.secondary",
+                "& .MuiBadge-badge": { top: 4, right: 4 },
               }}
             >
-              <Box
-                component="button"
-                type="button"
-                onClick={(event) => setAccountMenu((open) => (open ? null : event.currentTarget))}
-                aria-haspopup="menu"
-                aria-expanded={!!accountMenu}
+              <Badge badgeContent={unread} color="error" max={99}>
+                <NotificationsIcon fontSize="small" />
+              </Badge>
+            </IconButton>
+            <Box
+              component="button"
+              type="button"
+              onClick={(event) => setAccountMenu((open) => (open ? null : event.currentTarget))}
+              aria-haspopup="menu"
+              aria-expanded={!!accountMenu}
+              sx={{
+                all: "unset",
+                display: "flex",
+                alignItems: "center",
+                gap: 1,
+                px: 1.5,
+                py: 0.5,
+                cursor: "pointer",
+                borderRadius: 1600,
+                transition: "background-color 140ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+                "&:hover": { bgcolor: "action.hover", transform: "rotate(1deg)" },
+                "&:focus-visible": {
+                  outline: "2px solid",
+                  outlineColor: "primary.main",
+                  outlineOffset: 2,
+                },
+              }}
+            >
+              <Avatar
                 sx={{
-                  all: "unset",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1,
-                  height: "100%",
-                  px: 1.5,
-                  cursor: "pointer",
-                  "&:hover": { bgcolor: "action.hover" },
-                  "&:focus-visible": {
-                    outline: "2px solid",
-                    outlineColor: "primary.main",
-                    outlineOffset: -2,
-                  },
+                  width: 28,
+                  height: 28,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  bgcolor: "action.hover",
+                  color: "text.primary",
                 }}
               >
-                <Avatar
-                  sx={{
-                    width: 28,
-                    height: 28,
-                    fontSize: 12,
-                    fontWeight: 700,
-                    bgcolor: "action.hover",
-                    color: "text.primary",
-                  }}
-                >
-                  {user.name.slice(0, 1).toUpperCase()}
-                </Avatar>
-                <Typography variant="body2" color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
-                  {user.name}
-                </Typography>
-              </Box>
-              <Menu
-                anchorEl={accountMenu}
-                open={!!accountMenu}
-                onClose={() => setAccountMenu(null)}
-                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                transformOrigin={{ vertical: "top", horizontal: "right" }}
-                slotProps={{ paper: { sx: { minWidth: 220 } } }}
-              >
-                {mode && (["system", "light", "dark"] as const).map((value) => (
-                  <MenuItem
-                    key={value}
-                    selected={mode === value}
-                    onClick={() => {
-                      setMode(value);
-                      setAccountMenu(null);
-                    }}
-                  >
-                    <ListItemText>表示: {modeLabels[value]}</ListItemText>
-                  </MenuItem>
-                ))}
-                <Divider sx={{ my: 0.5 }} />
-                <MenuItem
-                  onClick={() => {
-                    setAccountMenu(null);
-                    onLogout();
-                  }}
-                >
-                  <ListItemIcon>
-                    <LogoutOutlinedIcon fontSize="small" />
-                  </ListItemIcon>
-                  ログアウト
-                </MenuItem>
-              </Menu>
+                {user.name.slice(0, 1).toUpperCase()}
+              </Avatar>
+              <Typography variant="body2" color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
+                {user.name}
+              </Typography>
             </Box>
+            <Menu
+              anchorEl={accountMenu}
+              open={!!accountMenu}
+              onClose={() => setAccountMenu(null)}
+              anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+              transformOrigin={{ vertical: "top", horizontal: "right" }}
+              slotProps={{ paper: { sx: { minWidth: 220 } } }}
+            >
+              {mode && (["system", "light", "dark"] as const).map((value) => (
+                <MenuItem
+                  key={value}
+                  selected={mode === value}
+                  onClick={() => {
+                    setMode(value);
+                    setAccountMenu(null);
+                  }}
+                >
+                  <ListItemText>表示: {modeLabels[value]}</ListItemText>
+                </MenuItem>
+              ))}
+              <Divider sx={{ my: 0.5 }} />
+              <MenuItem
+                onClick={() => {
+                  setAccountMenu(null);
+                  onLogout();
+                }}
+              >
+                <ListItemIcon>
+                  <LogoutOutlinedIcon fontSize="small" />
+                </ListItemIcon>
+                ログアウト
+              </MenuItem>
+            </Menu>
           </Stack>
         </Container>
       </Box>
@@ -398,24 +399,5 @@ function AppShell({
         version={version}
       />
     </>
-  );
-}
-
-/** ヘッダーの区画。縦罫線はヘッダー下辺の横罫線で止まる。 */
-function HeaderCell({ children }: { children: ReactNode }) {
-  return (
-    <Box
-      sx={{
-        display: "flex",
-        alignItems: "center",
-        gap: 1,
-        pl: 1.5,
-        pr: 1,
-        borderLeft: "1px solid",
-        borderColor: "divider",
-      }}
-    >
-      {children}
-    </Box>
   );
 }

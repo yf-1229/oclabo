@@ -36,7 +36,43 @@ export function HomePage({ authenticated }: { authenticated: boolean }) {
   return (
     <Box sx={{ minHeight: "100dvh" }}>
       <PublicNav current="overview" />
+      <Marquee />
       <PageBody authenticated={authenticated} />
+    </Box>
+  );
+}
+
+/** DESIGN.md の marquee banner: 黒帯を流れる告知。 */
+function Marquee() {
+  const message = "oclabo — チームの決定事項・タスク・出欠・ファイル・議事録をひとつに — ";
+  return (
+    <Box
+      aria-hidden
+      sx={{
+        mt: 2,
+        bgcolor: "text.primary",
+        color: "background.paper",
+        overflow: "hidden",
+        py: 0.75,
+      }}
+    >
+      <Box
+        sx={{
+          display: "inline-flex",
+          whiteSpace: "nowrap",
+          minWidth: "200%",
+          animation: "ocMarquee 24s linear infinite",
+          "& span": {
+            fontSize: 12.5,
+            fontWeight: 700,
+            letterSpacing: "0.06em",
+            pr: 0,
+          },
+        }}
+      >
+        <span>{message.repeat(4)}</span>
+        <span>{message.repeat(4)}</span>
+      </Box>
     </Box>
   );
 }
