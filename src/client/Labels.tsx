@@ -3,7 +3,6 @@ import CloseIcon from "@mui/icons-material/Close";
 import { Box, Chip, IconButton, Stack, TextField } from "@mui/material";
 import { useState, type KeyboardEvent } from "react";
 import { api } from "./api";
-import { stickerColor } from "./theme";
 
 /** ラベルの表示。提案が残っていればクリックで確定できる。 */
 export function LabelChips({
@@ -26,12 +25,7 @@ export function LabelChips({
           size="small"
           label={label}
           onDelete={onRemove ? () => onRemove(label) : undefined}
-          sx={{
-            height: 22,
-            fontSize: 11,
-            bgcolor: stickerColor(label),
-            borderColor: "text.primary",
-          }}
+          sx={{ height: 22, fontSize: 11 }}
         />
       ))}
       {remaining.map((label) => (
@@ -105,12 +99,7 @@ export function LabelEditor({
             label={label}
             onDelete={() => onChange(value.filter((item) => item !== label))}
             deleteIcon={<CloseIcon />}
-            sx={{
-              height: 22,
-              fontSize: 11,
-              bgcolor: stickerColor(label),
-              borderColor: "text.primary",
-            }}
+            sx={{ height: 22, fontSize: 11 }}
           />
         ))}
       </Stack>

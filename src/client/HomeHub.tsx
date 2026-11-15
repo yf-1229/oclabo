@@ -24,7 +24,6 @@ import { IntegrationsPage } from "./IntegrationsPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 import { navigate } from "./router";
 import { SettingsPage } from "./SettingsPage";
-import { stickerColor } from "./theme";
 import { VerticalNav } from "./VerticalNav";
 
 type TabKey = "home" | "groups" | "members" | "personal" | "integrations" | "settings";
@@ -237,10 +236,10 @@ function HomeDashboard({
   const overdue = myTasks.filter((task) => isOverdue(task.dueDate)).length;
 
   const stats = [
-    { label: "未対応", value: myTasks.filter((task) => task.status === "todo").length, color: "lavender" },
-    { label: "進行中", value: myTasks.filter((task) => task.status === "doing").length, color: "sky" },
-    { label: "期限切れ", value: overdue, dark: overdue > 0 },
-    { label: "完了", value: mine.filter((task) => task.status === "done").length, color: "mint" },
+    { label: "未対応", value: myTasks.filter((task) => task.status === "todo").length },
+    { label: "進行中", value: myTasks.filter((task) => task.status === "doing").length },
+    { label: "期限切れ", value: overdue, alert: overdue > 0 },
+    { label: "完了", value: mine.filter((task) => task.status === "done").length },
   ];
 
   return (
@@ -271,9 +270,8 @@ function HomeDashboard({
             key={stat.label}
             label={stat.label}
             value={loading ? undefined : stat.value}
-            dark={stat.dark}
-            wash={stat.color}
-            sx={{ animation: `ocPopIn 260ms cubic-bezier(0.34, 1.56, 0.64, 1) ${index * 60}ms both` }}
+            alert={stat.alert}
+            sx={{ animation: `ocFadeUp 260ms ease-out ${index * 50}ms both` }}
           />
         ))}
       </Box>
@@ -347,7 +345,6 @@ function HomeDashboard({
               }}
             >
               <Box
-                aria-hidden
                 sx={{
                   width: 34,
                   height: 34,
@@ -356,11 +353,10 @@ function HomeDashboard({
                   justifyContent: "center",
                   flexShrink: 0,
                   border: "1px solid",
-                  borderRadius: 1.5,
-                  borderColor: "text.primary",
-                  bgcolor: stickerColor(group.id),
-                  transform: "rotate(-3deg)",
-                  transition: "transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+                  borderRadius: 1,
+                  borderColor: "divider",
+                  bgcolor: "background.default",
+                  color: "text.secondary",
                 }}
               >
                 <GroupsOutlinedIcon sx={{ fontSize: 18 }} />
@@ -459,25 +455,22 @@ function HomeDashboard({
   );
 }
 
-function StatTile({ label, value, dark, wash, sx }: { label: string; value?: number; dark?: boolean; wash?: string; sx?: object }) {
-  const washColor =
-    wash === "lavender" ? "#e9ccff" : wash === "sky" ? "#dceeff" : wash === "mint" ? "#d9f6ea" : undefined;
+function StatTile({ label, value, alert, sx }: { label: string; value?: number; alert?: boolean; sx?: object }) {
   return (
     <Box
       sx={{
         p: 2.25,
-        bgcolor: dark ? "text.primary" : washColor ?? "background.paper",
-        color: dark ? "background.default" : "text.primary",
+        bgcolor: "background.paper",
         ...sx,
       }}
     >
       <Typography
         variant="caption"
         sx={{
-          color: dark ? "background.default" : "text.secondary",
-          opacity: dark ? 0.62 : 1,
-          fontWeight: 600,
-          letterSpacing: "0.01em",
+          color: alert ? "error.main" : "text.secondary",
+          fontWeight: 500,
+          letterSpacing: "0.05em",
+          textTransform: "uppercase",
         }}
       >
         {label}
@@ -486,10 +479,11 @@ function StatTile({ label, value, dark, wash, sx }: { label: string; value?: num
         sx={{
           mt: 1.25,
           fontSize: 32,
-          fontWeight: 700,
+          fontWeight: 600,
           letterSpacing: "-0.04em",
           lineHeight: 1,
           fontVariantNumeric: "tabular-nums",
+          color: alert ? "error.main" : "text.primary",
         }}
       >
         {value ?? <Skeleton width={48} height={32} />}

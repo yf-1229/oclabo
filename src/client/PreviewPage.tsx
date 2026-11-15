@@ -38,7 +38,7 @@ export function PreviewPage({ onLogout }: { onLogout?: () => void } = {}) {
       >
         <Container maxWidth="lg">
           <Stack direction="row" sx={{ height: 56, alignItems: "center", gap: 1.5 }}>
-            <Typography sx={{ fontSize: 17, fontWeight: 800, color: "primary.main" }}>oclobo</Typography>
+            <Typography sx={{ fontSize: 17, fontWeight: 600, color: "text.primary" }}>oclobo</Typography>
             <Typography variant="body2" color="text.secondary">
               プレビュー
             </Typography>

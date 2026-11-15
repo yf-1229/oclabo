@@ -7,10 +7,10 @@ export function useBusy() {
   return useSyncExternalStore(subscribeBusy, isBusy);
 }
 
-/** 跳ねるボール風のドット 3 つ。css-animations の跳ねる玉の手法を踏襲。 */
+/** 明滅する正方形のドット 3 つ。 */
 export function BouncingDots() {
   return (
-    <Box sx={{ display: "inline-flex", gap: 0.5, alignItems: "flex-end", height: 14 }} aria-hidden>
+    <Box sx={{ display: "inline-flex", gap: 0.5, alignItems: "center", height: 14 }} aria-hidden>
       {[0, 1, 2].map((i) => (
         <Box
           key={i}
@@ -18,8 +18,7 @@ export function BouncingDots() {
             width: 6,
             height: 6,
             bgcolor: "text.primary",
-            transformOrigin: "center bottom",
-            animation: `ocDotBounce 1s ease-in-out ${i * 0.14}s infinite`,
+            animation: `ocPulse 1s ease-in-out ${i * 0.14}s infinite`,
           }}
         />
       ))}

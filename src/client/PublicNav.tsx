@@ -22,9 +22,8 @@ export function PublicNav({ current }: { current: "overview" | "preview" }) {
             alignItems: "center",
             gap: 1,
             bgcolor: "background.paper",
-            border: "1px solid",
-            borderColor: "text.primary",
-            borderRadius: 1600,
+            borderBottom: "1px solid",
+            borderColor: "divider",
             px: 1,
             overflow: "hidden",
           }}
@@ -38,10 +37,8 @@ export function PublicNav({ current }: { current: "overview" | "preview" }) {
               cursor: "pointer",
               px: 1.5,
               fontSize: 17,
-              fontWeight: 800,
-              color: "primary.main",
-              transition: "transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
-              "&:hover": { transform: "rotate(-2deg)" },
+              fontWeight: 600,
+              color: "text.primary",
             }}
           >
             oclabo

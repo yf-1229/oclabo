@@ -1,6 +1,5 @@
 import { Box, Typography } from "@mui/material";
 import type { ReactNode } from "react";
-import { stickerColor } from "./theme";
 
 export function PageHeader({
   title,
@@ -25,16 +24,11 @@ export function PageHeader({
         <Box
           aria-hidden
           sx={{
-            width: 18,
-            height: 18,
-            mb: 1,
-            borderRadius: "50%",
-            bgcolor: stickerColor(title),
-            border: "1px solid",
-            borderColor: "text.primary",
-            transform: "rotate(-8deg)",
-            transition: "transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1)",
-            "&:hover": { transform: "rotate(8deg) scale(1.15)" },
+            width: 20,
+            height: 3,
+            mb: 1.5,
+            borderRadius: 0,
+            bgcolor: "text.primary",
           }}
         />
         <Typography variant="h3">{title}</Typography>

@@ -247,9 +247,10 @@ function AppShell({
           position: "sticky",
           top: 0,
           zIndex: 20,
-          // ヘッダーは浮いたピルバー。角丸 + 黒枠でステッカーらしく。
-          px: { xs: 1.5, md: 3 },
-          pt: { xs: 1, md: 1.5 },
+          // ヘッダーは全幅のフラットバー。ヘアライン下辺で本文と区切る。
+          bgcolor: "background.paper",
+          borderBottom: "1px solid",
+          borderColor: "divider",
         }}
       >
         <LoadingBar />
@@ -257,11 +258,6 @@ function AppShell({
           maxWidth={false}
           sx={{
             px: { xs: 1, md: 2 },
-            bgcolor: "background.paper",
-            border: "1px solid",
-            borderColor: "text.primary",
-            borderRadius: 1600,
-            overflow: "hidden",
           }}
         >
           <Stack direction="row" sx={{ height: 52, alignItems: "center", gap: 1 }}>
@@ -276,11 +272,9 @@ function AppShell({
                 alignItems: "center",
                 px: 1.5,
                 fontSize: 18,
-                fontWeight: 800,
+                fontWeight: 600,
                 letterSpacing: "-0.04em",
                 color: "text.primary",
-                "&:hover": { transform: "rotate(-2deg)" },
-                transition: "transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
               }}
             >
               oclabo
@@ -315,9 +309,9 @@ function AppShell({
                 px: 1.5,
                 py: 0.5,
                 cursor: "pointer",
-                borderRadius: 1600,
-                transition: "background-color 140ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
-                "&:hover": { bgcolor: "action.hover", transform: "rotate(1deg)" },
+                borderRadius: 1,
+                transition: "background-color 120ms ease",
+                "&:hover": { bgcolor: "action.hover" },
                 "&:focus-visible": {
                   outline: "2px solid",
                   outlineColor: "primary.main",
