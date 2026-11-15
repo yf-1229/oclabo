@@ -34,6 +34,7 @@ import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 import { PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
+import { useConfirm } from "./confirm";
 
 type Editing = { mode: "create" } | { mode: "edit"; event: CalendarEvent } | null;
 
@@ -49,6 +50,7 @@ export function EventsPage({
   groupId?: string | null;
 }) {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const confirmDialog = useConfirm();
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +104,7 @@ export function EventsPage({
   }
 
   async function remove(event: CalendarEvent) {
-    if (!confirm("このイベントを削除しますか?")) return;
+    if (!(await confirmDialog({ title: "このイベントを削除しますか", confirmLabel: "削除", danger: true }))) return;
     await api(`/events/${event.id}`, { method: "DELETE" });
     await load();
   }

@@ -23,12 +23,14 @@ import { ListSkeleton } from "../Loading";
 import { MarkdownEditor } from "../MarkdownEditor";
 import { Empty } from "../PageHeader";
 import { usePermissions } from "../permissions";
+import { useConfirm } from "../confirm";
 
 type Editing = { mode: "create" } | { mode: "edit"; item: News } | null;
 
 /** お知らせの一覧と編集。/home に埋め込んで使う。 */
 export function NewsSection() {
   const [items, setItems] = useState<News[]>([]);
+  const confirmDialog = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Editing>(null);
@@ -57,7 +59,7 @@ export function NewsSection() {
   }, [load]);
 
   async function remove(item: News) {
-    if (!confirm("このお知らせを削除しますか?")) return;
+    if (!(await confirmDialog({ title: "このお知らせを削除しますか", confirmLabel: "削除", danger: true }))) return;
     await api(`/news/${item.id}`, { method: "DELETE" });
     await load();
   }

@@ -45,6 +45,7 @@ import { Segmented } from "./Segmented";
 import { SettingsPage } from "./SettingsPage";
 import { SurveyPage } from "./SurveyPage";
 import { VerticalNav } from "./VerticalNav";
+import { useConfirm } from "./confirm";
 
 type TabKey =
   | "board"
@@ -121,6 +122,7 @@ export function GroupView({
 
   const isOwner = role === "owner";
   const { can, canManageGroup } = usePermissions();
+  const confirmDialog = useConfirm();
   const showSettings = isOwner || canManageGroup || can("export.run");
 
   const load = useCallback(async () => {
@@ -187,8 +189,8 @@ export function GroupView({
     return <Loading label="グループを読み込み中..." />;
   }
 
-  const switchTab = (next: TabKey) => {
-    if (fileDirty && !confirm("保存していない変更があります。移動しますか?")) return;
+  const switchTab = async (next: TabKey) => {
+    if (fileDirty && !(await confirmDialog({ title: "保存していない変更があります", message: "移動しますか?", confirmLabel: "移動する" }))) return;
     setFileId(null);
     setTab(next);
   };

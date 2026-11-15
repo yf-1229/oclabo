@@ -25,6 +25,7 @@ import { usePermissions } from "./permissions";
 import { SurveyAnalyze } from "./survey/Analyze";
 import { AddSurveySheet } from "./survey/AddSheet";
 import { SurveyPreview } from "./survey/Preview";
+import { useConfirm } from "./confirm";
 import {
   deleteAnalysis,
   fetchAnalyses,
@@ -52,6 +53,7 @@ export function SurveyPage({
   focusId?: string | null;
 }) {
   const [surveys, setSurveys] = useState<Survey[]>([]);
+  const confirmDialog = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -180,7 +182,7 @@ export function SurveyPage({
   }
 
   async function remove(survey: Survey) {
-    if (!confirm(`「${survey.title}」を削除しますか?`)) return;
+    if (!(await confirmDialog({ title: `「${survey.title}」を削除`, message: "削除しますか?", confirmLabel: "削除", danger: true }))) return;
     try {
       await api(`/surveys/${survey.id}`, { method: "DELETE" });
       if (selected?.id === survey.id) {
@@ -289,7 +291,7 @@ export function SurveyPage({
                           aria-label="まとめを削除"
                           onClick={async (event) => {
                             event.stopPropagation();
-                            if (!confirm(`「${analysis.title}」を削除しますか?`)) return;
+                            if (!(await confirmDialog({ title: `「${analysis.title}」を削除`, message: "削除しますか?", confirmLabel: "削除", danger: true }))) return;
                             try {
                               await deleteAnalysis(selected.id, analysis.id);
                               await loadAnalyses(selected.id);

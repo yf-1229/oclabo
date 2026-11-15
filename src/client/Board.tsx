@@ -64,6 +64,7 @@ import { LinkFavicon } from "./LinkFavicon";
 import { PageHeader } from "./PageHeader";
 import { boxedInput as sharedBoxedInput, PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
+import { useConfirm } from "./confirm";
 
 const priorityColor: Record<Priority, string> = {
   high: "#B3453A",
@@ -125,6 +126,7 @@ export function Board({
   onOpenFile: (id: string) => void;
 }) {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const confirmDialog = useConfirm();
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -235,7 +237,7 @@ export function Board({
   }
 
   async function removeFile(id: string) {
-    if (!confirm("このファイルを削除しますか?")) return;
+    if (!(await confirmDialog({ title: "このファイルを削除しますか", confirmLabel: "削除", danger: true }))) return;
     await api(`/files/${id}`, { method: "DELETE" });
     await load();
   }
@@ -256,7 +258,7 @@ export function Board({
   }
 
   async function remove(id: string) {
-    if (!confirm("このタスクを削除しますか?")) return;
+    if (!(await confirmDialog({ title: "このタスクを削除しますか", confirmLabel: "削除", danger: true }))) return;
     await api(`/tasks/${id}`, { method: "DELETE" });
     await load();
   }
@@ -531,8 +533,14 @@ export function Board({
         canUnshare={can("file.delete")}
         onClose={() => setSurveyDialog(false)}
         onSelect={(survey) => void shareSurvey(survey)}
-        onUnshare={(survey) => {
-          if (confirm(`「${survey.title}」の共有を停止しますか?ボードからカードが消えます。`)) {
+        onUnshare={async (survey) => {
+          if (
+            await confirmDialog({
+              title: "共有を停止しますか?",
+              message: `「${survey.title}」のボード上のカードが消えます。`,
+              confirmLabel: "停止",
+            })
+          ) {
             void unshareSurvey(survey);
           }
         }}

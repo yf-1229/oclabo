@@ -29,6 +29,7 @@ import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 import { PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
+import { useConfirm } from "./confirm";
 
 type Editing = { mode: "create" } | { mode: "edit"; decision: Decision } | null;
 
@@ -36,6 +37,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function DecisionsPage({ version, groupId }: { version: number; groupId?: string | null }) {
   const [decisions, setDecisions] = useState<Decision[]>([]);
+  const confirmDialog = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Editing>(null);
@@ -73,7 +75,7 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
   }
 
   async function remove(decision: Decision) {
-    if (!confirm("この決定事項を削除しますか?")) return;
+    if (!(await confirmDialog({ title: "この決定事項を削除しますか", confirmLabel: "削除", danger: true }))) return;
     await api(`/decisions/${decision.id}`, { method: "DELETE" });
     await load();
   }

@@ -26,6 +26,7 @@ import { formatDueWithWeekday } from "../shared/time";
 import { Empty, PageHeader } from "./PageHeader";
 import { boxedInput, PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
+import { useConfirm } from "./confirm";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -43,6 +44,7 @@ export function LogsPage({ version, groupId }: { version: number; groupId?: stri
 
 function MinutesPanel({ version, groupId }: { version: number; groupId: string | null }) {
   const [minutes, setMinutes] = useState<Minute[]>([]);
+  const confirmDialog = useConfirm();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +83,7 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
   }, [load, version]);
 
   async function remove(minute: Minute) {
-    if (!confirm("この議事録を削除しますか?")) return;
+    if (!(await confirmDialog({ title: "この議事録を削除しますか", confirmLabel: "削除", danger: true }))) return;
     await api(`/logs/minutes/${minute.id}`, { method: "DELETE" });
     await load();
   }

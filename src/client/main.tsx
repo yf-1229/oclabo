@@ -3,6 +3,7 @@ import { ThemeProvider } from "@mui/material/styles";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { ConfirmProvider } from "./confirm";
 import { theme } from "./theme";
 
 const preview = import.meta.env.DEV && new URLSearchParams(window.location.search).has("preview");
@@ -26,7 +27,9 @@ if (preview) {
     <StrictMode>
       <ThemeProvider theme={theme}>
         <CssBaseline />
-        <App />
+        <ConfirmProvider>
+          <App />
+        </ConfirmProvider>
       </ThemeProvider>
     </StrictMode>,
   );
@@ -36,7 +39,9 @@ if (preview) {
     <StrictMode>
       <ThemeProvider theme={theme}>
         <CssBaseline />
-        <App />
+        <ConfirmProvider>
+          <App />
+        </ConfirmProvider>
       </ThemeProvider>
     </StrictMode>,
   );

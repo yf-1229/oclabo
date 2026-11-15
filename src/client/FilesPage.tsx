@@ -31,6 +31,7 @@ import { LinkFavicon } from "./LinkFavicon";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
 import { usePermissions } from "./permissions";
+import { useConfirm } from "./confirm";
 
 const formatSize = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -45,6 +46,7 @@ export function FilesPage({
   onOpenFile: (id: string) => void;
 }) {
   const [files, setFiles] = useState<Attachment[]>([]);
+  const confirmDialog = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -96,7 +98,7 @@ export function FilesPage({
   }
 
   async function remove(file: Attachment) {
-    if (!confirm(`${file.filename} を削除しますか?`)) return;
+    if (!(await confirmDialog({ title: `${file.filename} を削除`, message: "削除しますか?", confirmLabel: "削除", danger: true }))) return;
     await api(`/files/${file.id}`, { method: "DELETE" });
     await load();
   }

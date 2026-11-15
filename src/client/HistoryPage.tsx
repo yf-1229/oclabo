@@ -12,6 +12,7 @@ import type { AuditLog } from "../shared/domain";
 import { api, cacheGet } from "./api";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
+import { useConfirm } from "./confirm";
 
 type HistoryLog = AuditLog & { actorName: string | null };
 
@@ -41,6 +42,7 @@ function summary(log: HistoryLog) {
 
 export function HistoryPage({ version }: { version: number }) {
   const [logs, setLogs] = useState<HistoryLog[]>([]);
+  const confirmDialog = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -67,7 +69,7 @@ export function HistoryPage({ version }: { version: number }) {
   }, [load, version]);
 
   async function rollback(log: HistoryLog) {
-    if (!confirm("この操作をロールバックしますか? 履歴は残ります。")) return;
+    if (!await confirmDialog({ title: "この操作をロールバックしますか?", message: "履歴は残ります。", confirmLabel: "ロールバック", danger: true })) return;
     try {
       await api(`/history/${log.id}/rollback`, { method: "POST" });
       await load();
