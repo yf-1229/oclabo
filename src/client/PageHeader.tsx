@@ -23,7 +23,19 @@ export function PageHeader({
       }}
     >
       <Box sx={{ flexGrow: 1, minWidth: 0, px: { xs: 2, md: 4 }, pb: 2 }}>
-        <Box aria-hidden sx={{ width: 24, height: 2, bgcolor: "primary.main", mb: 1 }} />
+        <Box
+          aria-hidden
+          sx={{
+            width: 18,
+            height: 18,
+            mb: 1,
+            borderRadius: "50%",
+            bgcolor: "#ffd731",
+            border: "1px solid",
+            borderColor: "text.primary",
+            transform: "rotate(-8deg)",
+          }}
+        />
         <Typography variant="h3">{title}</Typography>
         {description && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -59,7 +71,16 @@ export function PageHeader({
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <Box sx={{ px: 2, py: 2, border: "1px solid", borderColor: "divider", color: "text.secondary" }}>
+    <Box
+      sx={{
+        px: 2,
+        py: 2,
+        border: "1px solid",
+        borderColor: "divider",
+        borderRadius: 4,
+        color: "text.secondary",
+      }}
+    >
       <Typography variant="body2">{children}</Typography>
     </Box>
   );

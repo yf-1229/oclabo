@@ -1,50 +1,83 @@
 import { createTheme } from "@mui/material/styles";
 
+/**
+ * デザイン参照: DESIGN.md「Slush — inflatable sticker universe on pastel paper」
+ * パステル紙のキャンバス・黒 1px のステッカーアウトライン・ピルボタン・
+ * カード 20px の角丸・6 色のステッカーパレット。影は使わず、色面と黒枠で
+ * 奥行きを表現する。ダークモードは同じ言語を暗い紙に適応したもの。
+ */
+
+// Slush カラートークン
+const carbon = "#000000";
+const paperWhite = "#ffffff";
+const skyWash = "#dceeff";
+const softMist = "#e9e9e9";
+const electricBlue = "#4da2ff";
+const mintPop = "#55db9c";
+const lavender = "#e9ccff";
+const ember = "#fb4903";
+const sunburst = "#ffd731";
+const voltageViolet = "#5c4ade";
+
 const lightPalette = {
   mode: "light" as const,
-  primary: { main: "#17170F", contrastText: "#FFFFFF" },
-  secondary: { main: "#6E6C60" },
-  error: { main: "#B3453A" },
-  warning: { main: "#B4771E" },
-  success: { main: "#2F7D57" },
-  info: { main: "#17170F" },
-  background: { default: "#F3F2EB", paper: "#FFFFFF" },
+  primary: { main: carbon, contrastText: paperWhite },
+  secondary: { main: electricBlue, contrastText: carbon },
+  error: { main: "#D9381E" },
+  warning: { main: "#B98A00" },
+  success: { main: "#1E9E60" },
+  info: { main: "#1F7ADB" },
+  background: { default: skyWash, paper: paperWhite },
   text: {
-    primary: "#17170F",
-    secondary: "#6E6C60",
-    disabled: "#A6A497",
+    primary: carbon,
+    secondary: "#56586A",
+    disabled: "#9A9DA8",
   },
-  divider: "#D5D1C0",
+  divider: "#B9C4D6",
   action: {
-    hover: "rgba(23, 23, 15, 0.06)",
-    selected: "rgba(23, 23, 15, 0.10)",
-    disabledBackground: "rgba(23, 23, 15, 0.08)",
+    hover: "rgba(77, 162, 255, 0.14)",
+    selected: "rgba(77, 162, 255, 0.24)",
+    disabledBackground: "rgba(233, 233, 233, 0.9)",
   },
 };
 
 const darkPalette = {
   mode: "dark" as const,
-  primary: { main: "#F2F1E6", contrastText: "#17170F" },
-  secondary: { main: "#A3A193" },
-  error: { main: "#E07163" },
-  warning: { main: "#D9A05B" },
-  success: { main: "#63B98C" },
-  info: { main: "#F2F1E6" },
-  background: { default: "#121210", paper: "#1B1B17" },
+  primary: { main: paperWhite, contrastText: carbon },
+  secondary: { main: electricBlue, contrastText: carbon },
+  error: { main: "#FF6B4A" },
+  warning: { main: "#F0C000" },
+  success: { main: "#4ED99E" },
+  info: { main: "#6BB5FF" },
+  background: { default: "#141824", paper: "#1D2230" },
   text: {
-    primary: "#F2F1E6",
-    secondary: "rgba(242, 241, 230, 0.62)",
-    disabled: "rgba(242, 241, 230, 0.34)",
+    primary: "#F4F6FB",
+    secondary: "rgba(244, 246, 251, 0.64)",
+    disabled: "rgba(244, 246, 251, 0.34)",
   },
-  divider: "#3A3A31",
+  divider: "#39415A",
   action: {
-    hover: "rgba(242, 241, 230, 0.08)",
-    selected: "rgba(242, 241, 230, 0.12)",
-    disabledBackground: "rgba(242, 241, 230, 0.08)",
+    hover: "rgba(77, 162, 255, 0.18)",
+    selected: "rgba(77, 162, 255, 0.28)",
+    disabledBackground: "rgba(244, 246, 251, 0.08)",
   },
 };
 
-/** 境界線ベースのデザイン: 控えめな角丸・1px の境界線・影なし。 */
+/** ステッカーの 6 色パレット (装飾用)。コンポーネントから参照する。 */
+export const stickerPalette = {
+  electricBlue,
+  mintPop,
+  lavender,
+  ember,
+  sunburst,
+  voltageViolet,
+};
+
+export const fontStacks = {
+  body: '"M PLUS Rounded 1c", "Noto Sans JP", ui-sans-serif, system-ui, -apple-system, sans-serif',
+  display: '"Bowlby One", "M PLUS Rounded 1c", "Noto Sans JP", sans-serif',
+};
+
 export const theme = createTheme({
   cssVariables: { colorSchemeSelector: "class" },
   defaultColorScheme: "light",
@@ -52,17 +85,16 @@ export const theme = createTheme({
     light: { palette: lightPalette },
     dark: { palette: darkPalette },
   },
-  shape: { borderRadius: 10 },
+  shape: { borderRadius: 20 },
   typography: {
-    fontFamily:
-      '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Hiragino Sans", "Noto Sans JP", sans-serif',
-    h3: { fontSize: 26, fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 1.2 },
-    h4: { fontSize: 21, fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 1.25 },
-    h5: { fontSize: 18, fontWeight: 600, letterSpacing: "-0.02em" },
+    fontFamily: fontStacks.body,
+    h3: { fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em", lineHeight: 1.2 },
+    h4: { fontSize: 21, fontWeight: 800, letterSpacing: "-0.02em", lineHeight: 1.25 },
+    h5: { fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" },
     h6: { fontSize: 16, fontWeight: 700, letterSpacing: "-0.01em" },
     body1: { fontSize: 15, lineHeight: 1.65 },
     body2: { fontSize: 13.5, lineHeight: 1.65 },
-    button: { textTransform: "none", fontWeight: 600, fontSize: 14 },
+    button: { textTransform: "none", fontWeight: 700, fontSize: 14, letterSpacing: "0.02em" },
     caption: { fontSize: 12, lineHeight: 1.5 },
   },
   components: {
@@ -70,12 +102,12 @@ export const theme = createTheme({
       styleOverrides: {
         html: { WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale" },
         body: {
-          backgroundColor: "var(--mui-palette-background-default, #F3F2EB)",
+          backgroundColor: "var(--mui-palette-background-default, #dceeff)",
           // どの画面でもテキスト選択・コピーが必ずできるようにする。
           userSelect: "text",
           WebkitTouchCallout: "default",
         },
-        "::selection": { backgroundColor: "rgba(23, 23, 15, 0.14)" },
+        "::selection": { backgroundColor: "rgba(255, 215, 49, 0.45)" },
         // タッチ端末では操作対象を 44px 以上に拡げる (WCAG 2.5.5)。
         "@media (pointer: coarse)": {
           ".MuiIconButton-root": { padding: 12 },
@@ -123,23 +155,24 @@ export const theme = createTheme({
         root: {
           minHeight: 36,
           paddingInline: 16,
+          borderRadius: 1600,
           border: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
           backgroundColor: "var(--mui-palette-background-paper)",
           color: "var(--mui-palette-text-primary)",
           boxShadow: "none",
-          transition: "background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease-out",
-          "transformOrigin": "center",
+          transition: "background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 80ms ease-out",
+          transformOrigin: "center",
           "&:hover": {
             boxShadow: "none",
             backgroundColor: "var(--mui-palette-action-hover)",
-            borderColor: "var(--mui-palette-text-secondary)",
+            borderColor: "var(--mui-palette-text-primary)",
           },
           "&:active": { backgroundColor: "var(--mui-palette-action-selected)", transform: "scale(0.97)" },
           "&.Mui-focusVisible": {
             outline: "2px solid",
-            outlineColor: "var(--mui-palette-primary-main)",
-            outlineOffset: 1,
+            outlineColor: electricBlue,
+            outlineOffset: 2,
           },
           "&.Mui-disabled": {
             borderColor: "var(--mui-palette-divider)",
@@ -149,10 +182,10 @@ export const theme = createTheme({
         },
         sizeSmall: {
           minHeight: 32,
-          paddingInline: 12,
+          paddingInline: 14,
           fontSize: 13,
         },
-        sizeLarge: { minHeight: 44, paddingInline: 20 },
+        sizeLarge: { minHeight: 44, paddingInline: 22 },
         contained: {
           backgroundColor: "var(--mui-palette-primary-main)",
           color: "var(--mui-palette-primary-contrastText)",
@@ -171,26 +204,27 @@ export const theme = createTheme({
         },
         outlined: {
           backgroundColor: "var(--mui-palette-background-paper)",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
         },
         text: {
           backgroundColor: "transparent",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "transparent",
+          "&:hover": { borderColor: "transparent" },
         },
       },
     },
     MuiIconButton: {
       styleOverrides: {
         root: {
-          borderRadius: "var(--mui-shape-borderRadius)",
+          borderRadius: 1600,
           border: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
           backgroundColor: "var(--mui-palette-background-paper)",
-          transition: "background-color 120ms ease, border-color 120ms ease, transform 80ms ease-out",
-          "padding": 7,
+          transition: "background-color 140ms ease, border-color 140ms ease, transform 80ms ease-out",
+          padding: 7,
           "&:hover": {
             backgroundColor: "var(--mui-palette-action-hover)",
-            borderColor: "var(--mui-palette-text-secondary)",
+            borderColor: "var(--mui-palette-text-primary)",
           },
           "&:active": { backgroundColor: "var(--mui-palette-action-selected)", transform: "scale(0.95)" },
           "&.Mui-disabled": {
@@ -200,8 +234,8 @@ export const theme = createTheme({
           },
           "&.Mui-focusVisible": {
             outline: "2px solid",
-            outlineColor: "var(--mui-palette-primary-main)",
-            outlineOffset: 1,
+            outlineColor: electricBlue,
+            outlineOffset: 2,
           },
         },
       },
@@ -211,12 +245,13 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           border: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
+          borderRadius: 20,
           boxShadow: "none",
           backgroundImage: "none",
           transition:
             "background-color 140ms ease, border-color 140ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
-          "&:hover": { transform: "translateY(-1px)" },
+          "&:hover": { transform: "translateY(-2px) rotate(-0.3deg)" },
         },
       },
     },
@@ -228,9 +263,9 @@ export const theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: {
-          borderRadius: "calc(var(--mui-shape-borderRadius) + 2px)",
+          borderRadius: 30,
           border: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
           boxShadow: "none",
           animation: "ocPopIn 200ms cubic-bezier(0.34, 1.56, 0.64, 1) both",
         },
@@ -240,7 +275,7 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           fontSize: 17,
-          fontWeight: 700,
+          fontWeight: 800,
           paddingBottom: 12,
           borderBottom: "1px solid",
           borderColor: "var(--mui-palette-divider)",
@@ -261,7 +296,7 @@ export const theme = createTheme({
         paper: {
           backgroundImage: "none",
           borderLeft: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
           boxShadow: "none",
         },
       },
@@ -269,10 +304,10 @@ export const theme = createTheme({
     MuiMenu: {
       styleOverrides: {
         paper: {
-          marginTop: 4,
-          borderRadius: "var(--mui-shape-borderRadius)",
+          marginTop: 6,
+          borderRadius: 20,
           border: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
           boxShadow: "none",
           transformOrigin: "top",
           animation: "ocPopIn 180ms cubic-bezier(0.34, 1.56, 0.64, 1) both",
@@ -299,7 +334,7 @@ export const theme = createTheme({
           position: "static",
           transform: "none",
           fontSize: 12,
-          fontWeight: 600,
+          fontWeight: 700,
           lineHeight: 1.4,
           color: "var(--mui-palette-text-secondary)",
           marginBottom: 4,
@@ -314,18 +349,18 @@ export const theme = createTheme({
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
-          borderRadius: "var(--mui-shape-borderRadius)",
+          borderRadius: 16,
           backgroundColor: "var(--mui-palette-background-paper)",
           "& .MuiOutlinedInput-notchedOutline": {
             border: "1px solid",
-            borderColor: "var(--mui-palette-divider)",
+            borderColor: "var(--mui-palette-text-primary)",
           },
           "&:hover .MuiOutlinedInput-notchedOutline": {
-            borderColor: "var(--mui-palette-text-secondary)",
+            borderColor: "var(--mui-palette-text-primary)",
           },
           "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
             border: "2px solid",
-            borderColor: "var(--mui-palette-primary-main)",
+            borderColor: electricBlue,
           },
           "& .MuiOutlinedInput-notchedOutline legend": { display: "none" },
         },
@@ -340,7 +375,7 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           padding: 6,
-          "& .MuiSvgIcon-root": { fontSize: 20 },
+          "& .MuiSvgIcon-root": { fontSize: 20, borderRadius: 4 },
           "&.Mui-checked .MuiSvgIcon-root, &.MuiCheckbox-indeterminate .MuiSvgIcon-root": {
             animation: "ocCheckPop 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both",
           },
@@ -364,9 +399,9 @@ export const theme = createTheme({
           borderColor: "var(--mui-palette-divider)",
         },
         indicator: {
-          height: 2,
-          borderRadius: 2,
-          backgroundColor: "var(--mui-palette-primary-main)",
+          height: 3,
+          borderRadius: 3,
+          backgroundColor: electricBlue,
           transition: "transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1), width 300ms cubic-bezier(0.34, 1.56, 0.64, 1)",
         },
       },
@@ -378,10 +413,10 @@ export const theme = createTheme({
           minWidth: 0,
           paddingInline: 16,
           fontSize: 13.5,
-          fontWeight: 600,
+          fontWeight: 700,
           color: "var(--mui-palette-text-secondary)",
-          "borderRight": "1px solid",
-          borderColor: "var(--mui-palette-divider)" ,
+          borderRight: "1px solid",
+          borderColor: "var(--mui-palette-divider)",
           "&:last-of-type": { borderRight: 0 },
           "&.Mui-selected": {
             color: "var(--mui-palette-text-primary)",
@@ -389,7 +424,7 @@ export const theme = createTheme({
           },
           "&.Mui-focusVisible": {
             outline: "2px solid",
-            outlineColor: "var(--mui-palette-primary-main)",
+            outlineColor: electricBlue,
             outlineOffset: -2,
           },
         },
@@ -398,11 +433,12 @@ export const theme = createTheme({
     MuiChip: {
       styleOverrides: {
         root: {
-          fontWeight: 500,
+          fontWeight: 700,
           height: 26,
           fontSize: 12.5,
+          borderRadius: 1600,
           border: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
           transition: "transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1)",
           "&:hover": { transform: "scale(1.03)", backgroundColor: "var(--mui-palette-action-hover)" },
         },
@@ -412,11 +448,11 @@ export const theme = createTheme({
     MuiAlert: {
       styleOverrides: {
         root: {
-          borderRadius: "var(--mui-shape-borderRadius)",
+          borderRadius: 20,
           alignItems: "center",
           border: "1px solid",
           borderColor: "var(--mui-palette-divider)",
-          borderLeft: "3px solid",
+          borderLeft: "4px solid",
           animation: "ocFadeUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both",
           "&.MuiAlert-standardError, &.MuiAlert-filledError": {
             borderLeftColor: "var(--mui-palette-error-main)",
@@ -437,7 +473,8 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           border: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
+          fontWeight: 700,
         },
       },
     },
@@ -452,12 +489,13 @@ export const theme = createTheme({
     MuiTooltip: {
       styleOverrides: {
         tooltip: {
-          borderRadius: "calc(var(--mui-shape-borderRadius) - 2px)",
+          borderRadius: 1600,
           border: "1px solid",
-          borderColor: "var(--mui-palette-divider)",
+          borderColor: "var(--mui-palette-text-primary)",
           backgroundColor: "var(--mui-palette-background-paper)",
           color: "var(--mui-palette-text-primary)",
           fontSize: 12,
+          fontWeight: 700,
           boxShadow: "none",
           animation: "ocScaleIn 160ms cubic-bezier(0.34, 1.56, 0.64, 1) both",
         },
