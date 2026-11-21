@@ -8,6 +8,8 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 - `npm run dev` — Vite + Workers の開発サーバー (http://localhost:5173)
 - `npm run typecheck` / `npm test` / `npm run build`
 - `npm run db:migrate` — ローカル D1 に `migrations/` を適用
+- `npm run db:test-user` — ローカル D1 にテストユーザー (`test@example.com`) と
+  テスト用組織 (Admin・「全体」グループ) を作る。`--email` / `--name` / `--org` で変更
 - `npm run types` — `wrangler.jsonc` 変更後に `worker-configuration.d.ts` を再生成
 - 作業ごとに git commit
 - デプロイは明示的に頼まれるまで実行しない (`wrangler login` と本番 D1 が必要)

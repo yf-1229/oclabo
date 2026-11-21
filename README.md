@@ -25,6 +25,22 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
 リダイレクト URI を登録して、`GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` を `.dev.vars` に設定する
 (一覧は「[外部サービスの登録](#外部サービスの登録)」を参照)。
 
+### テストユーザー
+
+ローカルの動作確認用に、ユーザーと組織 (Admin 役職・「全体」グループ) をまとめて作れる。
+何度実行しても同じ状態になる。ローカル D1 にしか書き込まない。
+
+```bash
+npm run db:test-user
+# 表示名・組織名・メールを変える
+npm run db:test-user -- --email me@example.com --name 山田 --org 勉強会
+```
+
+既定は `test@example.com` / `テストグループ`。ログインは通常どおりメール OTP で、
+`RESEND_API_KEY` が空なら `npm run dev` のターミナルに `verification_otp_dev` のコードが出る。
+作られる行は `user` / `organizations` / `organization_roles` / `organization_members` /
+`groups` / `group_members` / `group_member_levels`。
+
 ## コマンド
 
 | コマンド | 用途 |
@@ -34,6 +50,7 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
 | `npm run typecheck` | TypeScript の型チェック |
 | `npm test` | Vitest (純粋なロジックのみ) |
 | `npm run db:migrate` | ローカル D1 へ migration 適用 |
+| `npm run db:test-user` | ローカル D1 にテストユーザーとテスト用組織を作る |
 | `npm run types` | `wrangler.jsonc` から `worker-configuration.d.ts` を再生成 |
 | `npm run deploy` | ビルドして本番デプロイ |
 
