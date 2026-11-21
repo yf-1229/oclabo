@@ -89,6 +89,39 @@ describe("編集画面が解釈しない記法を保つ", () => {
     }
   });
 
+  test("分解したブロックは付加情報を持つ", () => {
+    expect(parseBlocks("```ts\nx\n```")[0]).toMatchObject({ type: "code", lang: "ts", fence: "```" });
+    expect(parseBlocks("- [x] 済み")[0]).toMatchObject({ type: "todo", checked: true });
+    expect(parseBlocks("3. 三番目")[0]).toMatchObject({ type: "number", start: "3" });
+  });
+
+  test("コード中のインデントされたフェンスで閉じない", () => {
+    // 4 連の中の「  ```sh」はコードの一部。ここで閉じると後ろの段落がコードに取り込まれる。
+    const markdown = "手順:\n```md\n- 項目\n  ```sh\n  ls\n  ```\n```\n終わり";
+    const blocks = parseBlocks(markdown);
+    expect(blocks.map((block) => block.type)).toEqual(["paragraph", "code", "paragraph"]);
+    expect(blocks[1]!.text).toBe("- 項目\n  ```sh\n  ls\n  ```");
+    expect(blocks[2]!.text).toBe("終わり");
+    // フェンスは本文より長く取り直すが、内容は 1 行も落とさず、2 回目以降は安定する。
+    const once = serializeBlocks(blocks);
+    expect(once).toContain("  ```sh");
+    expect(once).toContain("終わり");
+    expect(serializeBlocks(parseBlocks(once))).toBe(once);
+  });
+
+  test("番号は書かれたとおりに保つ (先頭ゼロ・大きい数字)", () => {
+    expect(serializeBlocks(parseBlocks("01. foo\n007. bar"))).toBe("01. foo\n007. bar");
+    expect(serializeBlocks(parseBlocks("123456789012345678901. big"))).toBe(
+      "123456789012345678901. big",
+    );
+  });
+
+  test("CRLF は LF に揃える (内容は落とさない)", () => {
+    expect(serializeBlocks(parseBlocks("a\r\nb\r\n```ts\r\nx\r\n```"))).toBe(
+      "a\nb\n```ts\nx\n```",
+    );
+  });
+
   test("普通の段落と箇条書きは今までどおり", () => {
     const markdown = "本文\n- 箇条書き\n1. 番号\n> 引用\n### 見出し";
     expect(serializeBlocks(parseBlocks(markdown))).toBe(markdown);

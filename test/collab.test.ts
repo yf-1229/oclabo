@@ -76,3 +76,15 @@ describe("collab の付加情報", () => {
     expect(markdownFromYdoc(doc)).toBe("済み");
   });
 });
+
+describe("collab のフェンスと番号", () => {
+  test("4 連フェンスと番号付きリストの番号が Y ドキュメントを経ても残る", () => {
+    const markdown = "````md\n```\nx\n```\n````\n3. 三番目";
+    expect(markdownFromYdoc(ydocFromMarkdown(markdown))).toBe(markdown);
+    const map = ydocFromMarkdown(markdown).getArray("blocks").get(0);
+    expect(blockFromYMap(map).fence).toBe("````");
+    expect(blockFromYMap(map).lang).toBe("md");
+    const number = ydocFromMarkdown(markdown).getArray("blocks").get(1);
+    expect(blockFromYMap(number).start).toBe("3");
+  });
+});

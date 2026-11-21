@@ -280,7 +280,9 @@ export function parseNumeric(value: string): number | null {
   let sign = 1;
   // 会計式の負数 (1,000) / (12.5)。桁区切りを落とす前に判定する。
   // 素の (1) は選択肢の見出しのことが多いので数値とみなさない。
-  const paren = /^\((.*)\)$/.exec(text);
+  // 通貨記号が括弧の外に付く会計表示 (¥(1,000) / (1,000)円) も負数として読む。
+  const outer = text.replace(/^[¥￥$]\s*/, "").replace(/\s*円$/, "");
+  const paren = /^\((.*)\)$/.exec(outer);
   if (paren) {
     // 通貨記号・パーセント・空白は括弧の中にあっても落として判定する。
     const inner = paren[1]!.trim().replace(/[¥￥$円%％\s]/g, "");

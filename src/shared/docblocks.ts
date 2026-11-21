@@ -19,8 +19,8 @@ export type Block = {
   lang?: string;
   /** 元のフェンス記号 (``` や ````)。閉じるときも同じ長さを使う。 */
   fence?: string;
-  /** 番号付きリストの元の番号。 */
-  start?: number;
+  /** 番号付きリストの元の番号 (書かれたとおりの数字。先頭ゼロも保つ)。 */
+  start?: string;
 };
 
 let counter = 0;
@@ -58,9 +58,11 @@ export function parseBlocks(markdown: string): Block[] {
 
   for (const line of lines) {
     if (fence) {
-      // 閉じフェンスは「同じ記号が同じ数以上 + 空白だけ」の行。コード中の ``` では閉じない。
-      const closing = line.trim();
-      if (closing.length >= fence.length && /^`+$/.test(closing)) {
+      // 閉じフェンスは「行頭からバックティックだけ + 末尾の空白」の行。
+      // コード中のインデントされた ``` (例: "  ```sh") では閉じない。行頭の空白を
+      // 許すと、コード例の中のフェンスで閉じて後ろの段落がコードに取り込まれる。
+      const closing = /^(`+)[ \t]*$/.exec(line);
+      if (closing && closing[1]!.length >= fence.length) {
         closeFence();
         continue;
       }
@@ -83,7 +85,7 @@ export function parseBlocks(markdown: string): Block[] {
     } else if (line.startsWith("- ")) blocks.push({ id: newBlockId(), type: "bullet", text: line.slice(2) });
     else if (/^\d+\. /.test(line)) {
       const [, number = "1", text = ""] = /^(\d+)\. (.*)$/.exec(line) ?? [];
-      blocks.push({ id: newBlockId(), type: "number", text, start: Number(number) });
+      blocks.push({ id: newBlockId(), type: "number", text, start: number });
     } else blocks.push({ id: newBlockId(), type: "paragraph", text: line });
   }
   // 閉じ忘れのフェンスは、保存時に閉じる (壊れた markdown を残さない)。
@@ -104,7 +106,7 @@ export function serializeBlocks(blocks: Block[]): string {
         case "bullet":
           return `- ${block.text}`;
         case "number":
-          return `${block.start ?? 1}. ${block.text}`;
+          return `${block.start ?? "1"}. ${block.text}`;
         case "todo":
           return `- [${block.checked ? "x" : " "}] ${block.text}`;
         case "quote":

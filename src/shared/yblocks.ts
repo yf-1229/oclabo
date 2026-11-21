@@ -17,7 +17,7 @@ export function blockFromYMap(map: BlockMap): Block {
     ...(typeof checked === "boolean" ? { checked } : {}),
     ...(typeof lang === "string" ? { lang } : {}),
     ...(typeof fence === "string" ? { fence } : {}),
-    ...(typeof start === "number" ? { start } : {}),
+    ...(typeof start === "string" ? { start } : {}),
   };
 }
 

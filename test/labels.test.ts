@@ -23,6 +23,10 @@ describe("toDate / toNumber", () => {
     expect(toDate("2025-04-31")).toBeNull();
     expect(toDate("2023-02-29")).toBeNull();
     expect(toDate("2024-02-29")).toBe(Date.UTC(2024, 1, 29));
+    // 2 桁年 + 1 桁の日も読む
+    expect(toDate("26/01/5 10:00")).toBe(Date.UTC(2026, 0, 5));
+    expect(toDate("26/1/5 10:00")).toBe(Date.UTC(2026, 0, 5));
+    expect(toDate("2026-1-5 10:00")).toBe(Date.UTC(2026, 0, 5));
   });
 
   test("数値の正規化", () => {
@@ -197,6 +201,11 @@ describe("toNumber (集計と同じ解釈)", () => {
     expect(toNumber("0x10")).toBeNull();
     expect(toNumber("0b11")).toBeNull();
     expect(toNumber("0")).toBe(0);
+    // 通貨記号が括弧の外にある会計表示
+    expect(toNumber("¥(1,000)")).toBe(-1000);
+    expect(toNumber("￥(1,000)")).toBe(-1000);
+    expect(toNumber("(1,000)円")).toBe(-1000);
+    expect(toNumber("（1,000）円")).toBe(-1000);
     expect(toNumber("")).toBeNull();
     expect(toNumber("-")).toBeNull();
   });
