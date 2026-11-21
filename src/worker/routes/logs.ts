@@ -1,6 +1,7 @@
-import { and, desc, eq, gte, inArray, isNull, like, lte, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
+import { likeColumn } from "../db/like";
 import { minutes, events } from "../db/schema";
 import {
   canAccessGroup,
@@ -54,7 +55,8 @@ logRoutes.get("/minutes", async (c) => {
   const group = await minuteGroupCondition(db, c.get("user"), groupId);
   if (group === null) return c.json({ error: "forbidden" }, 403);
 
-  const q = c.req.query("q");
+  // 検索語は前後の空白を落とし、LIKE のワイルドカードとして解釈させない。
+  const q = c.req.query("q")?.trim();
   const eventId = c.req.query("eventId");
   const from = c.req.query("from");
   const to = c.req.query("to");
@@ -65,8 +67,7 @@ logRoutes.get("/minutes", async (c) => {
   if (from) filters.push(gte(minutes.heldAt, from));
   if (to) filters.push(lte(minutes.heldAt, to));
   if (q) {
-    const pattern = `%${q}%`;
-    const search = or(like(minutes.title, pattern), like(minutes.bodyMarkdown, pattern));
+    const search = or(likeColumn(minutes.title, q), likeColumn(minutes.bodyMarkdown, q));
     if (search) filters.push(search);
   }
 

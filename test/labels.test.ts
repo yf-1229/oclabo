@@ -4,6 +4,7 @@ import {
   inferRole,
   toDate,
   toNumber,
+  validateColumnLabels,
   type ColumnRole,
 } from "../src/shared/labels";
 
@@ -101,5 +102,65 @@ describe("inferColumnLabels", () => {
     );
     expect(labels).toHaveLength(3);
     expect(labels.map((label) => label.role)).toEqual(["id", "date", "category"]);
+  });
+});
+
+describe("validateColumnLabels", () => {
+  const columns = ["名前", "点数", "任意"];
+
+  test("実在する列のラベルを正規化して受け付ける", () => {
+    const labels = validateColumnLabels(
+      [
+        { name: " 名前 ", role: "category", quality: ["missing"] },
+        { name: "点数", role: "scale", quality: ["missing", "missing"] },
+      ],
+      columns,
+    );
+    expect(labels).toEqual([
+      { name: "名前", role: "category", quality: ["missing"] },
+      { name: "点数", role: "scale", quality: ["missing"] },
+    ]);
+  });
+
+  test("quality が無ければ空配列にする", () => {
+    expect(validateColumnLabels([{ name: "任意", role: "freetext" }], columns)).toEqual([
+      { name: "任意", role: "freetext", quality: [] },
+    ]);
+  });
+
+  test("存在しない列・未知の役割・未知の品質フラグは拒否する", () => {
+    expect(validateColumnLabels([{ name: "無い列", role: "category" }], columns)).toBeNull();
+    expect(validateColumnLabels([{ name: "名前", role: "unknown" }], columns)).toBeNull();
+    expect(validateColumnLabels([{ name: "名前", role: "category", quality: ["broken"] }], columns)).toBeNull();
+  });
+
+  test("同じ列の重複・列数を超えるラベルは拒否する", () => {
+    expect(
+      validateColumnLabels(
+        [
+          { name: "名前", role: "category" },
+          { name: "名前", role: "freetext" },
+        ],
+        columns,
+      ),
+    ).toBeNull();
+    expect(
+      validateColumnLabels(
+        [
+          { name: "名前", role: "category" },
+          { name: "点数", role: "scale" },
+          { name: "任意", role: "freetext" },
+          { name: "任意", role: "freetext" },
+        ],
+        columns,
+      ),
+    ).toBeNull();
+  });
+
+  test("配列でない・空の名前は拒否する", () => {
+    expect(validateColumnLabels(null, columns)).toBeNull();
+    expect(validateColumnLabels({}, columns)).toBeNull();
+    expect(validateColumnLabels([{ name: "  ", role: "category" }], columns)).toBeNull();
+    expect(validateColumnLabels([null], columns)).toBeNull();
   });
 });

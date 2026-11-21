@@ -34,6 +34,8 @@ export const ROLE_LABELS: Record<ColumnRole, string> = {
 
 export type QualityFlag = "missing" | "duplicate" | "formatMismatch";
 
+export const QUALITY_FLAGS: QualityFlag[] = ["missing", "duplicate", "formatMismatch"];
+
 export const QUALITY_LABELS: Record<QualityFlag, string> = {
   missing: "欠損あり",
   duplicate: "重複あり",
@@ -162,4 +164,37 @@ export function inferColumnLabels(columns: string[], rows: string[][]): ColumnLa
 
     return { name, role, quality };
   });
+}
+
+/**
+ * 保存されてきた列ラベルを検証し、正規化して返す。壊れていれば null。
+ *
+ * - name はアンケートの実在する列名でなければならない (列の削除後に古いラベルを保存しない)
+ * - name は重複できない (同じ列に 2 つの役割が付かない)
+ * - role は既知の役割のみ、quality は既知のフラグのみ (重複は畳む)
+ * - ラベル数は列数を超えられない
+ */
+export function validateColumnLabels(value: unknown, columns: string[]): ColumnLabel[] | null {
+  if (!Array.isArray(value) || value.length > columns.length) return null;
+  const known = new Set(columns);
+  const seen = new Set<string>();
+  const labels: ColumnLabel[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") return null;
+    const label = item as Record<string, unknown>;
+    if (typeof label.name !== "string") return null;
+    const name = label.name.trim();
+    if (!name || !known.has(name) || seen.has(name)) return null;
+    if (!COLUMN_ROLES.includes(label.role as ColumnRole)) return null;
+    const quality = label.quality ?? [];
+    if (!Array.isArray(quality) || quality.length > QUALITY_FLAGS.length) return null;
+    const flags: QualityFlag[] = [];
+    for (const flag of quality) {
+      if (!QUALITY_FLAGS.includes(flag as QualityFlag)) return null;
+      if (!flags.includes(flag as QualityFlag)) flags.push(flag as QualityFlag);
+    }
+    seen.add(name);
+    labels.push({ name, role: label.role as ColumnRole, quality: flags });
+  }
+  return labels;
 }

@@ -17,36 +17,39 @@ import type {
 } from "../../shared/domain";
 import { SURVEY_DISMISS_REASONS, SURVEY_FEEDBACK_STATUSES } from "../../shared/domain";
 import { decodeSurveyBytes, MAX_CSV_COLUMNS, parseSurveyCsv, toCsvText } from "../../shared/csv";
-import { inferColumnLabels, type ColumnLabel, type ColumnRole } from "../../shared/labels";
+import {
+  COLUMN_ROLES,
+  QUALITY_FLAGS,
+  inferColumnLabels,
+  validateColumnLabels,
+  type ColumnLabel,
+} from "../../shared/labels";
 import { MAX_SURVEY_BYTES, MAX_SURVEY_TITLE_CHARS } from "../../shared/limits";
 
 export const surveyRoutes = new Hono<App>();
 
 surveyRoutes.use("*", requireUser);
 
-const COLUMN_ROLES: ColumnRole[] = [
-  "id",
-  "date",
-  "category",
-  "amount",
-  "quantity",
-  "scale",
-  "multi",
-  "freetext",
-];
-
 function parseLabels(raw: string | null): ColumnLabel[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is ColumnLabel =>
-        !!item &&
-        typeof item === "object" &&
-        typeof (item as ColumnLabel).name === "string" &&
-        COLUMN_ROLES.includes((item as ColumnLabel).role),
-    );
+    return parsed
+      .filter(
+        (item): item is ColumnLabel =>
+          !!item &&
+          typeof item === "object" &&
+          typeof (item as ColumnLabel).name === "string" &&
+          COLUMN_ROLES.includes((item as ColumnLabel).role),
+      )
+      .map((label) => ({
+        ...label,
+        // 古い行に未知の品質フラグが入っていても画面に漏らさない。
+        quality: Array.isArray(label.quality)
+          ? label.quality.filter((flag) => QUALITY_FLAGS.includes(flag))
+          : [],
+      }));
   } catch {
     return [];
   }
@@ -231,37 +234,11 @@ surveyRoutes.get("/:id", async (c) => {
   return c.json({ survey: serialize(row), csv: await object.text() });
 });
 
-function validateLabels(value: unknown): ColumnLabel[] | null {
-  if (!Array.isArray(value)) return null;
-  const labels: ColumnLabel[] = [];
-  for (const item of value) {
-    if (!item || typeof item !== "object") return null;
-    const label = item as Record<string, unknown>;
-    if (typeof label.name !== "string" || typeof label.role !== "string") return null;
-    if (!COLUMN_ROLES.includes(label.role as ColumnRole)) return null;
-    if (
-      label.quality !== undefined &&
-      (!Array.isArray(label.quality) ||
-        label.quality.some((flag) => typeof flag !== "string"))
-    ) {
-      return null;
-    }
-    labels.push({
-      name: label.name,
-      role: label.role as ColumnRole,
-      quality: label.quality as ColumnLabel["quality"],
-    });
-  }
-  return labels;
-}
-
 /** ラベルの修正 (集計の前に行う前提のユーザー確認の結果を保存する)。 */
 surveyRoutes.patch("/:id/labels", async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
   const body = await c.req.json().catch(() => null);
-  const labels = validateLabels((body as { labels?: unknown } | null)?.labels);
-  if (!labels) return c.json({ error: "invalid_labels" }, 400);
 
   const [row] = await db
     .select()
@@ -272,6 +249,11 @@ surveyRoutes.patch("/:id/labels", async (c) => {
   if (!(await can(db, c.get("user"), row.groupId, "survey.import"))) {
     return c.json({ error: "forbidden" }, 403);
   }
+
+  // 実在する列名・既知の役割・既知の品質フラグだけを保存する。
+  const columns = JSON.parse(row.columns) as string[];
+  const labels = validateColumnLabels((body as { labels?: unknown } | null)?.labels, columns);
+  if (!labels) return c.json({ error: "invalid_labels" }, 400);
 
   const before = await currentRow(db, "survey", id);
   const [updated] = await db

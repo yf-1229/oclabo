@@ -12,7 +12,6 @@ import {
   or,
   sql,
   type SQL,
-  type SQLWrapper,
 } from "drizzle-orm";
 import {
   cacheKey,
@@ -27,6 +26,7 @@ import {
 import type { SessionUser } from "../../shared/tasks";
 import { getDb } from "../db/client";
 import { attachments, fileChunks, searchCache } from "../db/schema";
+import { likeColumn } from "../db/like";
 import { canAccessGroup, orgGroupIds } from "../groups";
 import type { Bindings } from "../types";
 import { scoreChunksWithClef, type ClefChunkScore } from "./clef";
@@ -41,7 +41,6 @@ const CLEF_CHUNK_CHARS = 1000;
 const AI_SCORE_THRESHOLD = 0.5;
 const LABEL_SCORE_THRESHOLD = 0.7;
 const FALLBACK_CHUNKS = 50;
-const MAX_LIKE_PATTERN_BYTES = 50;
 
 type CandidateRow = {
   fileId: string;
@@ -76,22 +75,6 @@ function parseLabels(value: string): string[] {
   }
 }
 
-/** D1 caps LIKE patterns at 50 bytes, so escape and trim before adding the wildcards. */
-function likePattern(term: string): string {
-  const encoder = new TextEncoder();
-  let escaped = "";
-  for (const char of term) {
-    const piece = char === "\\" || char === "%" || char === "_" ? `\\${char}` : char;
-    if (encoder.encode(`%${escaped}${piece}%`).length > MAX_LIKE_PATTERN_BYTES) break;
-    escaped += piece;
-  }
-  return `%${escaped}%`;
-}
-
-function like(column: SQLWrapper, pattern: string): SQL {
-  return sql`${column} LIKE ${pattern} ESCAPE '\\'`;
-}
-
 function chunkGroupFilter(groupId: string | null, groupIds: string[] | null): SQL | undefined {
   if (groupId) return eq(fileChunks.groupId, groupId);
   if (groupIds === null) return undefined;
@@ -108,25 +91,25 @@ function attachmentGroupFilter(
 }
 
 function termConditions(terms: string[]): SQL[] {
-  return terms.map((term) => {
-    const pattern = likePattern(term);
-    return or(
-      like(fileChunks.text, pattern),
-      like(attachments.filename, pattern),
-      like(attachments.labels, pattern),
-    )!;
-  });
+  return terms.map(
+    (term) =>
+      or(
+        likeColumn(fileChunks.text, term),
+        likeColumn(attachments.filename, term),
+        likeColumn(attachments.labels, term),
+      )!,
+  );
 }
 
 function labelConditions(labels: string[]): SQL[] {
-  return labels.map((label) => like(attachments.labels, likePattern(label)));
+  return labels.map((label) => likeColumn(attachments.labels, label));
 }
 
 function attachmentMatchConditions(terms: string[], labels: string[]): SQL[] {
-  const conditions = terms.flatMap((term) => {
-    const pattern = likePattern(term);
-    return [like(attachments.filename, pattern), like(attachments.labels, pattern)];
-  });
+  const conditions = terms.flatMap((term) => [
+    likeColumn(attachments.filename, term),
+    likeColumn(attachments.labels, term),
+  ]);
   return [...conditions, ...labelConditions(labels)];
 }
 
