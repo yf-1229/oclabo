@@ -129,6 +129,7 @@ newsRoutes.patch("/:id", async (c) => {
     )
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);
+  await broadcast(c.env, { entity: "news", id: updated.id, action: "update" });
   const visible = await visibleUserIdSet(db, c.get("user"));
   return c.json({ news: { ...updated, createdBy: scrubUserId(updated.createdBy, visible) } });
 });
@@ -149,5 +150,6 @@ newsRoutes.delete("/:id", async (c) => {
     )
     .returning({ id: news.id });
   if (!deleted) return c.json({ error: "not_found" }, 404);
+  await broadcast(c.env, { entity: "news", id: deleted.id, action: "delete" });
   return c.body(null, 204);
 });

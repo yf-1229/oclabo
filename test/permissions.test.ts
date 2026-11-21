@@ -84,7 +84,7 @@ describe("resolvePermissions", () => {
     expect(keys).not.toContain("task.delete");
   });
 
-  test("既定の役職は従来の facilitator / member の挙動を維持する", () => {
+  test("既定の役職 (Admin / 一般) の権限セット", () => {
     expect(GENERAL_ROLE_PERMISSIONS).toContain("task.delete");
     expect(GENERAL_ROLE_PERMISSIONS).not.toContain("news.create");
     expect(GENERAL_ROLE_PERMISSIONS).not.toContain("group.permission");
