@@ -262,19 +262,26 @@ const FULL_WIDTH_DIGITS = "０１２３４５６７８９";
  * 数値でなければ null (集計から除外する)。
  */
 export function parseNumeric(value: string): number | null {
-  let text = value.trim();
+  let text = value.trim().replace(/（/g, "(").replace(/）/g, ")");
   if (!text || text === "-" || text === "−") return null;
+
+  let sign = 1;
+  // 会計式の負数 (1,000) / (12.5)。桁区切りを落とす前に判定する。
+  // 素の (1) は選択肢の見出しのことが多いので数値とみなさない。
+  const paren = /^\((.*)\)$/.exec(text);
+  if (paren) {
+    const inner = paren[1]!.trim();
+    if (!/^\d{1,3}(,\d{3})+(\.\d+)?$|^\d+\.\d+$/.test(inner)) return null;
+    sign = -1;
+    text = inner;
+  }
+
   text = text
     .replace(/[０-９]/g, (digit) => String(FULL_WIDTH_DIGITS.indexOf(digit)))
     .replace(/[，,]/g, "")
     .replace(/[¥￥$円%％]/g, "")
     .replace(/[−–]/g, "-")
     .trim();
-  let sign = 1;
-  if (text.startsWith("(") && text.endsWith(")")) {
-    sign = -1;
-    text = text.slice(1, -1).trim();
-  }
   if (!text) return null;
   const parsed = Number(text);
   return Number.isFinite(parsed) ? parsed * sign : null;

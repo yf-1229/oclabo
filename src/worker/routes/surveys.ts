@@ -20,6 +20,7 @@ import { decodeSurveyBytes, MAX_CSV_COLUMNS, parseSurveyCsv, toCsvText } from ".
 import {
   COLUMN_ROLES,
   QUALITY_FLAGS,
+  alignColumnLabels,
   inferColumnLabels,
   validateColumnLabels,
   type ColumnLabel,
@@ -262,23 +263,29 @@ surveyRoutes.patch("/:id/labels", async (c) => {
     return c.json({ error: "forbidden" }, 403);
   }
 
-  // 列名の正は「いま保存されている CSV を現在のパーサーで読んだ結果」。
-  // 古い取り込みで columns がずれていても、ラベル保存のついでに直す (自己修復)。
-  const object = await c.env.FILES.get(row.r2Key);
-  const reparsed = object ? parseSurveyCsv(await object.text()) : null;
-  const columns = reparsed?.columns ?? parseColumns(row.columns);
+  // 列名は「取り込み時に保存した列名」と「いまのパーサーで読み直した列名」の和集合。
+  // 古い取り込みで columns がずれていても、どちらの名前でもラベルを保存できる
+  // (画面は列を位置で表示するので、名前のずれで操作が止まることはない)。
+  const storedColumns = parseColumns(row.columns);
+  const object = await c.env.FILES.get(row.r2Key).catch(() => null);
+  const reparsed = object ? parseSurveyCsv(await object.text().catch(() => "")) : null;
+  const accepted = [...new Set([...storedColumns, ...(reparsed?.columns ?? [])])];
+
+  // 列数が一致していれば、列名は位置で現在の名前に付け替える (重複名の採番が
+  // 変わった古いデータでも、役割と品質を保ったまま保存できる)。
+  const incoming = alignColumnLabels(
+    (body as { labels?: unknown } | null)?.labels,
+    reparsed?.columns ?? [],
+  );
 
   // 実在する列名・既知の役割・既知の品質フラグだけを保存する。
-  const labels = validateColumnLabels((body as { labels?: unknown } | null)?.labels, columns);
+  const labels = validateColumnLabels(incoming, accepted);
   if (!labels) return c.json({ error: "invalid_labels" }, 400);
 
   const before = await currentRow(db, "survey", id);
   const [updated] = await db
     .update(surveys)
-    .set({
-      columnLabels: JSON.stringify(labels),
-      ...(reparsed ? { columns: JSON.stringify(reparsed.columns), rowCount: reparsed.rows.length } : {}),
-    })
+    .set({ columnLabels: JSON.stringify(labels) })
     .where(and(eq(surveys.id, id), isNull(surveys.deletedAt)))
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);

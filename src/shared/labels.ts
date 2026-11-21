@@ -201,3 +201,18 @@ export function validateColumnLabels(value: unknown, columns: string[]): ColumnL
   }
   return labels;
 }
+
+/**
+ * 保存済みラベルの列名を、現在の列 (同じ順序・同じ数) に付け替える。
+ *
+ * 古い取り込みで列名の付き方が変わっていても (重複名の採番が変わった等)、位置が同じなら
+ * 役割と品質を保ったまま保存できる。数が違う・配列でない場合はそのまま返し、
+ * `validateColumnLabels` の検証 (和集合) に任せる。
+ */
+export function alignColumnLabels(value: unknown, columns: string[]): unknown {
+  if (!Array.isArray(value) || value.length !== columns.length) return value;
+  return value.map((item, index) => {
+    if (!item || typeof item !== "object") return item;
+    return { ...(item as Record<string, unknown>), name: columns[index] };
+  });
+}

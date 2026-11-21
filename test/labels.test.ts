@@ -3,6 +3,7 @@ import {
   inferColumnLabels,
   inferRole,
   toDate,
+  alignColumnLabels,
   toNumber,
   validateColumnLabels,
   type ColumnRole,
@@ -185,5 +186,50 @@ describe("toNumber (集計と同じ解釈)", () => {
   test("金額列の役割推定に効く", () => {
     const labels = inferColumnLabels(["金額"], [["¥2,000"], ["¥3,000"]]);
     expect(labels[0]!.role).toBe("amount");
+  });
+});
+
+describe("toNumber の丸括弧", () => {
+  test("桁区切り付きの丸括弧だけを負数にする", () => {
+    expect(toNumber("(1,000)")).toBe(-1000);
+    expect(toNumber("(12.5)")).toBe(-12.5);
+    expect(toNumber("（1,000）")).toBe(-1000);
+    // 選択肢の見出し "(1)" は数値にしない (列が数値扱いになるのを避ける)
+    expect(toNumber("(1)")).toBeNull();
+    expect(toNumber("(500)")).toBeNull();
+  });
+
+  test("選択肢の列は数値列と判定しない", () => {
+    const labels = inferColumnLabels(["区分"], [["(1)"], ["(2)"], ["(1)"]]);
+    expect(labels[0]!.role).not.toBe("quantity");
+    expect(labels[0]!.role).not.toBe("scale");
+  });
+});
+
+describe("alignColumnLabels (古い列名の付け替え)", () => {
+  test("列数が同じなら位置で現在の列名に付け替える", () => {
+    // 旧パーサーは "A (2)" を重複させていた。いまの列名に合わせて保存できる。
+    const aligned = alignColumnLabels(
+      [
+        { name: "A", role: "category", quality: [] },
+        { name: "A (2)", role: "quantity", quality: ["missing"] },
+        { name: "A (2)", role: "freetext", quality: [] },
+      ],
+      ["A", "A (2)", "A (2) (2)"],
+    );
+    expect(
+      validateColumnLabels(aligned, ["A", "A (2)", "A (2) (2)", "A (2)"]),
+    ).toEqual([
+      { name: "A", role: "category", quality: [] },
+      { name: "A (2)", role: "quantity", quality: ["missing"] },
+      { name: "A (2) (2)", role: "freetext", quality: [] },
+    ]);
+  });
+
+  test("列数が違う・配列でない場合はそのまま返す", () => {
+    const labels = [{ name: "A", role: "category" }];
+    expect(alignColumnLabels(labels, ["A", "B"])).toBe(labels);
+    expect(alignColumnLabels(null, ["A"])).toBeNull();
+    expect(alignColumnLabels([], ["A"])).toEqual([]);
   });
 });

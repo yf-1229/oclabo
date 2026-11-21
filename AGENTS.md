@@ -1,7 +1,8 @@
 # AGENTS.md
 
 ## 概要
-Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`、開発手順は `README.md` が正。
+Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`、開発手順は `README.md`、
+機能ごとの振る舞い (境界値で何が起きるか) は `docs/features.md` が正。実装を変えたら同文書も直す。
 
 ## コマンド
 - `npm run dev` — Vite + Workers の開発サーバー (http://localhost:5173)
@@ -13,6 +14,13 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 
 ## 落とし穴
 - パッケージ管理は npm。pnpm は環境に無い。
+- SQLite の `LIMIT -1` は「全件」。クエリ由来の件数は `clampInt` (`src/shared/limits.ts`) で
+  必ず範囲に丸める。
+- D1 の LIKE はパターンが 50 バイトを超えると `LIKE or GLOB pattern too complex` で 500 になる。
+  検索語は `likePattern` / `likeColumn` (`src/shared/search.ts` / `src/worker/db/like.ts`) を通し、
+  `%` と `_` を文字として扱う。
+- 日時は `src/shared/time.ts` の `normalizeDue` / `formatDue*` / `isOverdue` を共有する。
+  日付だけの値はその日の 23:59 とみなす (画面・通知・並び順で食い違わせない)。
 - `compatibility_date` を上げると workerd が未対応で dev が起動しない。現在は `2026-11-03`。
 - ローカル D1 の実体は `.wrangler/state/v3/d1`。リセットは `.wrangler` 削除後に `npm run db:migrate`。
 - better-auth のテーブル名は単数 (`user` / `session` / `account` / `verification`)。スキーマ変更時は `src/worker/db/schema.ts` と `migrations/` を同時に更新する。
