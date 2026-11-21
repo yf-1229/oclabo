@@ -93,6 +93,13 @@ export function parseBlocks(markdown: string): Block[] {
   return blocks.length ? blocks : [{ id: newBlockId(), type: "paragraph", text: "" }];
 }
 
+/** ToDo の完了状態を反転する。ToDo 以外のブロックは触らない。 */
+export function toggleBlockChecked(blocks: Block[], id: string): Block[] {
+  return blocks.map((block) =>
+    block.id === id && block.type === "todo" ? { ...block, checked: !block.checked } : block,
+  );
+}
+
 export function serializeBlocks(blocks: Block[]): string {
   return blocks
     .map((block) => {

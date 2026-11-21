@@ -34,6 +34,7 @@ import {
   newBlockId,
   parseBlocks,
   serializeBlocks,
+  toggleBlockChecked,
   type Block,
   type BlockType,
 } from "../shared/docblocks";
@@ -333,7 +334,7 @@ export function MarkdownEditor({
   const toggleChecked = useCallback(
     (id: string) => {
       if (!isCollab) {
-        emit(blocksRef.current.map((block) => (block.id === id ? { ...block, checked: !block.checked } : block)));
+        emit(toggleBlockChecked(blocksRef.current, id));
         return;
       }
       const array = yarray();

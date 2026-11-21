@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseBlocks, serializeBlocks } from "../src/client/markdownBlocks";
+import { parseBlocks, serializeBlocks, toggleBlockChecked } from "../src/client/markdownBlocks";
 
 describe("markdown blocks", () => {
   test("見出し・リスト・引用・コードを種類ごとに分解する", () => {
@@ -120,6 +120,17 @@ describe("編集画面が解釈しない記法を保つ", () => {
     expect(serializeBlocks(parseBlocks("a\r\nb\r\n```ts\r\nx\r\n```"))).toBe(
       "a\nb\n```ts\nx\n```",
     );
+  });
+
+  test("ToDo の完了を切り替えられる (ToDo 以外は変わらない)", () => {
+    const blocks = parseBlocks("- [ ] 未\n- 箇条書き");
+    const checked = toggleBlockChecked(blocks, blocks[0]!.id);
+    expect(serializeBlocks(checked)).toBe("- [x] 未\n- 箇条書き");
+    const unchecked = toggleBlockChecked(checked, blocks[0]!.id);
+    expect(serializeBlocks(unchecked)).toBe("- [ ] 未\n- 箇条書き");
+    const untouched = toggleBlockChecked(blocks, blocks[1]!.id);
+    expect(untouched[1]).toEqual(blocks[1]);
+    expect(untouched[1]!.checked).toBeUndefined();
   });
 
   test("普通の段落と箇条書きは今までどおり", () => {
