@@ -270,10 +270,11 @@ export function parseNumeric(value: string): number | null {
   // 素の (1) は選択肢の見出しのことが多いので数値とみなさない。
   const paren = /^\((.*)\)$/.exec(text);
   if (paren) {
-    const inner = paren[1]!.trim();
+    // 通貨記号・パーセント・空白は括弧の中にあっても落として判定する。
+    const inner = paren[1]!.trim().replace(/[¥￥$円%％\s]/g, "");
     if (!/^\d{1,3}(,\d{3})+(\.\d+)?$|^\d+\.\d+$/.test(inner)) return null;
     sign = -1;
-    text = inner;
+    text = paren[1]!.trim();
   }
 
   text = text

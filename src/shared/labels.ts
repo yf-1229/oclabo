@@ -211,8 +211,42 @@ export function validateColumnLabels(value: unknown, columns: string[]): ColumnL
  */
 export function alignColumnLabels(value: unknown, columns: string[]): unknown {
   if (!Array.isArray(value) || value.length !== columns.length) return value;
+  const names = value.map((item) =>
+    item && typeof item === "object" && typeof (item as { name?: unknown }).name === "string"
+      ? (item as { name: string }).name.trim()
+      : null,
+  );
+  // 名前が現在の列と同じ集合なら、順序が違ってもそのまま (並べ替えると役割が別の列に移る)。
+  if (names.every((name) => name !== null)) {
+    const current = [...(names as string[])].sort();
+    const target = [...columns].sort();
+    if (current.length === target.length && current.every((name, i) => name === target[i])) {
+      return value;
+    }
+  }
   return value.map((item, index) => {
     if (!item || typeof item !== "object") return item;
     return { ...(item as Record<string, unknown>), name: columns[index] };
+  });
+}
+
+/**
+ * 保存済みラベルと、いまの列 (CSV の読み直し結果) を突き合わせる。
+ * 名前が一致する列はそのまま、名前がずれた列は位置で引き継ぎ、足りない列は推定で埋める。
+ */
+export function mergeColumnLabels(
+  columns: string[],
+  rows: string[][],
+  stored: ColumnLabel[],
+): ColumnLabel[] {
+  const inferred = inferColumnLabels(columns, rows);
+  if (stored.length === 0) return inferred;
+  const byName = new Map(stored.map((label) => [label.name, label]));
+  return columns.map((name, index) => {
+    const exact = byName.get(name);
+    if (exact) return { ...exact, name };
+    const positional = stored[index];
+    if (positional) return { ...positional, name };
+    return inferred[index] ?? { name, role: "freetext", quality: [] };
   });
 }

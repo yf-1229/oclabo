@@ -4,6 +4,7 @@ import {
   inferRole,
   toDate,
   alignColumnLabels,
+  mergeColumnLabels,
   toNumber,
   validateColumnLabels,
   type ColumnRole,
@@ -194,6 +195,8 @@ describe("toNumber の丸括弧", () => {
     expect(toNumber("(1,000)")).toBe(-1000);
     expect(toNumber("(12.5)")).toBe(-12.5);
     expect(toNumber("（1,000）")).toBe(-1000);
+    expect(toNumber("(1,000円)")).toBe(-1000);
+    expect(toNumber("(1,000 円)")).toBe(-1000);
     // 選択肢の見出し "(1)" は数値にしない (列が数値扱いになるのを避ける)
     expect(toNumber("(1)")).toBeNull();
     expect(toNumber("(500)")).toBeNull();
@@ -231,5 +234,46 @@ describe("alignColumnLabels (古い列名の付け替え)", () => {
     expect(alignColumnLabels(labels, ["A", "B"])).toBe(labels);
     expect(alignColumnLabels(null, ["A"])).toBeNull();
     expect(alignColumnLabels([], ["A"])).toEqual([]);
+  });
+});
+
+describe("alignColumnLabels の順序", () => {
+  test("名前がそろっていれば順序が違っても並べ替えない", () => {
+    const labels = [
+      { name: "B", role: "quantity", quality: [] },
+      { name: "A", role: "category", quality: [] },
+    ];
+    expect(alignColumnLabels(labels, ["A", "B"])).toBe(labels);
+  });
+});
+
+describe("mergeColumnLabels", () => {
+  test("名前が一致するラベルはそのまま使う", () => {
+    const stored = [
+      { name: "名前", role: "category" as const, quality: [] },
+      { name: "金額", role: "amount" as const, quality: ["missing" as const] },
+    ];
+    const merged = mergeColumnLabels(["名前", "金額"], [["佐藤", "1"]], stored);
+    expect(merged[0]).toEqual({ name: "名前", role: "category", quality: [] });
+    expect(merged[1]).toEqual({ name: "金額", role: "amount", quality: ["missing"] });
+  });
+
+  test("列名がずれていたら位置で引き継ぎ、足りない列は推定で埋める", () => {
+    const stored = [{ name: "姓,名\t年齢", role: "category" as const, quality: [] }];
+    const merged = mergeColumnLabels(
+      ["姓,名", "日付"],
+      [
+        ["佐藤", "2026-01-01"],
+        ["鈴木", "2026-01-02"],
+      ],
+      stored,
+    );
+    expect(merged.map((label) => label.name)).toEqual(["姓,名", "日付"]);
+    expect(merged[0]).toEqual({ name: "姓,名", role: "category", quality: [] });
+    expect(merged[1]!.role).toBe("date");
+  });
+
+  test("保存が無ければ推定だけを返す", () => {
+    expect(mergeColumnLabels(["A"], [["1"]], [])).toEqual(inferColumnLabels(["A"], [["1"]]));
   });
 });

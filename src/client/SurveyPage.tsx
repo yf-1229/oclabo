@@ -15,7 +15,7 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Survey, SurveyAnalysis } from "../shared/domain";
-import { inferColumnLabels, type ColumnLabel } from "../shared/labels";
+import { mergeColumnLabels, type ColumnLabel } from "../shared/labels";
 import { api, cacheGet } from "./api";
 import { detectSeparator } from "../shared/csv";
 import { describeError } from "./errors";
@@ -101,10 +101,11 @@ export function SurveyPage({
       try {
         const detail = await fetchSurveyDetail(target.id);
         setData({ csv: detail.csv, columns: detail.columns, rows: detail.rows });
-        const existing =
-          detail.survey.columnLabels.length > 0 ? detail.survey.columnLabels : null;
-        setLabels(existing ?? inferColumnLabels(detail.columns, detail.rows));
-        if (forcePreview || needsPreview(detail.survey)) {
+        // 保存済みラベルと列を突き合わせる。古い取り込みで列名がずれていても
+        // 位置で引き継ぎ、足りない列は推定で埋める (列が 1 枚も欠けない)。
+        const stored = detail.survey.columnLabels;
+        setLabels(mergeColumnLabels(detail.columns, detail.rows, stored));
+        if (forcePreview || needsPreview(detail.survey) || stored.length !== detail.columns.length) {
           setMode("preview");
         } else {
           setMode("analyze");
