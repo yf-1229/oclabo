@@ -181,6 +181,7 @@ export function HomeHub({
             isOwner={isOwner}
             showExport={false}
             showGlobalPermissions={isAdmin}
+            onOrgChanged={onOrgChanged}
           />
         )}
         </Box>

@@ -59,7 +59,7 @@ type TabKey =
   | "settings";
 
 type ElementView = "files" | "surveys";
-/** 「設定」タブ内のサブビュー。履歴・メンバーはオーナーのみ。 */
+/** 「設定」タブ内のサブビュー。メンバーはグループ管理権限、履歴はオーナーのみ。 */
 type SettingsView = "basic" | "members" | "history";
 
 const TAB_LABELS: Record<TabKey, string> = {

@@ -7,6 +7,7 @@ import {
   Checkbox,
   FormControlLabel,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
@@ -23,17 +24,50 @@ export function SettingsPage({
   showExport = true,
   showGlobalPermissions = false,
   groupId,
+  onOrgChanged,
 }: {
   org: MyOrg | null;
   isOwner?: boolean;
   showExport?: boolean;
   showGlobalPermissions?: boolean;
   groupId?: string | null;
+  onOrgChanged?: () => Promise<void> | void;
 }) {
   const { can, canManageGroup } = usePermissions();
 
   const [error, setError] = useState<string | null>(null);
   const [types, setTypes] = useState<ExportType[]>([...EXPORT_TYPES]);
+  const [orgName, setOrgName] = useState(org?.org.name ?? "");
+  const [orgDescription, setOrgDescription] = useState(org?.org.description ?? "");
+  const [orgBusy, setOrgBusy] = useState(false);
+  const [orgNotice, setOrgNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOrgName(org?.org.name ?? "");
+    setOrgDescription(org?.org.description ?? "");
+  }, [org?.org.id, org?.org.name, org?.org.description]);
+
+  async function saveOrg() {
+    if (!org) return;
+    setOrgBusy(true);
+    setError(null);
+    setOrgNotice(null);
+    try {
+      await api(`/orgs/${org.org.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: orgName.trim(),
+          description: orgDescription.trim() || null,
+        }),
+      });
+      setOrgNotice("組織の情報を保存しました。");
+      await onOrgChanged?.();
+    } catch {
+      setError("組織の情報を保存できませんでした。");
+    } finally {
+      setOrgBusy(false);
+    }
+  }
 
   async function exportMarkdown() {
     setError(null);
@@ -107,6 +141,54 @@ export function SettingsPage({
             >
               エクスポート
             </Button>
+          </Card>
+        )}
+
+        {org && can("org.manage") && (
+          <Card sx={{ p: 2 }}>
+            <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>組織の情報</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              組織名と説明はメンバーの画面に表示されます。
+            </Typography>
+            {orgNotice && (
+              <Alert severity="success" sx={{ mb: 1.5 }} onClose={() => setOrgNotice(null)}>
+                {orgNotice}
+              </Alert>
+            )}
+            <Stack spacing={1.5}>
+              <TextField
+                label="組織名"
+                value={orgName}
+                onChange={(event) => setOrgName(event.target.value)}
+                size="small"
+                disabled={orgBusy}
+                slotProps={{ htmlInput: { maxLength: 60 } }}
+              />
+              <TextField
+                label="説明 (任意)"
+                value={orgDescription}
+                onChange={(event) => setOrgDescription(event.target.value)}
+                size="small"
+                multiline
+                minRows={2}
+                disabled={orgBusy}
+                slotProps={{ htmlInput: { maxLength: 300 } }}
+              />
+              <Box>
+                <Button
+                  variant="contained"
+                  onClick={() => void saveOrg()}
+                  disabled={
+                    orgBusy ||
+                    orgName.trim().length === 0 ||
+                    (orgName.trim() === org.org.name &&
+                      (orgDescription.trim() || "") === (org.org.description ?? ""))
+                  }
+                >
+                  保存
+                </Button>
+              </Box>
+            </Stack>
           </Card>
         )}
 
