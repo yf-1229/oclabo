@@ -17,8 +17,8 @@ import {
   user,
   userApiTokens,
 } from "./db/schema";
-import { requireSession, requireUser } from "./middleware";
-import { activeMembership, myOrganizationSummary } from "./orgs";
+import { requireSession, requireUser, requireVerified } from "./middleware";
+import { activeMembership, isLastActiveAdmin, myOrganizationSummary } from "./orgs";
 import { broadcast } from "./realtime";
 import { llmExtEnabled, tallyEnabled } from "./features";
 import { extOpenApiSchema } from "./openapi";
@@ -131,7 +131,7 @@ app.patch("/api/me", requireUser, async (c) => {
   return c.json({ user: updated });
 });
 
-app.delete("/api/me", requireUser, async (c) => {
+app.delete("/api/me", requireVerified, async (c) => {
   const me = c.get("user");
   if (me.role === "owner") return c.json({ error: "cannot_delete_owner" }, 400);
 
@@ -145,6 +145,13 @@ app.delete("/api/me", requireUser, async (c) => {
   const [current] = await db.select().from(user).where(eq(user.id, me.id)).limit(1);
   if (!current) return c.json({ error: "not_found" }, 404);
   if (isDeletedUserEmail(current.email)) return c.json({ error: "not_found" }, 404);
+
+  // 組織の最後の Admin が退会すると、誰も管理できない組織が残る。
+  // 先に他メンバーを Admin にするか、組織設定から組織を削除してもらう。
+  const membership = await activeMembership(db, me.id);
+  if (membership?.isAdmin && (await isLastActiveAdmin(db, membership.orgId, me.id))) {
+    return c.json({ error: "last_admin" }, 400);
+  }
 
   const before = {
     name: current.name,

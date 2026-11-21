@@ -152,6 +152,25 @@ export async function currentMembership(db: Db, userId: string): Promise<Members
   return findMembership(db, userId);
 }
 
+/**
+ * その組織で自分以外に active な Admin がいないか。最後の Admin が退出・退会すると
+ * 誰も管理できない組織が残るため、呼び出し側で 400 `last_admin` にする。
+ */
+export async function isLastActiveAdmin(db: Db, orgId: string, userId: string): Promise<boolean> {
+  const admins = await db
+    .select({ userId: organizationMembers.userId })
+    .from(organizationMembers)
+    .innerJoin(organizationRoles, eq(organizationRoles.id, organizationMembers.roleId))
+    .where(
+      and(
+        eq(organizationMembers.orgId, orgId),
+        eq(organizationMembers.status, "active"),
+        eq(organizationRoles.isAdmin, true),
+      ),
+    );
+  return admins.filter((row) => row.userId !== userId).length === 0;
+}
+
 /** owner または組織の Admin 役職は全グループを見られる。 */
 export async function seesAllGroups(db: Db, user: User): Promise<boolean> {
   if (user.role === "owner") return true;

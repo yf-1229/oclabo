@@ -132,6 +132,7 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 | 8 | 中 | `/api/me` の preview 判定が「guest かつ active かつ組織なし」で、組織を退出した一般ユーザーがデモ画面に飛ばされていた | 共有ゲストのメール (`GUEST_EMAIL`) と一致するときだけ preview。共有ゲストは組織の作成・参加も 403 `preview_guest` |
 | 9 | 低 | 組織の最後の Admin が退出できると、管理できない組織が残る | `DELETE /api/orgs/me/membership` で最後の Admin を 400 `last_admin`。参加待ちの取り消し・退出の UI を用意 |
 | 10 | 中 | 誤って作った組織を消す手段が無く、最後の Admin は退出もできず詰む | `DELETE /api/orgs/:id` (Admin / owner)。他のメンバーがいると 400 `org_not_empty`。組織設定に削除 UI |
+| 11 | 中 | 組織に属していない (退出・承認待ち・停止中) ユーザーは `DELETE /api/me` が `requireUser` で 403 になり、退会できなかった | `requireVerified` に変更し、組織の最後の Admin は 400 `last_admin`。オンボーディング/承認待ち画面にも退会の導線を追加 |
 
 ### 実測 (2026-11-21, ローカル)
 
@@ -145,6 +146,9 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 - 共有ゲスト (`guest@example.com`) は `preview=true` のままで、組織の作成・参加は 403。
 - 組織の削除: 1 人だけの組織を Admin が `DELETE /api/orgs/:id` で削除すると 204 で組織・グループ・役職・
   所属が消え、`/api/me` は `org=null`。メンバーが 2 人以上だと 400 `org_not_empty`。一般メンバーは 403。
+- 退会: 組織に所属していない状態でも `DELETE /api/me` が 200 で通り、`deleted-<id>@deleted.invalid` /
+  `退会したユーザー` に匿名化されてセッションが消える (直後の `/api/me` は 401)。メールアドレス不一致は 400。
+  最後の Admin は 400 `last_admin` (組織を削除してから退会する)。
 - ブラウザ (agent-browser, ヘッドレス Chrome) で UI 通し確認: 新規登録 → 組織作成 → 「全体」だけのホーム →
   組織設定で改名 (反映確認) → 役職「閲覧係」を追加 → 招待コードで別ユーザーが参加 → 承認待ち画面が
   15 秒ポーリングで自動的にホームへ → メンバーがタスク作成 (201) → メンバー削除 → 組織削除で

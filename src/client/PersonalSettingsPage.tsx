@@ -525,7 +525,7 @@ function AccountEmailDialog({
   );
 }
 
-function DeleteAccountDialog({
+export function DeleteAccountDialog({
   open,
   email,
   busy,

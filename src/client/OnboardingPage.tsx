@@ -1,10 +1,22 @@
-import { Alert, Box, Button, Card, Divider, Paper, Stack, TextField, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Divider,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
 import HourglassEmptyOutlinedIcon from "@mui/icons-material/HourglassEmptyOutlined";
 import BlockOutlinedIcon from "@mui/icons-material/BlockOutlined";
 import { useEffect, useState, type FormEvent } from "react";
 import type { MyOrg } from "../shared/orgs";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError } from "./api";
+import { describeError } from "./errors";
+import { DeleteAccountDialog } from "./PersonalSettingsPage";
 
 /**
  * 初回ログイン後のオンボーディング。
@@ -19,6 +31,51 @@ function useRefreshWhileWaiting(onChanged: () => Promise<void> | void) {
     const timer = window.setInterval(() => void onChanged(), 15000);
     return () => window.clearInterval(timer);
   }, [onChanged]);
+}
+
+/** オンボーディング中でも完全に退会できるようにするための小さな導線。 */
+function useAccountDeletion() {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove(email: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/me", { method: "DELETE", body: JSON.stringify({ email }) });
+      window.location.assign("/");
+    } catch (caught) {
+      setError(describeError(caught, "アカウントを削除できませんでした"));
+      setBusy(false);
+      setOpen(false);
+    }
+  }
+
+  return { open, setOpen, busy, error, remove };
+}
+
+function DeleteAccountLink({ email }: { email: string }) {
+  const { open, setOpen, busy, error, remove } = useAccountDeletion();
+  return (
+    <>
+      {error && (
+        <Alert severity="error" sx={{ mt: 1.5, textAlign: "left" }}>
+          {error}
+        </Alert>
+      )}
+      <Button onClick={() => setOpen(true)} sx={{ color: "text.secondary", fontSize: 13 }}>
+        アカウントを削除
+      </Button>
+      <DeleteAccountDialog
+        open={open}
+        email={email}
+        busy={busy}
+        onClose={() => setOpen(false)}
+        onDelete={() => void remove(email)}
+      />
+    </>
+  );
 }
 
 export function OnboardingPage({
@@ -46,6 +103,7 @@ export function OnboardingPage({
         onChanged={onChanged}
         onLogout={onLogout}
         cancelLabel="参加リクエストを取り消す"
+        email={user.email}
       />
     );
   }
@@ -61,6 +119,7 @@ export function OnboardingPage({
         onChanged={onChanged}
         onLogout={onLogout}
         cancelLabel="この組織から退出する"
+        email={user.email}
       />
     );
   }
@@ -78,6 +137,7 @@ function WaitingScreen({
   onChanged,
   onLogout,
   cancelLabel,
+  email,
 }: {
   title: string;
   subtitle: string;
@@ -87,6 +147,7 @@ function WaitingScreen({
   onChanged: () => Promise<void> | void;
   onLogout: () => void;
   cancelLabel: string;
+  email: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,6 +225,7 @@ function WaitingScreen({
         <Button onClick={onLogout} sx={{ color: "text.secondary" }}>
           ログアウト
         </Button>
+        <DeleteAccountLink email={email} />
       </Stack>
     </Shell>
   );
@@ -320,6 +382,7 @@ function OnboardingChooser({
       <Button onClick={onLogout} sx={{ color: "text.secondary" }}>
         ログアウト
       </Button>
+      <DeleteAccountLink email={user.email} />
     </Shell>
   );
 }

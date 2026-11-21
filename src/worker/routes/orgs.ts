@@ -19,6 +19,7 @@ import {
   createOrganization,
   currentMembership,
   generalRoleOf,
+  isLastActiveAdmin,
   isPreviewGuest,
   listOrganizationMembers,
   myOrganizationSummary,
@@ -160,18 +161,7 @@ orgRoutes.delete("/me/membership", requireVerified, async (c) => {
   if (!membership) return c.json({ error: "not_found" }, 404);
 
   if (membership.status === "active" && membership.isAdmin) {
-    const admins = await db
-      .select({ userId: organizationMembers.userId })
-      .from(organizationMembers)
-      .innerJoin(organizationRoles, eq(organizationRoles.id, organizationMembers.roleId))
-      .where(
-        and(
-          eq(organizationMembers.orgId, membership.orgId),
-          eq(organizationMembers.status, "active"),
-          eq(organizationRoles.isAdmin, true),
-        ),
-      );
-    if (admins.filter((row) => row.userId !== me.id).length === 0) {
+    if (await isLastActiveAdmin(db, membership.orgId, me.id)) {
       return c.json({ error: "last_admin" }, 400);
     }
   }
