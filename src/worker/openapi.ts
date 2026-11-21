@@ -21,7 +21,8 @@ const taskSchema = {
     assigneeSelectors: {
       type: "array",
       items: { type: "string", enum: ["all", "owner", "facilitator", "member"] },
-      description: "担当のワイルドカード選択。",
+      description:
+        "担当のワイルドカード選択。owner はオーナー、facilitator は組織の管理者 (Admin 役職)、member はそれ以外のメンバー。",
     },
     labels: { type: "array", items: { type: "string" } },
     groupId: { type: "string" },
@@ -79,6 +80,8 @@ export const taskInputSchema = {
     assigneeSelectors: {
       type: "array",
       items: { type: "string", enum: ["all", "owner", "facilitator", "member"] },
+      description:
+        "owner はオーナー、facilitator は組織の管理者 (Admin 役職)、member はそれ以外のメンバー。",
     },
     labels: { type: "array", items: { type: "string" } },
   },
@@ -196,7 +199,7 @@ export function extOpenApiSchema(baseUrl: string): OpenApiDocument {
                         properties: {
                           id: { type: "string" },
                           name: { type: "string" },
-                          role: { type: "string", enum: ["owner", "facilitator", "member"] },
+                          role: { type: "string", description: "組織での役職名 (例: Admin, 一般)。" },
                         },
                       },
                       groups: {

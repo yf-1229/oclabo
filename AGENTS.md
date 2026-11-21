@@ -16,13 +16,16 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 - `compatibility_date` を上げると workerd が未対応で dev が起動しない。現在は `2026-11-03`。
 - ローカル D1 の実体は `.wrangler/state/v3/d1`。リセットは `.wrangler` 削除後に `npm run db:migrate`。
 - better-auth のテーブル名は単数 (`user` / `session` / `account` / `verification`)。スキーマ変更時は `src/worker/db/schema.ts` と `migrations/` を同時に更新する。
-- 認証は Google またはメール OTP (ワンタイムコード)。パスワードは廃止。取得はメールのみ（名前はメールのローカル部）。`emailVerified` と `status=active` の両方が揃うまで API は 403。承認は owner のみ。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` が両方あるときだけ Google が有効。
+- 認証は Google またはメール OTP (ワンタイムコード)。パスワードは廃止。取得はメールのみ（名前はメールのローカル部）。`emailVerified` が無い間は API が 403。アカウントの `suspended` も 403。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` が両方あるときだけ Google が有効。
 - セッションは 30 日保持（利用で延長）。パスワードログインは廃止済み。`migrations/0014_remove_credential_accounts.sql` で credential アカウント行を削除。
 - `RESEND_API_KEY` は OTP 送信用。未設定時はコードが dev サーバーのログに出る (`verification_otp_dev`)。
-- 新規登録は `guest`/`pending`。owner の承認で `member`/`active` になる。
+- 新規登録は `guest`/`pending`。組織を作るか招待コードで参加し、組織の Admin が承認すると使えるようになる (`organization_members.status`)。
+- マルチテナント: `organizations` / `organization_roles` / `organization_members`。アカウントのロールは `owner` / `guest` だけで、組織内の役職は `organization_roles` (作成時に `Admin` と `一般`) が持つ。v1 は 1 ユーザー 1 組織 (作成/参加/承認で 409 チェック)。
+- データの分離は `groups.org_id` / `news.org_id`。グループに紐づくコンテンツは親グループの組織に従う (`orgGroupIds` / `canAccessGroup`)。別組織のグループには触れない。
+- owner (運営) は全組織のデータと履歴にアクセスできるが、メンバー一覧には出さない (`includesOwner`)。
 - `OWNER_EMAIL` のアカウントだけ作成時に `owner`/`active`。未設定だとオーナーが作れない。
 - `.dev.vars` は gitignore。`BETTER_AUTH_URL` は `.dev.vars` が `wrangler.jsonc` の `vars` を上書きする。
-- 権限は `src/shared/permissions.ts` が正。mutation を追加したら `can()` を呼ぶ。`group_id` はアプリ層で必須。グループ内のロール表記はアカウントのロールに統一 (owner/facilitator → グループでも facilitator)。
+- 権限は `src/shared/permissions.ts` が正。mutation を追加したら `can()` を呼ぶ。`group_id` はアプリ層で必須。実効権限 = 役職の権限 ∩ グループ段階 (`group_member_levels`、行が無ければ `edit`)。`member.approve` / `member.suspend` / `role.manage` / `org.manage` は Admin 固定でカスタム役職には渡さない。mutation を追加したら `recordAudit` + `broadcast` も呼ぶ。
 - タスクの担当者は `task_assignees`。`tasks.assignee_id` は旧列。期限は JST の `YYYY-MM-DDTHH:mm`。
 
 ## 構造
@@ -36,9 +39,10 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 API の確認は `npm run dev` を起動して `curl localhost:5173/api/health`。
 
 ## 現状
-M0〜M6 実装済み。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
+M0〜M7 実装済み (M7 = 組織/マルチテナント)。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
 リアルタイム同期、出欠、LINE 履歴・議事録、R2 ファイル、Tally、通知、LLM ラベル候補、
-markdown エクスポート、go-with-me、ロール別 + グループ段階の権限。セキュリティ確認は `SECURITY.md`。
+markdown エクスポート、go-with-me、役職 + グループ段階の権限、組織 (マルチテナント)。
+セキュリティ確認は `SECURITY.md`。
 
 - `TEAM_ROOM` (DO) と `FILES` (R2) は `wrangler.jsonc` で定義。ローカルでも動く。
 - mutation 後は `recordAudit` + `broadcast` を呼ぶ。新規 entity を追加するときは

@@ -26,7 +26,7 @@ function GoogleMark() {
   );
 }
 
-/** メール OTP ログイン。初回のメールアドレスはその場でアカウントを作る (オーナー承認待ち)。 */
+/** メール OTP ログイン。初回のメールアドレスはその場でアカウントを作る (組織への参加は別途)。 */
 export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -203,7 +203,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
           >
             {sent
               ? "パスワードは不要です。メールの認証コードだけでログインできます。"
-              : "入力したメールアドレスに認証コードを送ります。初回はその場でアカウントを作成し、オーナーの承認後に利用できます。"}
+              : "入力したメールアドレスに認証コードを送ります。初回はその場でアカウントを作成し、組織の作成または招待コードでの参加後に利用できます。"}
           </Typography>
 
           <Divider sx={{ my: 2.5 }} />

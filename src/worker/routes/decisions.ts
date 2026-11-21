@@ -4,11 +4,10 @@ import { currentRow, recordAudit } from "../audit";
 import { getDb } from "../db/client";
 import { decisions } from "../db/schema";
 import {
-  assignedGroupIds,
   canAccessGroup,
   parseGroupId,
   scrubUserId,
-  seesAllGroups,
+  orgGroupIds,
   visibleUserIdSet,
 } from "../groups";
 import { requireUser } from "../middleware";
@@ -45,8 +44,8 @@ async function groupCondition(
     if (!(await canAccessGroup(db, current, groupId))) return null;
     return eq(decisions.groupId, groupId);
   }
-  if (seesAllGroups(current)) return undefined;
-  const ids = await assignedGroupIds(db, current.id);
+  const ids = await orgGroupIds(db, current);
+  if (ids === null) return undefined;
   return ids.length ? inArray(decisions.groupId, ids) : eq(decisions.groupId, "");
 }
 

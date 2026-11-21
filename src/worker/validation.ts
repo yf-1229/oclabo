@@ -234,15 +234,35 @@ export const exportInput = z
   })
   .strict();
 
-export const userRoleInput = z
-  .object({ role: z.enum(["member", "facilitator"]) })
+export const orgCreateInput = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    description: z.string().trim().max(300).nullish().transform((v) => v ?? null),
+  })
   .strict();
 
-export const permissionMatrixInput = z
+export const orgPatchInput = z
   .object({
-    facilitator: z.array(z.enum(PERMISSION_KEYS)).max(PERMISSION_KEYS.length),
-    member: z.array(z.enum(PERMISSION_KEYS)).max(PERMISSION_KEYS.length),
+    name: z.string().trim().min(1).max(60).optional(),
+    description: z.string().trim().max(300).nullable().optional(),
   })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: "no fields to update" });
+
+export const orgJoinInput = z
+  .object({ inviteCode: z.string().trim().min(1).max(40) })
+  .strict();
+
+export const orgRoleInput = z
+  .object({
+    name: z.string().trim().min(1).max(30),
+    permissions: z.array(z.enum(PERMISSION_KEYS)).max(PERMISSION_KEYS.length),
+    position: z.number().int().min(0).max(10_000).optional(),
+  })
+  .strict();
+
+export const orgMemberRoleInput = z
+  .object({ roleId: z.string().trim().min(1).max(100).nullish() })
   .strict();
 
 export const memberLevelInput = z.object({ level: z.enum(LEVELS) }).strict();

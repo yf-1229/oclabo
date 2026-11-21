@@ -9,6 +9,7 @@ import {
   groupMemberLevels,
   groupMembers,
   notifications,
+  organizationMembers,
   pushSubscriptions,
   session,
   taskAssignees,
@@ -16,6 +17,7 @@ import {
   userApiTokens,
 } from "./db/schema";
 import { requireSession, requireUser } from "./middleware";
+import { activeMembership, myOrganizationSummary } from "./orgs";
 import { broadcast } from "./realtime";
 import { llmExtEnabled, tallyEnabled } from "./features";
 import { extOpenApiSchema } from "./openapi";
@@ -34,6 +36,7 @@ import { historyRoutes } from "./routes/history";
 import { labelRoutes } from "./routes/labels";
 import { logRoutes } from "./routes/logs";
 import { memberRoutes } from "./routes/members";
+import { orgRoutes } from "./routes/orgs";
 import { newsRoutes } from "./routes/news";
 import { notificationRoutes } from "./routes/notifications";
 import { permissionRoutes } from "./routes/permissions";
@@ -72,9 +75,13 @@ for (const path of [
   app.on("POST", path, async (c) => {
     const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "unauthorized" }, 401);
-    const user = session.user as unknown as { role: string; emailVerified: boolean; status: string };
-    if (user.role === "guest" || !user.emailVerified || user.status !== "active") {
+    const user = session.user as unknown as { id: string; role: string; emailVerified: boolean; status: string };
+    if (!user.emailVerified || user.status === "suspended") {
       return c.json({ error: "forbidden" }, 403);
+    }
+    // 組織に所属していない (オンボーディング前) とアカウント設定は変更できない。
+    if (user.role !== "owner" && !(await activeMembership(getDb(c.env.DB), user.id))) {
+      return c.json({ error: "onboarding_required" }, 403);
     }
     return getAuth(c.env).handler(c.req.raw);
   });
@@ -82,7 +89,17 @@ for (const path of [
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => getAuth(c.env).handler(c.req.raw));
 
-app.get("/api/me", requireSession, (c) => c.json({ user: c.get("user") }));
+/**
+ * ログイン中のアカウントと所属組織。オンボーディング (組織の作成・参加) の
+ * 判定に使うため、セッションだけで返す。preview は共有ゲスト (プレビュー専用) の印。
+ */
+app.get("/api/me", requireSession, async (c) => {
+  const me = c.get("user");
+  const db = getDb(c.env.DB);
+  const org = await myOrganizationSummary(db, me.id);
+  const preview = me.role === "guest" && !org && me.status === "active";
+  return c.json({ user: me, org, preview });
+});
 
 /** ログイン手段の連携状態。Google 連携の表示・変更 UI が使う。 */
 app.get("/api/me/accounts", requireUser, async (c) => {
@@ -157,6 +174,7 @@ app.delete("/api/me", requireUser, async (c) => {
     db.delete(calendarConnections).where(eq(calendarConnections.userId, me.id)),
     db.delete(userApiTokens).where(eq(userApiTokens.userId, me.id)),
     db.delete(groupMembers).where(eq(groupMembers.userId, me.id)),
+    db.delete(organizationMembers).where(eq(organizationMembers.userId, me.id)),
     db.delete(groupMemberLevels).where(eq(groupMemberLevels.userId, me.id)),
     db.delete(taskAssignees).where(eq(taskAssignees.userId, me.id)),
   ]);
@@ -230,6 +248,7 @@ app.route("/api/push", pushRoutes);
 app.route("/api/tally", tallyRoutes);
 app.route("/api/calendar", calendarRoutes);
 app.route("/api/export", exportRoutes);
+app.route("/api/orgs", orgRoutes);
 app.route("/api/members", memberRoutes);
 app.route("/api/groups", groupRoutes);
 app.route("/api/permissions", permissionRoutes);

@@ -24,7 +24,8 @@ export type AssigneeSelector = (typeof ASSIGNEE_SELECTORS)[number];
 export const ASSIGNEE_SELECTOR_LABELS: Record<AssigneeSelector, string> = {
   all: "全員",
   owner: "オーナー",
-  facilitator: "ファシリテーター",
+  // 組織の Admin 役職 (旧ファシリテーター) とそれ以外のメンバー。
+  facilitator: "管理者",
   member: "メンバー",
 };
 
@@ -58,7 +59,8 @@ export function compareDuePriority(a: Task, b: Task): number {
   return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
 }
 
-export type AppRole = "owner" | "facilitator" | "member" | "guest";
+/** アカウントのロール。組織内の役職は organization_roles で表現する。 */
+export type AppRole = "owner" | "guest";
 
 export type SessionUser = {
   id: string;

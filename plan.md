@@ -4,7 +4,8 @@
 チームの決定事項・タスク・出欠・共有ファイル・議事録を一か所で管理する社内 Web アプリ。すべての変更は履歴に残り、オーナーが任意の操作をロールバックできる。リアルタイム同期。
 
 ## 前提 (仮定)
-- 1チーム 10人、オーナー1人。UI は日本語のみ。
+- 一般公開。1 組織あたり 10 人程度、多数の組織が同居する。UI は日本語のみ。
+- 運営 (プラットフォーム) のオーナーは 1 人。組織ごとの代表は Admin 役職。
 - PC とスマホの両方で利用。オフライン対応はしない。
 - 同時接続は最大15程度。
 - パッケージ管理は npm (pnpm は未導入)。
@@ -28,18 +29,23 @@
 不採用: Next.js on Workers (SSR 不要)、外部 BaaS (Cloudflare 完結を優先)。
 
 ## 認証と権限
-- 登録は誰でも可能。登録時に Resend で確認メールを送る。
-- メール内のリンクで本人確認 → `emailVerified=true`。未確認の間は確認待ち画面のみ表示。
-- 確認後も `role=guest` / `status=pending`。オーナーが `/members` で承認すると `role=member` / `status=active`。
+- 登録は誰でも可能 (Google またはメール OTP)。メール OTP は本人確認を兼ねる。
+- `emailVerified=false` の間は確認待ち画面のみ表示。
+- 確認後も `role=guest` / `status=pending`。所属組織が無い (または `pending` / `suspended`) 間は
+  オンボーディング画面のみ表示し、データ API は 403 `onboarding_required`。
 - `OWNER_EMAIL` のメールは作成時に `owner` かつ `active` (メール確認は必要)。
-- ロール: `owner` / `facilitator` / `member` / `guest`。メンバー承認・グループの作成/編集/削除・
-  全体設定・ロールバックは owner のみ。グループ内メンバーの権限段階はそのグループの facilitator も設定できる。
+- アカウントのロールは `owner` / `guest` の 2 つだけ。組織内の役職は `organization_roles` で表現する。
+  - `owner` — 運営。全組織のデータと履歴にアクセスでき、アカウントの停止・ロールバックを行う。
+  - `guest` — 組織に属していない / 承認待ち / 停止中。権限なし。
+- 組織作成時に `Admin` と `一般` の 2 役職を自動生成する。Admin は全権限 (組織管理を含む)、
+  `一般` は従来の member 相当。Admin が任意の役職を追加でき、権限セットを画面から選ぶ。
 - 操作権限は 2 段階で決める。定義の正は `src/shared/permissions.ts`。
-  - 全体設定 (owner): ロールごと・操作ごとの上限を `role_permissions` に保存する。未設定は既定値。
-  - グループ設定 (facilitator / owner): メンバーごとに `view` / `edit` / `manage` を
-    `group_member_levels` に保存する。facilitator はそのグループで常に `manage`。
-  - 実効権限 = 全体設定 ∩ グループ段階。owner は常に全権限、guest はなし。
-  - エクスポートは既定で owner のみ。
+  - 組織設定 (Admin): 役職ごと・操作ごとの権限を `organization_roles.permissions` に保存する。
+  - グループ設定 (Admin / `group.permission` を持つ役職): メンバーごとに `view` / `edit` / `manage` を
+    `group_member_levels` に保存する。行が無いメンバーは `edit` として扱う。
+  - 実効権限 = 役職の権限 ∩ グループ段階。owner と Admin は常に全権限、guest はなし。
+  - `member.approve` / `member.suspend` / `role.manage` / `org.manage` は Admin 固定で、カスタム役職には割り当てられない。
+  - エクスポートは役職の権限 (`export.run`) で決める。初期値は一般役職に付与しない。
 - グループなしのコンテンツは廃止。既存行は `g1` に移行し、`group_id` はアプリ層で必須。
 - 停止 (`suspended`) は即座に API 403。再有効化はオーナーのみ。
 - セッションは httpOnly cookie。全 API で認証と `emailVerified` をチェック。
@@ -59,11 +65,15 @@
 - `tally_connections` (user_id, api_key, form_id) — アカウントごとの Tally 連携
 - `tally_snapshots` (id, user_id, form_id, fetched_at, payload)
 - `notifications` (id, user_id, type[task_assigned|task_due|task_due_changed|task_overdue|news_posted], payload, read_at)
-- `role_permissions` (role, permission, allowed) — ロール別の操作上限
+- `organizations` (id, name, description, invite_code[unique], created_by, created_at, updated_at)
+- `organization_roles` (id, org_id, name, permissions[JSON], position, is_admin) — 組織ごとの役職
+- `organization_members` (org_id, user_id, role_id, status[pending|active|suspended]) — PK (org_id, user_id)
 - `group_member_levels` (group_id, user_id, level[view|edit|manage]) — グループ内の段階
 - `audit_logs` (id, actor_id, action, entity_type, entity_id, before, after, created_at)
 - `sessions` / `accounts` (better-auth)
 
+組織の分離は `groups.org_id` / `news.org_id` で行う (グループに紐づくコンテンツは親グループの組織に従う)。
+`role_permissions` は廃止し `organization_roles.permissions` に統合した (`0027_organizations.sql`)。
 論理削除は `deleted_at`。参照は常に `deleted_at IS NULL`。
 `tasks` / `decisions` / `events` / `attachments` / `messages` / `minutes` / `file_chunks` の
 `group_id` はアプリ層で必須 (グループなしのコンテンツは持たない)。DB 列は nullable のままで、
@@ -84,8 +94,9 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 - UI は `/history`。オーナーのみ実行可能。
 
 ## 画面
-- `/login`、メール確認待ち、承認待ち、停止の各画面
-- `/members` (オーナー専用): 登録メンバーの承認・停止
+- `/login`、メール確認待ち、停止の各画面
+- オンボーディング (組織が無い人): 組織を作成 / 招待コードで参加 / 承認待ち / 停止中
+- `/members` (Admin): 組織メンバーの承認・停止・役職割当、招待コードの発行。owner は全アカウントの一覧
 - `/` Kanban (予定 / 進行中 / 完了)
 - `/decisions`, `/events`, `/members`, `/files`, `/history`, `/settings`
 - `/logs` 議事録 (Notion リンク) の一覧
@@ -102,7 +113,8 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 8. **LLM ラベリング**: アップロード時に Workers AI (Clef-flash) でラベル候補を生成し、人間が確定。失敗時はキーワード候補。
 9. **Markdown エクスポート**: チェックボックスで対象を選び、時系列の markdown を出力。
 10. **go-with-me**: グループのファイル本文を検索し、関連する抜粋を Markdown でコピーする。D1 の LIKE で候補を絞り、Clef-flash で上位 10 チャンクを並べ替える。24 時間キャッシュし、ユーザーごとに AI をオフできる。手動ラベル付きファイルはラベリングに送らない。
-11. **権限**: 全体設定 (owner) でロール別・操作ごとの上限、グループ設定 (facilitator) でメンバーごとの `閲覧のみ` / `編集可` / `管理可` を設定する。実効権限は両者の積で、mutation は `can()` で判定し拒否は 403。エクスポートは既定で owner のみ。グループなしのコンテンツは廃止し、既存は `g1` に移行する。
+11. **権限**: 組織設定 (Admin) で役職ごとの権限、グループ設定 (Admin / `group.permission`) でメンバーごとの `閲覧のみ` / `編集可` / `管理可` を設定する。実効権限は両者の積で、mutation は `can()` で判定し拒否は 403。エクスポートは役職の権限で決める。グループなしのコンテンツは廃止し、既存は `g1` に移行する。
+12. **組織 (マルチテナント)**: 初回ログインで組織を作成するか招待コードで参加する。データは `groups.org_id` / `news.org_id` で組織ごとに分離する。
 
 ## マイルストーン
 - **M0 足場** (実装済み): Workers + React + D1、better-auth、Resend メール認証、オーナー承認、Kanban の CRUD。完了条件: 登録 → メール確認 → 承認 → タスク操作が通る。
@@ -112,6 +124,17 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 - **M4 自動化** (実装済み): LLM ラベリング + markdown エクスポート。
 - **M5 go-with-me** (実装済み): ファイル本文の検索 + Clef-flash + D1 LIKE + 24h キャッシュ + ユーザーごとの AI オフ + 手動ラベルの尊重。カスタムラベルモデルは Phase 2 で未実装。
 - **M6 権限** (実装済み): `role_permissions` + `group_member_levels` + `src/shared/permissions.ts` の解決器、API / 画面の `can()` 判定、グループ必須化と `g1` への移行。
+- **M7 組織** (実装済み): `organizations` / `organization_roles` / `organization_members`、オンボーディング、役職 CRUD、owner の不可視化、`groups.org_id` / `news.org_id` による組織分離。完了条件: 別組織のデータが見えない、招待コードで参加 → 承認で利用開始、が通る。
+
+## 組織 (マルチテナント) の決定事項
+- 1 ユーザーが同時に所属できる組織は 1 つ (v1)。スキーマは複数所属を許す形にしてある。
+  組織作成は未所属のときだけ、参加リクエストは既に所属があると 409、承認は相手が別組織で active だと 409。
+- 招待コードは 10 桁の英数字 (推測困難)。Admin がいつでも再発行できる。
+- コンテンツの組織分離は `groups.org_id` / `news.org_id` で行う。`account_plan.md` は
+  「v1 ではデータ分離を後回し」としていたが、公開すると全組織が全グループを共有してしまうため
+  分離を実装した (各コンテンツは親グループ経由で組織に従う)。
+- owner は運営として全組織のデータを閲覧・ロールバックできる。メンバー一覧などの UI には出さない。
+- アカウントの停止は owner のみ、組織からの停止は Admin (`member.suspend`)。
 
 ## 非目標 (初期)
 - ネイティブアプリ、多言語、チーム外への公開

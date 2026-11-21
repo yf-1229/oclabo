@@ -19,15 +19,18 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Group } from "../../shared/domain";
-import type { AppRole } from "../../shared/tasks";
 import { api, cacheGet } from "../api";
 import { Empty } from "../PageHeader";
+import { usePermissions } from "../permissions";
 import { navigate } from "../router";
 
 type GroupRow = Group & { memberCount: number };
 
 /** グループ一覧と作成。/home に埋め込んで使う。 */
-export function GroupSection({ role }: { role: AppRole }) {
+export function GroupSection() {
+  const { can } = usePermissions();
+  const canManage = can("group.permission");
+
   const [groups, setGroups] = useState<GroupRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +58,6 @@ export function GroupSection({ role }: { role: AppRole }) {
     void load();
   }, [load]);
 
-  const staff = role === "owner" || role === "facilitator";
 
   return (
     <Box>
@@ -74,7 +76,7 @@ export function GroupSection({ role }: { role: AppRole }) {
       >
         <Typography variant="h6">グループ</Typography>
         <Box sx={{ flexGrow: 1 }} />
-        {role === "owner" && (
+        {canManage && (
           <Button
             variant="contained"
             size="small"
@@ -134,12 +136,12 @@ export function GroupSection({ role }: { role: AppRole }) {
         ))}
         {!loading && groups.length === 0 && (
           <Empty>
-            {staff ? "グループがありません。作成してください。" : "割り当てられたグループはありません。"}
+            {canManage ? "グループがありません。作成してください。" : "割り当てられたグループはありません。"}
           </Empty>
         )}
       </Stack>
 
-      {role === "owner" && (
+      {canManage && (
         <CreateGroupDialog
           open={creating}
           onClose={() => setCreating(false)}

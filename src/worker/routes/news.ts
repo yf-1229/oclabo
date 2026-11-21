@@ -1,9 +1,10 @@
 import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
-import { news, notifications, user } from "../db/schema";
+import { news, notifications, organizationMembers, user } from "../db/schema";
 import { scrubUserId, visibleUserIdSet } from "../groups";
 import { requireUser } from "../middleware";
+import type { MembershipContext } from "../orgs";
 import { can } from "../permissions";
 import { pushToUser, pushTitle } from "../push";
 import { broadcast } from "../realtime";
@@ -14,12 +15,20 @@ export const newsRoutes = new Hono<App>();
 
 newsRoutes.use("*", requireUser);
 
+/** お知らせは組織ごとに分ける。owner は全組織のものを横断して見られる。 */
+function orgScope(current: App["Variables"]["user"], membership: MembershipContext | null) {
+  if (current.role === "owner" && !membership) return undefined;
+  if (!membership) return eq(news.orgId, "");
+  return eq(news.orgId, membership.orgId);
+}
+
 newsRoutes.get("/", async (c) => {
   const db = getDb(c.env.DB);
+  const scope = orgScope(c.get("user"), c.get("membership"));
   const rows = await db
     .select()
     .from(news)
-    .where(isNull(news.deletedAt))
+    .where(scope ? and(isNull(news.deletedAt), scope) : isNull(news.deletedAt))
     .orderBy(desc(news.createdAt))
     .limit(100);
   const visible = await visibleUserIdSet(db, c.get("user"));
@@ -42,6 +51,7 @@ newsRoutes.post("/", async (c) => {
     .insert(news)
     .values({
       id: crypto.randomUUID(),
+      orgId: c.get("membership")?.orgId ?? null,
       ...parsed.data,
       createdBy: c.get("user").id,
       createdAt: now,
@@ -51,16 +61,22 @@ newsRoutes.post("/", async (c) => {
   if (!created) return c.json({ error: "internal_error" }, 500);
 
   try {
-    const recipients = await db
-      .select({ id: user.id })
-      .from(user)
-      .where(
-        and(
-          eq(user.status, "active"),
-          ne(user.role, "guest"),
-          ne(user.id, c.get("user").id),
-        ),
-      );
+    // 通知は同じ組織のメンバーだけに送る。
+    const orgId = c.get("membership")?.orgId;
+    const recipients = orgId
+      ? await db
+          .select({ id: user.id })
+          .from(organizationMembers)
+          .innerJoin(user, eq(user.id, organizationMembers.userId))
+          .where(
+            and(
+              eq(organizationMembers.orgId, orgId),
+              eq(organizationMembers.status, "active"),
+              eq(user.status, "active"),
+              ne(user.id, c.get("user").id),
+            ),
+          )
+      : [];
     if (recipients.length > 0) {
       const payload = JSON.stringify({ newsId: created.id, title: created.title });
       const createdAt = new Date();
@@ -102,10 +118,15 @@ newsRoutes.patch("/:id", async (c) => {
   if (!(await can(db, c.get("user"), null, "news.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
+  const scope = orgScope(c.get("user"), c.get("membership"));
   const [updated] = await db
     .update(news)
     .set({ ...parsed.data, updatedAt: new Date() })
-    .where(and(eq(news.id, c.req.param("id")), isNull(news.deletedAt)))
+    .where(
+      scope
+        ? and(eq(news.id, c.req.param("id")), isNull(news.deletedAt), scope)
+        : and(eq(news.id, c.req.param("id")), isNull(news.deletedAt)),
+    )
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);
   const visible = await visibleUserIdSet(db, c.get("user"));
@@ -117,10 +138,15 @@ newsRoutes.delete("/:id", async (c) => {
   if (!(await can(db, c.get("user"), null, "news.delete"))) {
     return c.json({ error: "forbidden" }, 403);
   }
+  const scope = orgScope(c.get("user"), c.get("membership"));
   const [deleted] = await db
     .update(news)
     .set({ deletedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(news.id, c.req.param("id")), isNull(news.deletedAt)))
+    .where(
+      scope
+        ? and(eq(news.id, c.req.param("id")), isNull(news.deletedAt), scope)
+        : and(eq(news.id, c.req.param("id")), isNull(news.deletedAt)),
+    )
     .returning({ id: news.id });
   if (!deleted) return c.json({ error: "not_found" }, 404);
   return c.body(null, 204);

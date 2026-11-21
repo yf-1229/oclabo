@@ -72,12 +72,6 @@ const priorityColor: Record<Priority, string> = {
   low: "#8E8B7E",
 };
 
-const ROLE_LABELS: Record<MemberSummary["role"], string> = {
-  owner: "オーナー",
-  facilitator: "ファシリテーター",
-  member: "メンバー",
-};
-
 /** 担当者の表示ラベル。ワイルドカード (全員・役割) は後に参加したメンバーにも適用されるため、
  *  登録時の名前一覧ではなく選択内容として表示する。 */
 function assigneeLabel(task: Task, names: Record<string, string>): string {
@@ -1517,7 +1511,7 @@ function TaskDialog({
   const coveredIds = new Set<string>();
   for (const selector of assigneeSelectors) {
     for (const member of candidates) {
-      if (selector === "all" || member.role === selector) {
+      if (selector === "all" || (member.selectors ?? []).includes(selector)) {
         coveredIds.add(member.id);
       }
     }
@@ -1763,7 +1757,7 @@ function TaskDialog({
                             }
                           />
                         }
-                        label={`${member.name} (${ROLE_LABELS[member.role]})`}
+                        label={`${member.name} (${member.role})`}
                       />
                     ))}
                   </FormGroup>

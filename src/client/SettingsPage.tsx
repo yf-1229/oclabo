@@ -11,21 +11,21 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import { EXPORT_LABELS, EXPORT_TYPES, type ExportType } from "../shared/domain";
-import type { AppRole } from "../shared/tasks";
+import type { MyOrg } from "../shared/orgs";
 import { api } from "./api";
 import { PageHeader } from "./PageHeader";
-import { GroupPermissionsPanel, PermissionsMatrix } from "./PermissionsSettings";
+import { GroupPermissionsPanel, OrgRolesPanel } from "./PermissionsSettings";
 import { usePermissions } from "./permissions";
 
 export function SettingsPage({
-  version,
-  role,
+  org,
+  isOwner = false,
   showExport = true,
   showGlobalPermissions = false,
   groupId,
 }: {
-  version: number;
-  role: AppRole;
+  org: MyOrg | null;
+  isOwner?: boolean;
   showExport?: boolean;
   showGlobalPermissions?: boolean;
   groupId?: string | null;
@@ -112,12 +112,15 @@ export function SettingsPage({
 
         {showGlobalPermissions && (
           <Card sx={{ p: 2 }}>
-            <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 1.5 }}>ロール別の権限</Typography>
-            <PermissionsMatrix />
+            <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>役職と権限</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              組織の役職を作り、できる操作を決めます。メンバーには「メンバー」タブから割り当てます。
+            </Typography>
+            <OrgRolesPanel org={org} />
           </Card>
         )}
 
-        {groupId && (canManageGroup || role === "owner") && (
+        {groupId && (canManageGroup || isOwner) && (
           <Card sx={{ p: 2 }}>
             <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 1.5 }}>メンバーの権限</Typography>
             <GroupPermissionsPanel groupId={groupId} />

@@ -147,12 +147,11 @@ describe("域の入力検証", () => {
     if (parsed.success) expect(parsed.data.labels).toEqual(["資料"]);
   });
 
-  test("グローバルロールは member / facilitator のみ", async () => {
-    const { userRoleInput } = await import("../src/worker/validation");
-    expect(userRoleInput.safeParse({ role: "facilitator" }).success).toBe(true);
-    expect(userRoleInput.safeParse({ role: "member" }).success).toBe(true);
-    expect(userRoleInput.safeParse({ role: "owner" }).success).toBe(false);
-    expect(userRoleInput.safeParse({ role: "facilitator", extra: true }).success).toBe(false);
+  test("組織作成は名前が必須で、余計なフィールドは受け付けない", async () => {
+    const { orgCreateInput } = await import("../src/worker/validation");
+    expect(orgCreateInput.safeParse({ name: "テスト組織" }).success).toBe(true);
+    expect(orgCreateInput.safeParse({ name: "" }).success).toBe(false);
+    expect(orgCreateInput.safeParse({ name: "x", extra: true }).success).toBe(false);
   });
 
   test("議事録はグループに紐付けられる", async () => {
@@ -278,17 +277,13 @@ describe("deleted user email", () => {
 });
 
 describe("permission inputs", () => {
-  test("既知の操作キーだけ受け付ける", async () => {
-    const { permissionMatrixInput } = await import("../src/worker/validation");
+  test("役職の権限は既知の操作キーだけ受け付ける", async () => {
+    const { orgRoleInput } = await import("../src/worker/validation");
     expect(
-      permissionMatrixInput.safeParse({
-        facilitator: ["task.create", "news.create"],
-        member: ["task.create"],
-      }).success,
+      orgRoleInput.safeParse({ name: "編集者", permissions: ["task.create", "news.create"] }).success,
     ).toBe(true);
-    expect(
-      permissionMatrixInput.safeParse({ facilitator: ["unknown"], member: [] }).success,
-    ).toBe(false);
+    expect(orgRoleInput.safeParse({ name: "編集者", permissions: ["unknown"] }).success).toBe(false);
+    expect(orgRoleInput.safeParse({ name: "", permissions: [] }).success).toBe(false);
   });
 
   test("グループ段階は view/edit/manage のみ", async () => {

@@ -7,7 +7,7 @@ import { labelFiles } from "../ai/labels";
 import { searchGoWithMe } from "../ai/search";
 import { getDb } from "../db/client";
 import { attachments } from "../db/schema";
-import { assignedGroupIds, canAccessGroup, parseGroupId, seesAllGroups } from "../groups";
+import { canAccessGroup, orgGroupIds, parseGroupId } from "../groups";
 import { requireUser } from "../middleware";
 import { can } from "../permissions";
 import type { App } from "../types";
@@ -30,8 +30,8 @@ async function groupFilter(
   groupId: string | null,
 ): Promise<SQL | undefined> {
   if (groupId) return eq(attachments.groupId, groupId);
-  if (seesAllGroups(user)) return undefined;
-  const ids = await assignedGroupIds(db, user.id);
+  const ids = await orgGroupIds(db, user);
+  if (ids === null) return undefined;
   return ids.length ? inArray(attachments.groupId, ids) : eq(attachments.groupId, "");
 }
 

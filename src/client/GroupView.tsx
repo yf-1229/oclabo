@@ -86,15 +86,7 @@ const TAB_ICONS: Record<TabKey, typeof DashboardOutlinedIcon> = {
   settings: SettingsOutlinedIcon,
 };
 
-type AdminUser = { id: string; name: string; email: string; role: string; status: string };
-
-/** グループ内のロール表示はアカウントのロールに統一する。 */
-const ROLE_LABELS: Record<string, string> = {
-  owner: "オーナー",
-  facilitator: "ファシリテーター",
-  member: "メンバー",
-  guest: "ゲスト",
-};
+type CandidateUser = { id: string; name: string; role: string };
 
 export function GroupView({
   groupId,
@@ -123,7 +115,8 @@ export function GroupView({
   const isOwner = role === "owner";
   const { can, canManageGroup } = usePermissions();
   const confirmDialog = useConfirm();
-  const showSettings = isOwner || canManageGroup || can("export.run");
+  const canManageGroups = isOwner || can("group.permission");
+  const showSettings = canManageGroups || canManageGroup || can("export.run");
 
   const load = useCallback(async () => {
     const cached = cacheGet<{ group: Group }>(`/groups/${groupId}`);
@@ -170,12 +163,10 @@ export function GroupView({
   const settingsItems: Array<{ value: SettingsView; label: string }> = [
     { value: "basic", label: "グループ設定" },
   ];
-  if (isOwner) {
-    settingsItems.push(
-      { value: "members", label: "メンバー" },
-      { value: "history", label: "履歴" },
-    );
+  if (isOwner || can("group.permission")) {
+    settingsItems.push({ value: "members", label: "メンバー" });
   }
+  if (isOwner) settingsItems.push({ value: "history", label: "履歴" });
 
   if (error) {
     return (
@@ -320,9 +311,9 @@ export function GroupView({
                     />
                   </Box>
                   {settingsView === "basic" && (
-                    <SettingsPage version={version} groupId={groupId} role={role} />
+                    <SettingsPage groupId={groupId} org={null} isOwner={isOwner} />
                   )}
-                  {settingsView === "members" && isOwner && (
+                  {settingsView === "members" && canManageGroups && (
                     <GroupMembersPanel
                       group={group}
                       onGroupChanged={load}
@@ -351,7 +342,7 @@ function GroupMembersPanel({
   onGroupChanged: () => Promise<void>;
 }) {
   const [members, setMembers] = useState<GroupMember[]>([]);
-  const [candidates, setCandidates] = useState<AdminUser[]>([]);
+  const [candidates, setCandidates] = useState<CandidateUser[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [addUserId, setAddUserId] = useState("");
   const [publicBusy, setPublicBusy] = useState(false);
@@ -360,10 +351,10 @@ function GroupMembersPanel({
     try {
       const [groupData, userData] = await Promise.all([
         api<{ members: GroupMember[] }>(`/groups/${groupId}`),
-        api<{ users: AdminUser[] }>("/admin/users"),
+        api<{ members: CandidateUser[] }>("/members"),
       ]);
       setMembers(groupData.members);
-      setCandidates(userData.users.filter((user) => user.status === "active" && user.role !== "guest"));
+      setCandidates(userData.members);
       setError(null);
     } catch {
       setError("メンバーを取得できませんでした");
@@ -454,7 +445,7 @@ function GroupMembersPanel({
           <MenuItem value="">選択してください</MenuItem>
           {available.map((user) => (
             <MenuItem key={user.id} value={user.id}>
-              {user.name} ({user.email})
+              {user.name} ({user.role})
             </MenuItem>
           ))}
         </TextField>
@@ -489,7 +480,7 @@ function GroupMembersPanel({
             <Chip
               size="small"
               variant="outlined"
-              label={ROLE_LABELS[member.globalRole] ?? ROLE_LABELS[member.role]}
+              label={member.role}
             />
             <IconButton aria-label="削除" onClick={() => void remove(member.userId)}>
               <DeleteOutlinedIcon fontSize="small" />

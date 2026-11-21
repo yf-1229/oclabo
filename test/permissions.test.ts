@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
-  DEFAULT_ROLE_PERMISSIONS,
+  ADMIN_ROLE_PERMISSIONS,
+  GENERAL_ROLE_PERMISSIONS,
   PERMISSION_KEYS,
-  applyOverrides,
-  diffPermissions,
+  isOrgPermission,
   levelAllows,
   resolvePermissions,
 } from "../src/shared/permissions";
@@ -21,84 +21,87 @@ describe("levelAllows", () => {
   });
 });
 
-describe("applyOverrides", () => {
-  test("allowed=false は初期値から削除する", () => {
-    const result = applyOverrides(["task.create", "task.delete"], [
-      { permission: "task.delete", allowed: false },
-    ]);
-    expect(result).toEqual(["task.create"]);
-  });
-
-  test("allowed=true は追加する", () => {
-    const result = applyOverrides(["task.create"], [
-      { permission: "task.delete", allowed: true },
-    ]);
-    expect(result).toEqual(["task.create", "task.delete"]);
-  });
-});
-
-describe("diffPermissions", () => {
-  test("初期値と同じキーは保存しない", () => {
-    expect(diffPermissions(["task.create", "task.delete"], ["task.create", "task.delete"])).toEqual(
-      [],
-    );
-  });
-
-  test("追加と削除の差分だけを返す", () => {
-    expect(diffPermissions(["task.create", "task.delete"], ["task.create"])).toEqual([
-      { permission: "task.delete", allowed: false },
-    ]);
-    expect(diffPermissions(["task.create"], ["task.create", "news.create"])).toEqual([
-      { permission: "news.create", allowed: true },
-    ]);
-  });
-});
-
 describe("resolvePermissions", () => {
   test("owner は全キー", () => {
     expect(resolvePermissions({ role: "owner" })).toEqual([...PERMISSION_KEYS]);
   });
 
+  test("所属組織が無い (guest) は権限なし", () => {
+    expect(resolvePermissions({ role: "guest" })).toEqual([]);
+    expect(resolvePermissions({ role: "guest", rolePermissions: GENERAL_ROLE_PERMISSIONS })).toEqual(
+      [],
+    );
+  });
+
+  test("Admin 役職は全キー (組織管理を含む)", () => {
+    const keys = resolvePermissions({
+      role: "guest",
+      isAdmin: true,
+      rolePermissions: ADMIN_ROLE_PERMISSIONS,
+    });
+    expect(keys).toEqual([...PERMISSION_KEYS]);
+  });
+
   test("グループなしは全体スコープだけ", () => {
-    expect(resolvePermissions({ role: "member" })).toEqual([]);
-    expect(
-      resolvePermissions({ role: "member", overrides: { member: ["news.create"] } }),
-    ).toEqual(["news.create"]);
+    expect(resolvePermissions({ role: "guest", rolePermissions: [] })).toEqual([]);
+    const keys = resolvePermissions({
+      role: "guest",
+      rolePermissions: ["task.create", "news.create", "group.permission"],
+    });
+    expect(keys).toEqual(["news.create", "group.permission"]);
   });
 
   test("view は作成できない", () => {
-    const keys = resolvePermissions({ role: "member", groupRole: "member", level: "view" });
+    const keys = resolvePermissions({
+      role: "guest",
+      rolePermissions: GENERAL_ROLE_PERMISSIONS,
+      level: "view",
+      hasGroup: true,
+    });
     expect(keys).toContain("event.attend");
     expect(keys).not.toContain("task.create");
   });
 
   test("manage は削除できるが news はできない", () => {
-    const keys = resolvePermissions({ role: "member", groupRole: "member", level: "manage" });
+    const keys = resolvePermissions({
+      role: "guest",
+      rolePermissions: GENERAL_ROLE_PERMISSIONS,
+      level: "manage",
+      hasGroup: true,
+    });
     expect(keys).toContain("task.delete");
     expect(keys).not.toContain("news.create");
   });
 
-  test("グループファシリテーターは group.permission と manage 相当", () => {
-    const keys = resolvePermissions({ role: "member", groupRole: "facilitator", level: "view" });
-    expect(keys).toContain("group.permission");
-    expect(keys).toContain("task.delete");
-  });
-
-  test("全体上限がグループ段階より狭ければ上限に従う", () => {
+  test("役職の権限がグループ段階より狭ければ役職に従う", () => {
     const keys = resolvePermissions({
-      role: "member",
-      groupRole: "member",
+      role: "guest",
+      rolePermissions: ["task.create"],
       level: "manage",
-      overrides: { member: ["task.create"] },
+      hasGroup: true,
     });
     expect(keys).toContain("task.create");
     expect(keys).not.toContain("task.delete");
   });
 
-  test("初期値は現在のメンバー挙動を維持する", () => {
-    expect(DEFAULT_ROLE_PERMISSIONS.member).toContain("task.delete");
-    expect(DEFAULT_ROLE_PERMISSIONS.member).not.toContain("news.create");
-    expect(DEFAULT_ROLE_PERMISSIONS.facilitator).toContain("news.create");
-    expect(DEFAULT_ROLE_PERMISSIONS.facilitator).not.toContain("export.run");
+  test("既定の役職は従来の facilitator / member の挙動を維持する", () => {
+    expect(GENERAL_ROLE_PERMISSIONS).toContain("task.delete");
+    expect(GENERAL_ROLE_PERMISSIONS).not.toContain("news.create");
+    expect(GENERAL_ROLE_PERMISSIONS).not.toContain("group.permission");
+    expect(ADMIN_ROLE_PERMISSIONS).toContain("news.create");
+    expect(ADMIN_ROLE_PERMISSIONS).toContain("group.permission");
+    expect(ADMIN_ROLE_PERMISSIONS).toContain("export.run");
+  });
+
+  test("組織管理権限は Admin 固定で、カスタム役職には付かない", () => {
+    expect(isOrgPermission("member.approve")).toBe(true);
+    expect(isOrgPermission("task.create")).toBe(false);
+    const keys = resolvePermissions({
+      role: "guest",
+      rolePermissions: [...ADMIN_ROLE_PERMISSIONS, "member.approve"],
+      level: "manage",
+      hasGroup: true,
+    });
+    expect(keys).not.toContain("member.approve");
   });
 });

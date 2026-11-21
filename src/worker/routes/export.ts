@@ -11,7 +11,7 @@ import {
   user,
 } from "../db/schema";
 import { buildMarkdown, type ExportBundle } from "../export";
-import { assignedGroupIds, seesAllGroups, visibleMemberIds } from "../groups";
+import { orgGroupIds, visibleMemberIds } from "../groups";
 import { requireUser } from "../middleware";
 import { can } from "../permissions";
 import type { App } from "../types";
@@ -35,7 +35,7 @@ exportRoutes.post("/", async (c) => {
   if (!(await can(db, current, groupId, "export.run"))) {
     return c.json({ error: "forbidden" }, 403);
   }
-  const memberGroupIds = seesAllGroups(current) ? null : await assignedGroupIds(db, current.id);
+  const memberGroupIds = await orgGroupIds(db, current);
   const visibleUserIds = await visibleMemberIds(db, current);
   const visibleUsers = visibleUserIds ? new Set(visibleUserIds) : null;
   const members = Object.fromEntries(

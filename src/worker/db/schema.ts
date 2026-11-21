@@ -15,9 +15,9 @@ export const user = sqliteTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
   image: text("image"),
-  role: text("role", { enum: ["owner", "facilitator", "member", "guest"] })
+  role: text("role", { enum: ["owner", "guest"] })
     .notNull()
-    .default("member"),
+    .default("guest"),
   status: text("status", { enum: ["pending", "active", "suspended"] })
     .notNull()
     .default("pending"),
@@ -390,6 +390,8 @@ export const taskAssignees = sqliteTable(
 
 export const groups = sqliteTable("groups", {
   id: text("id").primaryKey(),
+  /** 所属組織。移行前のグループは既定組織に寄せる (v1 は組織単位で分離)。 */
+  orgId: text("org_id").references(() => organizations.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   description: text("description"),
   position: integer("position").notNull().default(0),
@@ -413,6 +415,7 @@ export const groupMemberLevels = sqliteTable(
   (table) => [primaryKey({ columns: [table.groupId, table.userId] })],
 );
 
+/** グループの所属だけを持つ。役職は組織の organization_roles に統一した。 */
 export const groupMembers = sqliteTable(
   "group_members",
   {
@@ -422,13 +425,13 @@ export const groupMembers = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["member", "facilitator"] }).notNull().default("member"),
   },
   (table) => [primaryKey({ columns: [table.groupId, table.userId] })],
 );
 
 export const news = sqliteTable("news", {
   id: text("id").primaryKey(),
+  orgId: text("org_id").references(() => organizations.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   body: text("body").notNull().default(""),
   createdBy: text("created_by")
@@ -439,12 +442,61 @@ export const news = sqliteTable("news", {
   deletedAt: integer("deleted_at", { mode: "timestamp" }),
 });
 
-export const rolePermissions = sqliteTable(
-  "role_permissions",
+/** 組織 (テナント)。v1 は 1 ユーザー 1 組織だが、スキーマは複数参加を許す。 */
+export const organizations = sqliteTable("organizations", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  /** 招待コード。推測困難な 10 桁。 */
+  inviteCode: text("invite_code").notNull().unique(),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => user.id),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** 組織ごとの役職。Admin は is_admin=1 で削除不可・組織管理権限を持つ。 */
+export const organizationRoles = sqliteTable(
+  "organization_roles",
   {
-    role: text("role").notNull(),
-    permission: text("permission").notNull(),
-    allowed: integer("allowed", { mode: "boolean" }).notNull().default(false),
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** PERMISSION_KEYS の配列 (JSON)。 */
+    permissions: text("permissions").notNull().default("[]"),
+    position: integer("position").notNull().default(0),
+    isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   },
-  (table) => [primaryKey({ columns: [table.role, table.permission] })],
+  (table) => [
+    uniqueIndex("organization_roles_org_name_idx").on(table.orgId, table.name),
+    index("organization_roles_org_idx").on(table.orgId),
+  ],
+);
+
+/** 組織への所属。Admin が承認するまで pending。 */
+export const organizationMembers = sqliteTable(
+  "organization_members",
+  {
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    roleId: text("role_id").references(() => organizationRoles.id, { onDelete: "set null" }),
+    status: text("status", { enum: ["pending", "active", "suspended"] })
+      .notNull()
+      .default("pending"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.userId] }),
+    index("organization_members_user_idx").on(table.userId),
+  ],
 );

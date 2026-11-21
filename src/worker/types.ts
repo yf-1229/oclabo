@@ -30,6 +30,8 @@ export type Bindings = {
 
 export type Variables = {
   user: import("../shared/tasks").SessionUser;
+  /** 有効な所属組織。owner が組織に属していない場合や未所属は null。 */
+  membership: import("./orgs").MembershipContext | null;
 };
 
 export type App = {

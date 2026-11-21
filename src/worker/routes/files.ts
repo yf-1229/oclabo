@@ -8,11 +8,10 @@ import { extractBody } from "../files/extract";
 import { suggestLabels } from "../files/labels";
 import { isExecutable, sniffType } from "../files/sniff";
 import {
-  assignedGroupIds,
   canAccessGroup,
   parseGroupId,
   scrubUserId,
-  seesAllGroups,
+  orgGroupIds,
   visibleUserIdSet,
 } from "../groups";
 import { requireUser } from "../middleware";
@@ -86,9 +85,11 @@ fileRoutes.get("/", async (c) => {
       return c.json({ error: "forbidden" }, 403);
     }
     group = eq(attachments.groupId, groupId);
-  } else if (!seesAllGroups(c.get("user"))) {
-    const ids = await assignedGroupIds(db, c.get("user").id);
-    group = ids.length ? inArray(attachments.groupId, ids) : eq(attachments.groupId, "");
+  } else {
+    const ids = await orgGroupIds(db, c.get("user"));
+    if (ids !== null) {
+      group = ids.length ? inArray(attachments.groupId, ids) : eq(attachments.groupId, "");
+    }
   }
 
   const filters = [isNull(attachments.deletedAt)];

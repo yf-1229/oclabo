@@ -27,7 +27,7 @@ import {
 import type { SessionUser } from "../../shared/tasks";
 import { getDb } from "../db/client";
 import { attachments, fileChunks, searchCache } from "../db/schema";
-import { assignedGroupIds, canAccessGroup, seesAllGroups } from "../groups";
+import { canAccessGroup, orgGroupIds } from "../groups";
 import type { Bindings } from "../types";
 import { scoreChunksWithClef, type ClefChunkScore } from "./clef";
 
@@ -189,7 +189,7 @@ export async function searchGoWithMe(
     throw new Error("forbidden");
   }
 
-  const groupIds = seesAllGroups(user) ? null : await assignedGroupIds(db, user.id);
+  const groupIds = await orgGroupIds(db, user);
   const scope = input.groupId ?? (groupIds === null ? "all" : [...groupIds].sort().join(","));
   const key = await cacheKey(
     input.query,

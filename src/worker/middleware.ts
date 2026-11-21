@@ -3,29 +3,56 @@ import { createMiddleware } from "hono/factory";
 import { getAuth } from "./auth";
 import { getDb } from "./db/client";
 import { user, userApiTokens } from "./db/schema";
+import { activeMembership } from "./orgs";
 import { hashApiToken, isApiTokenFormat } from "./tokens";
 import type { App } from "./types";
 
+/** セッションだけを見る。オンボーディング前のユーザーも通す。 */
 export const requireSession = createMiddleware<App>(async (c, next) => {
   const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!session) return c.json({ error: "unauthorized" }, 401);
 
   c.set("user", session.user as unknown as App["Variables"]["user"]);
+  c.set("membership", null);
   await next();
 });
 
+/**
+ * メール確認済みのセッション。オンボーディング (組織の作成・参加) は
+ * 組織に属する前でも呼べる必要があるため、membership は要求しない。
+ */
+export const requireVerified = createMiddleware<App>(async (c, next) => {
+  const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  if (!session) return c.json({ error: "unauthorized" }, 401);
+
+  const current = session.user as unknown as App["Variables"]["user"];
+  if (!current.emailVerified) return c.json({ error: "email_unverified" }, 403);
+  if (current.status === "suspended") return c.json({ error: "suspended" }, 403);
+
+  c.set("user", current);
+  c.set("membership", null);
+  await next();
+});
+
+/**
+ * アプリのデータ API を通す。メール確認済みかつ有効な所属組織 (または owner) が条件。
+ * アカウントの status=pending は「組織の承認待ち」を意味するようになったため、
+ * ここでは suspended だけを拒否する。
+ */
 export const requireUser = createMiddleware<App>(async (c, next) => {
   const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!session) return c.json({ error: "unauthorized" }, 401);
 
-  const user = session.user as unknown as App["Variables"]["user"];
-  if (!user.emailVerified) return c.json({ error: "email_unverified" }, 403);
-  if (user.role === "guest") return c.json({ error: "forbidden" }, 403);
-  if (user.status !== "active") {
-    return c.json({ error: user.status === "suspended" ? "suspended" : "pending" }, 403);
-  }
+  const current = session.user as unknown as App["Variables"]["user"];
+  if (!current.emailVerified) return c.json({ error: "email_unverified" }, 403);
+  if (current.status === "suspended") return c.json({ error: "suspended" }, 403);
 
-  c.set("user", user);
+  const db = getDb(c.env.DB);
+  const membership = await activeMembership(db, current.id);
+  if (!membership && current.role !== "owner") return c.json({ error: "onboarding_required" }, 403);
+
+  c.set("user", current);
+  c.set("membership", membership);
   await next();
 });
 
@@ -56,11 +83,12 @@ export const requireApiToken = createMiddleware<App>(async (c, next) => {
   if (!row) return c.json({ error: "unauthorized" }, 401);
 
   const [account] = await db.select().from(user).where(eq(user.id, row.userId)).limit(1);
-  if (!account || !account.emailVerified || account.role === "guest") {
+  if (!account || !account.emailVerified || account.status === "suspended") {
     return c.json({ error: "forbidden" }, 403);
   }
-  if (account.status !== "active") {
-    return c.json({ error: account.status === "suspended" ? "suspended" : "pending" }, 403);
+  const membership = await activeMembership(db, account.id);
+  if (!membership && account.role !== "owner") {
+    return c.json({ error: "onboarding_required" }, 403);
   }
 
   // last_used_at の更新は頻発させない (1 分以内はスキップ)。
@@ -81,5 +109,6 @@ export const requireApiToken = createMiddleware<App>(async (c, next) => {
     emailVerified: account.emailVerified,
     aiEnabled: account.aiEnabled,
   });
+  c.set("membership", membership);
   await next();
 });

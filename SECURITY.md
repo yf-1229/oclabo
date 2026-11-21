@@ -111,3 +111,26 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
   を監視すること。
 - 公開グループ (`isPublic`) の所属者データ・アンケート CSV は全アクティブメンバーが取得できる仕様のまま。
   回答者の生データを扱うなら要件レビューを推奨。
+
+## マルチテナント化のレビュー (2026-11-21)
+
+組織 (`organizations`) 単位でデータを分離し、権限を組織の役職に移した。実測はローカル dev サーバー。
+
+| # | 重大度 | 問題 | 対応 |
+|---|---|---|---|
+| 1 | 高 | 招待コードで参加した人の役職が Admin になっていた (「一般」役職の取得が position 順の先頭 = Admin を返していた) | `generalRoleOf` を `is_admin = 0` で絞る。参加時は「一般」で `pending` |
+| 2 | 中 | `/api/orgs/me` が参加待ちのメンバーにも招待コードを返していた | 招待コードは `status=active` かつ Admin のときだけ返す |
+| 3 | 中 | `POST /api/groups/:id/members` が他組織のユーザーを追加できた (直接アクセスは `groupInOrg` で塞がれていたが、行と監査が残る) | 追加先は同じ組織の active メンバーに限定 |
+| 4 | 中 | `group_member_levels` に行が無いメンバーの段階が「管理可」で、画面表示 (編集可) と食い違っていた | 既定を `edit` に統一 |
+| 5 | 低 | 新規登録ユーザーの既定 role が `member` (廃止した値) だった | `guest` に変更 (作成フックでも `guest`/`pending`) |
+| 6 | 低 | 新規インストールで 0011 が作る空の `g1` が組織に属さず残った | 0027 でユーザーが 1 人もいない場合に片付ける |
+| 7 | 低 | 組織の「全体」グループに誰も入っておらず、承認直後のメンバーにグループが 1 つも見えなかった | 「全体」を `is_public = 1` で作成し、既存の `g1` も公開に寄せる |
+
+### 実測 (2026-11-21, ローカル)
+
+- 新規 DB: 組織作成 → グループは「全体」のみ (旧 `g1` は残らない)。お知らせ投稿は 201。
+- 参加 (招待コード) → `pending`、役職は「一般」、招待コードは返らない。データ API は 403 `onboarding_required`。
+- 承認後: `/api/me` は `active` + 「一般」、`/api/permissions` は 13 キー (`task.create` など)、`/api/permissions?groupId=` は `level=edit`。
+- 別組織のユーザー: 他組織のグループ詳細 404、`/api/tasks?groupId=` 403、`/api/members?groupId=` 403、`/api/organizations/:id` 404、お知らせ 0 件。他組織ユーザーのグループ追加は 400 `invalid_user`。
+- 権限: `task.delete` を持たない「一般」は DELETE で 403。owner は所有者として全キー。
+- `npm run typecheck` / `npm test` / `npm run build` はすべて成功。

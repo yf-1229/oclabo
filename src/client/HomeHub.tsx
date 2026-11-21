@@ -14,6 +14,7 @@ import {
   type Task,
 } from "../shared/tasks";
 import type { Group } from "../shared/domain";
+import type { MyOrg } from "../shared/orgs";
 import { formatDueWithWeekday, isOverdue } from "../shared/time";
 import { api, cacheGet } from "./api";
 import { LabelChips } from "./Labels";
@@ -23,41 +24,48 @@ import { NewsSection } from "./sections/NewsSection";
 import { IntegrationsPage } from "./IntegrationsPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 import { navigate } from "./router";
+import { usePermissions } from "./permissions";
 import { SettingsPage } from "./SettingsPage";
 import { VerticalNav } from "./VerticalNav";
 
 type TabKey = "home" | "groups" | "members" | "personal" | "integrations" | "settings";
 
-const TABS: Array<{ key: TabKey; label: string; icon: typeof HomeOutlinedIcon; ownerOnly?: boolean }> = [
+const TABS: Array<{ key: TabKey; label: string; icon: typeof HomeOutlinedIcon }> = [
   { key: "home", label: "ホーム", icon: HomeOutlinedIcon },
   { key: "groups", label: "グループ", icon: GroupsOutlinedIcon },
-  { key: "members", label: "メンバー", icon: PeopleOutlinedIcon, ownerOnly: true },
+  { key: "members", label: "メンバー", icon: PeopleOutlinedIcon },
   { key: "personal", label: "マイ設定", icon: SettingsOutlinedIcon },
   { key: "integrations", label: "連携", icon: ExtensionOutlinedIcon },
-  { key: "settings", label: "全体設定", icon: SettingsOutlinedIcon, ownerOnly: true },
+  { key: "settings", label: "組織設定", icon: SettingsOutlinedIcon },
 ];
 
 /** ログイン後のホーム。サイドバーで ホーム(タスク+お知らせ) / グループ / メンバー / マイ設定 / 全体設定 を切り替える。 */
 export function HomeHub({
   user,
+  org,
   version,
   onUserChanged,
 }: {
   user: SessionUser;
+  org: MyOrg | null;
   version: number;
   onUserChanged: (user: SessionUser) => void;
 }) {
+  const { can } = usePermissions();
+  const isOwner = user.role === "owner";
+  const isAdmin = isOwner || !!org?.membership.isAdmin || can("role.manage") || can("member.approve");
+  const canManageGroups = isOwner || can("group.permission");
+  const canOpenSettings = canManageGroups || can("export.run") || can("org.manage") || can("role.manage");
+
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // 連携コールバックなど URL (?tab=xxx) で特定タブを開けるようにする
   const [tab, setTab] = useState<TabKey>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    const valid = new Set<string>(
-      user.role === "owner"
-        ? ["home", "groups", "members", "personal", "integrations", "settings"]
-        : ["home", "groups", "personal", "integrations"],
-    );
+    const valid = new Set<string>(["home", "groups", "personal", "integrations"]);
+    if (isAdmin) valid.add("members");
+    if (canOpenSettings) valid.add("settings");
     return valid.has(requested ?? "") ? (requested as TabKey) : "home";
   });
 
@@ -89,7 +97,11 @@ export function HomeHub({
     void load();
   }, [load, version]);
 
-  const tabs = TABS.filter((item) => !item.ownerOnly || user.role === "owner");
+  const tabs = TABS.filter((item) => {
+    if (item.key === "members") return isAdmin;
+    if (item.key === "settings") return canOpenSettings;
+    return true;
+  });
 
   return (
     <Box sx={{ display: { xs: "block", md: "flex" }, gap: 4, alignItems: "flex-start" }}>
@@ -148,18 +160,20 @@ export function HomeHub({
         )}
 
         {tab === "home" && <HomeDashboard user={user} tasks={tasks} loading={tasksLoading} onOpenGroups={() => setTab("groups")} />}
-        {tab === "groups" && <GroupSection role={user.role} />}
-        {tab === "members" && <MemberSection currentUserId={user.id} />}
+        {tab === "groups" && <GroupSection />}
+        {tab === "members" && (
+          <MemberSection currentUserId={user.id} org={org} isOwner={isOwner} />
+        )}
         {tab === "personal" && (
           <PersonalSettingsPage user={user} onUserChanged={onUserChanged} />
         )}
         {tab === "integrations" && <IntegrationsPage version={version} />}
         {tab === "settings" && (
           <SettingsPage
-            version={version}
-            role={user.role}
+            org={org}
+            isOwner={isOwner}
             showExport={false}
-            showGlobalPermissions={user.role === "owner"}
+            showGlobalPermissions={isAdmin}
           />
         )}
         </Box>

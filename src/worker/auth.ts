@@ -136,7 +136,7 @@ function build(env: Bindings) {
     },
     user: {
       additionalFields: {
-        role: { type: "string", required: false, defaultValue: "member", input: false },
+        role: { type: "string", required: false, defaultValue: "guest", input: false },
         status: { type: "string", required: false, defaultValue: "pending", input: false },
         aiEnabled: { type: "boolean", required: false, defaultValue: true, input: false },
       },

@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { useColorScheme } from "@mui/material/styles";
 import { useCallback, useEffect, useState } from "react";
+import type { MyOrg } from "../shared/orgs";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError, clearCache } from "./api";
 import { authClient } from "./auth-client";
@@ -27,6 +28,7 @@ import { HomePage } from "./HomePage";
 import { Loading, LoadingBar } from "./Loading";
 import { LegalPage } from "./LegalPage";
 import { NotificationsDrawer } from "./NotificationsDrawer";
+import { OnboardingPage } from "./OnboardingPage";
 import { PermissionsProvider } from "./permissions";
 import { PreviewPage } from "./PreviewPage";
 import { navigate, parseRoute, usePathname } from "./router";
@@ -34,11 +36,13 @@ import { StatusPage } from "./StatusPage";
 import { Sunameri } from "./Sunameri";
 import { useRealtime } from "./useRealtime";
 
+type MeResponse = { user: SessionUser; org: MyOrg | null; preview?: boolean };
+
 type State =
   | { kind: "loading" }
   | { kind: "anon" }
   | { kind: "error" }
-  | { kind: "user"; user: SessionUser };
+  | { kind: "user"; user: SessionUser; org: MyOrg | null; preview: boolean };
 
 export function App() {
   const pathname = usePathname();
@@ -50,8 +54,8 @@ export function App() {
 
   const load = useCallback(async () => {
     try {
-      const { user } = await api<{ user: SessionUser }>("/me");
-      setState({ kind: "user", user });
+      const { user, org, preview } = await api<MeResponse>("/me");
+      setState({ kind: "user", user, org, preview: !!preview });
     } catch (error) {
       setState(error instanceof ApiError && error.status === 401 ? { kind: "anon" } : { kind: "error" });
     }
@@ -71,8 +75,15 @@ export function App() {
   }, []);
 
   const user = state.kind === "user" ? state.user : null;
-  const isGuest = user?.role === "guest";
-  const authenticated = !!user && !isGuest && user.emailVerified && user.status === "active";
+  const org = state.kind === "user" ? state.org : null;
+  // 組織に所属していない共有ゲストはプレビュー専用。
+  const preview = state.kind === "user" && state.preview;
+  const authenticated =
+    !!user &&
+    !preview &&
+    user.emailVerified &&
+    user.status !== "suspended" &&
+    (user.role === "owner" || org?.membership.status === "active");
 
   useEffect(() => {
     if (authenticated) void refreshUnread();
@@ -80,17 +91,12 @@ export function App() {
 
   useRealtime(() => setVersion((value) => value + 1), authenticated);
 
-  // 承認済みのゲストは /preview 以外を表示できない。未承認は待機画面のまま。
+  // プレビュー専用のゲストは /preview 以外を表示できない。
   useEffect(() => {
-    if (
-      state.kind === "user" &&
-      state.user.role === "guest" &&
-      state.user.status === "active" &&
-      route.name !== "preview"
-    ) {
+    if (preview && route.name !== "preview") {
       navigate("/preview");
     }
-  }, [state, route.name]);
+  }, [preview, route.name]);
 
   // 未ログインは概要とプレビュー以外にアクセスできない。/home などは /login へ。
   useEffect(() => {
@@ -146,12 +152,17 @@ export function App() {
   }
 
   const currentUser = state.user;
-  if (!currentUser.emailVerified || currentUser.status !== "active") {
+  if (!currentUser.emailVerified || currentUser.status === "suspended") {
     return <StatusPage user={currentUser} onLogout={logout} onRefresh={load} />;
   }
 
-  if (isGuest) {
+  if (preview) {
     return <PreviewPage onLogout={logout} />;
+  }
+
+  // 所属組織が無い / 承認待ち / 停止中はオンボーディング画面。
+  if (currentUser.role !== "owner" && (!org || org.membership.status !== "active")) {
+    return <OnboardingPage user={currentUser} org={org} onChanged={load} onLogout={logout} />;
   }
 
   // ログイン状態に関係なく、規約・ポリシー・ライセンスは専用ページで表示する。
@@ -162,6 +173,7 @@ export function App() {
   return (
     <AppShell
       user={currentUser}
+      org={org}
       route={route}
       version={version}
       unread={unread}
@@ -170,7 +182,7 @@ export function App() {
       onCloseNotifications={() => setNotificationsOpen(false)}
       onChanged={() => setVersion((value) => value + 1)}
       onUnreadChange={() => void refreshUnread()}
-      onUserChanged={(next) => setState({ kind: "user", user: next })}
+      onUserChanged={(next) => setState((current) => (current.kind === "user" ? { ...current, user: next } : current))}
       onLogout={logout}
     />
   );
@@ -178,6 +190,7 @@ export function App() {
 
 function AppShell({
   user,
+  org,
   route,
   version,
   unread,
@@ -190,6 +203,7 @@ function AppShell({
   onLogout,
 }: {
   user: SessionUser;
+  org: MyOrg | null;
   route: ReturnType<typeof parseRoute>;
   version: number;
   unread: number;
@@ -236,7 +250,7 @@ function AppShell({
       );
       break;
     default:
-      content = <HomeHub user={user} version={version} onUserChanged={onUserChanged} />;
+      content = <HomeHub user={user} org={org} version={version} onUserChanged={onUserChanged} />;
   }
 
   return (

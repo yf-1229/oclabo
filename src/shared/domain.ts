@@ -1,5 +1,5 @@
 import type { ColumnLabel } from "./labels";
-import type { TaskStatus } from "./tasks";
+import type { AssigneeSelector, TaskStatus } from "./tasks";
 
 export const ATTENDANCE_STATUSES = ["yes", "no", "maybe"] as const;
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
@@ -33,6 +33,9 @@ export const AUDIT_LOG_ENTITY_TYPES = [
   "groupMember",
   "permission",
   "apiToken",
+  "organization",
+  "organizationMember",
+  "organizationRole",
 ] as const;
 export type AuditLogEntityType = (typeof AUDIT_LOG_ENTITY_TYPES)[number];
 
@@ -155,7 +158,10 @@ export type AuditLog = {
 export type MemberSummary = {
   id: string;
   name: string;
-  role: "owner" | "facilitator" | "member";
+  /** 表示用のロール名 (オーナー / Admin / 組織の役職名)。 */
+  role: string;
+  /** 担当者ワイルドカードの展開結果。role が自由記述になったため別に持つ。 */
+  selectors: AssigneeSelector[];
 };
 
 export type Group = {
@@ -171,9 +177,8 @@ export type GroupMember = {
   userId: string;
   name: string;
   email: string;
-  role: "member" | "facilitator";
-  /** アカウントのロール。グループ内の表示名はこれに統一する。 */
-  globalRole: "owner" | "facilitator" | "member" | "guest";
+  /** 表示用のロール名 (オーナー / Admin / 組織の役職名)。 */
+  role: string;
 };
 
 export type News = {

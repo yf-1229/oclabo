@@ -3,11 +3,10 @@ import { Hono } from "hono";
 import { getDb } from "../db/client";
 import { minutes, events } from "../db/schema";
 import {
-  assignedGroupIds,
   canAccessGroup,
   parseGroupId,
   scrubUserId,
-  seesAllGroups,
+  orgGroupIds,
   visibleUserIdSet,
 } from "../groups";
 import { requireUser } from "../middleware";
@@ -29,8 +28,8 @@ async function minuteGroupCondition(
     if (!(await canAccessGroup(db, current, groupId))) return null;
     return eq(minutes.groupId, groupId);
   }
-  if (seesAllGroups(current)) return undefined;
-  const ids = await assignedGroupIds(db, current.id);
+  const ids = await orgGroupIds(db, current);
+  if (ids === null) return undefined;
   return ids.length ? inArray(minutes.groupId, ids) : eq(minutes.groupId, "");
 }
 
