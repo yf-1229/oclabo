@@ -24,6 +24,10 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 - データの分離は `groups.org_id` / `news.org_id`。グループに紐づくコンテンツは親グループの組織に従う (`orgGroupIds` / `canAccessGroup`)。別組織のグループには触れない。
 - owner (運営) は全組織のデータと履歴にアクセスできるが、メンバー一覧には出さない (`includesOwner`)。
 - `OWNER_EMAIL` のアカウントだけ作成時に `owner`/`active`。未設定だとオーナーが作れない。
+- 退出・削除: `DELETE /api/orgs/me/membership` (最後の Admin は 400 `last_admin`)、
+  `DELETE /api/orgs/:id` (メンバーが自分だけの Admin と owner だけ。残っていれば 400 `org_not_empty`)。
+  better-auth のレート制限は `advanced.ipAddress.ipAddressHeaders` で `cf-connecting-ip` を見る。
+  未設定だと全ユーザーが 1 バケットを共有し、OTP 送信 5 回/5 分を奪い合って実質ログイン不能になる。
 - `.dev.vars` は gitignore。`BETTER_AUTH_URL` は `.dev.vars` が `wrangler.jsonc` の `vars` を上書きする。
 - 権限は `src/shared/permissions.ts` が正。mutation を追加したら `can()` を呼ぶ。`group_id` はアプリ層で必須。実効権限 = 役職の権限 ∩ グループ段階 (`group_member_levels`、行が無ければ `edit`)。`member.approve` / `member.suspend` / `role.manage` / `org.manage` は Admin 固定でカスタム役職には渡さない。mutation を追加したら `recordAudit` + `broadcast` も呼ぶ。
 - タスクの担当者は `task_assignees`。`tasks.assignee_id` は旧列。期限は JST の `YYYY-MM-DDTHH:mm`。
