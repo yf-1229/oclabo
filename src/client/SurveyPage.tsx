@@ -199,7 +199,10 @@ export function SurveyPage({
   async function downloadOriginal(survey: Survey) {
     try {
       const detail = await fetchSurveyDetail(survey.id);
-      const url = URL.createObjectURL(new Blob([detail.csv], { type: "text/csv" }));
+      // Excel (日本語) でそのまま開けるように BOM を付ける。再取り込み時は BOM を捨てる。
+      const url = URL.createObjectURL(
+        new Blob([`\uFEFF${detail.csv}`], { type: "text/csv;charset=utf-8" }),
+      );
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = survey.fileName || `${survey.title}.csv`;

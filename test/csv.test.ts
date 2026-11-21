@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   aggregate,
+  detectSeparator,
   decodeSurveyBytes,
   applyFilters,
   parseCsv,
@@ -168,5 +169,155 @@ describe("TSV とデコード", () => {
   test("decodeSurveyBytes: タブ優先の判定", () => {
     const bytes = new TextEncoder().encode("名前\t\t回答\n太郎\t\tはい");
     expect(decodeSurveyBytes(bytes.buffer).separator).toBe("\t");
+  });
+});
+
+describe("BOM と区切り文字のゆらぎ", () => {
+  test("UTF-8 BOM が付いていても列名がずれない", () => {
+    const parsed = parseSurveyCsv("\uFEFF名前,回答\n太郎,はい");
+    expect(parsed!.columns).toEqual(["名前", "回答"]);
+    expect(parsed!.rows).toEqual([["太郎", "はい"]]);
+  });
+
+  test("sep= のヒント行を読み飛ばして区切り文字を決める", () => {
+    const parsed = parseSurveyCsv("sep=;\r\n名前;回答\r\n太郎;はい");
+    expect(parsed!.columns).toEqual(["名前", "回答"]);
+    expect(parsed!.rows).toEqual([["太郎", "はい"]]);
+  });
+
+  test("区切り文字を省略するとタブ区切りを自動判定する (取り込み後の再読込)", () => {
+    const parsed = parseSurveyCsv("性別\t満足度\n男性\t4\n女性\t5");
+    expect(parsed!.columns).toEqual(["性別", "満足度"]);
+    expect(parsed!.rows).toHaveLength(2);
+  });
+
+  test("クォート内の区切り文字では判定が揺れない", () => {
+    expect(detectSeparator('"a,b",c\n1,2')).toBe(",");
+    expect(detectSeparator('"a\tb"\tc')).toBe("\t");
+  });
+
+  test("decodeSurveyBytes は BOM とヒント行を落とす", () => {
+    // `sep=,` + 改行 + データ (BOM 付き UTF-8)
+    const utf8 = new TextEncoder().encode("\uFEFFsep=,\n名前,回答\n太郎,はい");
+    const decoded = decodeSurveyBytes(utf8.buffer as ArrayBuffer);
+    expect(decoded.separator).toBe(",");
+    expect(decoded.text.startsWith("名前")).toBe(true);
+  });
+
+  test("decodeSurveyBytes: Excel の UTF-16LE (BOM 付き) を読む", () => {
+    const text = "名前\t回答\r\n太郎\tはい";
+    const bytes = new Uint8Array(2 + text.length * 2);
+    bytes[0] = 0xff;
+    bytes[1] = 0xfe;
+    for (let i = 0; i < text.length; i += 1) {
+      bytes[2 + i * 2] = text.charCodeAt(i) & 0xff;
+      bytes[3 + i * 2] = text.charCodeAt(i) >> 8;
+    }
+    const decoded = decodeSurveyBytes(bytes.buffer);
+    expect(decoded.separator).toBe("\t");
+    expect(decoded.text.startsWith("名前")).toBe(true);
+  });
+});
+
+describe("parseCsv の壊れた入力", () => {
+  test("フィールド途中のクォートは文字として残す", () => {
+    expect(parseCsv('a,b\n1,3"')).toEqual([
+      ["a", "b"],
+      ["1", '3"'],
+    ]);
+  });
+
+  test("閉じられないクォートがあるファイルは取り込まない", () => {
+    expect(parseSurveyCsv('a,b\n"x,y\n')).toBeNull();
+    expect(parseCsv('a,b\n"x,y\n')).toEqual([
+      ["a", "b"],
+      ["x,y\n"],
+    ]);
+  });
+});
+
+describe("列名の一意性", () => {
+  test("接尾辞つきの列名と衝突しても一意にする", () => {
+    const parsed = parseSurveyCsv("A,A,A (2)\n1,2,3");
+    expect(parsed!.columns).toEqual(["A", "A (2)", "A (2) (2)"]);
+    expect(new Set(parsed!.columns).size).toBe(3);
+  });
+
+  test("空の列名は 列N になり、重複しない", () => {
+    const parsed = parseSurveyCsv(",,\n1,2,3");
+    expect(parsed!.columns).toEqual(["列1", "列2", "列3"]);
+  });
+});
+
+describe("数値の解釈", () => {
+  const columns = ["項目", "金額"];
+  const rows = [
+    ["A", "1,000"],
+    ["A", "¥2,000"],
+    ["A", "３０００円"],
+    ["A", "(1,000)"],
+    ["A", "50%"],
+    ["A", "未回答"],
+    ["A", "−500"],
+  ];
+
+  test("円・全角数字・会計式の負数を数値として合計する", () => {
+    const result = aggregate(rows, columns, {
+      groupBy: ["項目"],
+      metrics: [{ column: "金額", kind: "sum" }],
+    });
+    expect(result.rows[0]).toEqual(["A", "7", "4550"]);
+  });
+
+  test("数値が無い列の平均・最小・最大は空セル", () => {
+    const result = aggregate([["A", "あり"], ["A", "なし"]], columns, {
+      groupBy: ["項目"],
+      metrics: [
+        { column: "金額", kind: "avg" },
+        { column: "金額", kind: "min" },
+        { column: "金額", kind: "max" },
+        { column: "金額", kind: "sum" },
+      ],
+    });
+    expect(result.rows[0]).toEqual(["A", "2", "", "", "", "0"]);
+  });
+
+  test("ユニーク数は空セルを数えない", () => {
+    const result = aggregate(
+      [
+        ["A", ""],
+        ["A", ""],
+      ],
+      columns,
+      { groupBy: ["項目"], metrics: [{ column: "金額", kind: "distinct" }] },
+    );
+    expect(result.rows[0]).toEqual(["A", "2", "0"]);
+  });
+});
+
+describe("aggregate の列ずれ", () => {
+  test("存在しない列を指定してもヘッダーと行の幅が一致する", () => {
+    const result = aggregate([["A", "1"]], ["項目", "値"], {
+      groupBy: ["無い列", "項目"],
+      metrics: [
+        { column: "値", kind: "sum" },
+        { column: "無い列", kind: "sum" },
+      ],
+    });
+    expect(result.header).toEqual(["項目", "件数", "値 (合計)"]);
+    expect(result.rows).toEqual([["A", "1", "1"]]);
+    for (const row of result.rows) expect(row).toHaveLength(result.header.length);
+  });
+
+  test("同じ列の重複指定は 1 回だけ集計する", () => {
+    const result = aggregate([["A", "2"]], ["項目", "値"], {
+      groupBy: ["項目", "項目"],
+      metrics: [
+        { column: "値", kind: "sum" },
+        { column: "値", kind: "sum" },
+      ],
+    });
+    expect(result.header).toEqual(["項目", "件数", "値 (合計)"]);
+    expect(result.rows).toEqual([["A", "1", "2"]]);
   });
 });

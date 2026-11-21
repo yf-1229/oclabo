@@ -179,7 +179,7 @@ surveyRoutes.post("/", async (c) => {
   if (!parsed) return c.json({ error: "invalid_csv" }, 400);
   const labels = inferColumnLabels(parsed.columns, parsed.rows);
 
-  const title = String(form?.get("title") ?? file.name.replace(/\.csv$/i, ""))
+  const title = String(form?.get("title") ?? file.name.replace(/\.(csv|tsv)$/i, ""))
     .trim()
     .slice(0, MAX_SURVEY_TITLE_CHARS);
 
