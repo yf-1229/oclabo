@@ -18,6 +18,11 @@ describe("toDate / toNumber", () => {
     expect(toDate("2024/1/5 10:00")).toBe(Date.UTC(2024, 0, 5));
     expect(toDate("2024年1月15日")).toBe(Date.UTC(2024, 0, 15));
     expect(toDate("月曜日")).toBeNull();
+    // 存在しない日付は繰り上げず、日付として扱わない (集計の月がずれない)
+    expect(toDate("2026-02-30")).toBeNull();
+    expect(toDate("2025-04-31")).toBeNull();
+    expect(toDate("2023-02-29")).toBeNull();
+    expect(toDate("2024-02-29")).toBe(Date.UTC(2024, 1, 29));
   });
 
   test("数値の正規化", () => {
@@ -180,6 +185,18 @@ describe("toNumber (集計と同じ解釈)", () => {
 
   test("数値でない値は null", () => {
     expect(toNumber("未回答")).toBeNull();
+    // 全角の小数点・記号、見えない文字
+    expect(toNumber("１２．５")).toBe(12.5);
+    expect(toNumber("－５００")).toBe(-500);
+    expect(toNumber("1\u200b000")).toBe(1000);
+    expect(toNumber("１，２３４")).toBe(1234);
+    // 桁区切りとして筋が通らないカンマは数値にしない (複数選択の回答など)
+    expect(toNumber("1,2,3")).toBeNull();
+    expect(toNumber("1,23")).toBeNull();
+    // 16 進・2 進は数値ではなく ID のことが多い
+    expect(toNumber("0x10")).toBeNull();
+    expect(toNumber("0b11")).toBeNull();
+    expect(toNumber("0")).toBe(0);
     expect(toNumber("")).toBeNull();
     expect(toNumber("-")).toBeNull();
   });

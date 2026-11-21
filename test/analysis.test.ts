@@ -63,6 +63,20 @@ describe("numericSummary", () => {
     expect(summary.max).toBe(600);
     expect(summary.median).toBe(30);
   });
+
+  test("偶数個の中央値は真ん中 2 つの平均", () => {
+    const even = [["1"], ["2"], ["3"], ["4"]];
+    expect(numericSummary(even, 0).summary.median).toBe(2.5);
+  });
+
+  test("ビンの数が変でも壊れない", () => {
+    const values = [["1"], ["2"], ["3"]];
+    expect(numericSummary(values, 0, 0).bins).toHaveLength(1);
+    expect(numericSummary(values, 0, -5).bins).toHaveLength(1);
+    expect(numericSummary(values, 0, 2.7).bins).toHaveLength(2);
+    // すべて同じ値ならビンは 1 つにまとめる
+    expect(numericSummary([["5"], ["5"]], 0, 8).bins).toHaveLength(1);
+  });
 });
 
 describe("textAnalysis", () => {

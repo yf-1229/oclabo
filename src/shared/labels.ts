@@ -73,7 +73,18 @@ export function toDate(cell: string): number | null {
     let day = Number(match[3]);
     if (year < 100) year += year < 70 ? 2000 : 1900;
     if (month < 1 || month > 12 || day < 1 || day > 31) continue;
-    return Date.UTC(year, month - 1, day);
+    const at = Date.UTC(year, month - 1, day);
+    // 2 月 30 日のような存在しない日付は、Date.UTC が 3 月 2 日に繰り上げてしまう。
+    // 集計の月がずれるので、書かれたとおりの日付にならなければ日付とみなさない。
+    const check = new Date(at);
+    if (
+      check.getUTCFullYear() !== year ||
+      check.getUTCMonth() !== month - 1 ||
+      check.getUTCDate() !== day
+    ) {
+      continue;
+    }
+    return at;
   }
   return null;
 }

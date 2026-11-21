@@ -262,8 +262,20 @@ const FULL_WIDTH_DIGITS = "０１２３４５６７８９";
  * 数値でなければ null (集計から除外する)。
  */
 export function parseNumeric(value: string): number | null {
-  let text = value.trim().replace(/（/g, "(").replace(/）/g, ")");
-  if (!text || text === "-" || text === "−") return null;
+  // 見えない文字 (ゼロ幅スペース・BOM) と全角の揺れは、数値の前後や途中に混ざる。
+  // ここで揃えておかないと「1,234」と「１，２３４」で結果が変わってしまう。
+  let text = value
+    .replace(/[\u200b-\u200d\ufeff]/g, "")
+    .replace(/[０-９]/g, (digit) => String(FULL_WIDTH_DIGITS.indexOf(digit)))
+    .replace(/．/g, ".")
+    .replace(/，/g, ",")
+    .replace(/[－−–]/g, "-")
+    .replace(/＋/g, "+")
+    .replace(/（/g, "(")
+    .replace(/）/g, ")")
+    .replace(/\u3000/g, " ")
+    .trim();
+  if (!text || text === "-") return null;
 
   let sign = 1;
   // 会計式の負数 (1,000) / (12.5)。桁区切りを落とす前に判定する。
@@ -277,13 +289,16 @@ export function parseNumeric(value: string): number | null {
     text = paren[1]!.trim();
   }
 
-  text = text
-    .replace(/[０-９]/g, (digit) => String(FULL_WIDTH_DIGITS.indexOf(digit)))
-    .replace(/[，,]/g, "")
-    .replace(/[¥￥$円%％]/g, "")
-    .replace(/[−–]/g, "-")
-    .trim();
+  text = text.replace(/[¥￥$円%％]/g, "").trim();
   if (!text) return null;
+  if (text.includes(",")) {
+    // 桁区切りとして筋が通るものだけ数値とみなす。「1,2,3」は複数選択の回答で、
+    // そのまま桁を落とすと 123 という嘘の数値になっていた。
+    if (!/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) return null;
+    text = text.replace(/,/g, "");
+  }
+  // 16 進 (0x10) や 2 進 (0b11) は「数値」ではなく ID や記号のことが多い。
+  if (/^[+-]?0[xXbBoO]/.test(text)) return null;
   const parsed = Number(text);
   return Number.isFinite(parsed) ? parsed * sign : null;
 }
