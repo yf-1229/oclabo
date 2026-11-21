@@ -90,8 +90,10 @@ function isBlockedV6(hextets: number[]): boolean {
   if (firstFiveZero && f === 0) return true;
   // ::ffff:0:0/96 (IPv4 埋め込み) は埋め込まれた IPv4 を同じ基準で判定する
   if (firstFiveZero && f === 0xffff) return isBlockedV4(((g << 16) | h) >>> 0);
-  // 64:ff9b::/96 (NAT64)
-  if (a === 0x64 && b === 0xff9b && c === 0 && d === 0 && e === 0 && f === 0) return true;
+  // ::ffff:0:0:0/96 (IPv4-translated) は予約済み
+  if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0xffff) return true;
+  // 64:ff9b::/32 (NAT64。1::/48 のローカル用も含む)
+  if (a === 0x64 && b === 0xff9b) return true;
   if ((a & 0xfe00) === 0xfc00) return true; // fc00::/7 ユニークローカル
   if ((a & 0xffc0) === 0xfe80) return true; // fe80::/10 リンクローカル
   if ((a & 0xff00) === 0xff00) return true; // ff00::/8 マルチキャスト

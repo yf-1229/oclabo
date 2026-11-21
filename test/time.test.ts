@@ -216,3 +216,12 @@ describe("compareDuePriority の正規化", () => {
     expect(compareDuePriority(makeTask("不正", "medium"), makeTask(null, "medium"))).toBe(0);
   });
 });
+
+describe("normalizeDue の末尾", () => {
+  test("タイムゾーン接尾辞のあとに余計な文字があれば null", () => {
+    expect(normalizeDue("2026-11-08T18:00junk")).toBeNull();
+    expect(normalizeDue("2026-11-08T18:00 補足")).toBeNull();
+    expect(normalizeDue("2026-11-08T18:00:00.500Z")).toBe("2026-11-08T18:00");
+    expect(normalizeDue("2026-11-08T18:00:00.500+0900")).toBe("2026-11-08T18:00");
+  });
+});

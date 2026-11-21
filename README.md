@@ -124,8 +124,8 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
   `400 invalid_csv` で取り込まない。
 - 数値は `1,000` / `¥2,000` / `３０００円` / `50%` / `(1,000)` を解釈する。数値が無い列の
   平均・最小・最大は空セルになる。
-- ダウンロードは Excel でそのまま開けるよう BOM 付き UTF-8。詳細は
-  [`docs/features.md`](./docs/features.md)。
+- ダウンロードは Excel でそのまま開けるよう BOM 付き UTF-8 (カンマ以外の表には `sep=` の
+  ヒントも付く)。詳細は [`docs/features.md`](./docs/features.md)。
 
 ## 権限
 

@@ -55,12 +55,23 @@ function parseLabels(raw: string | null): ColumnLabel[] {
   }
 }
 
+/** 保存されている列名。壊れた JSON でも 500 にせず空配列にする。 */
+function parseColumns(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 function serialize(row: typeof surveys.$inferSelect) {
   return {
     id: row.id,
     title: row.title,
     fileName: row.fileName,
-    columns: JSON.parse(row.columns) as string[],
+    columns: parseColumns(row.columns),
     columnLabels: parseLabels(row.columnLabels),
     rowCount: row.rowCount,
     groupId: row.groupId,
@@ -178,7 +189,8 @@ surveyRoutes.post("/", async (c) => {
   }
 
   const { text, separator } = decodeSurveyBytes(await file.arrayBuffer());
-  const parsed = parseSurveyCsv(text, separator);
+  // 取り込み時だけは壊れたファイル (閉じられないクォート) を弾く。
+  const parsed = parseSurveyCsv(text, separator, { rejectUnterminatedQuote: true });
   if (!parsed) return c.json({ error: "invalid_csv" }, 400);
   const labels = inferColumnLabels(parsed.columns, parsed.rows);
 
@@ -250,15 +262,23 @@ surveyRoutes.patch("/:id/labels", async (c) => {
     return c.json({ error: "forbidden" }, 403);
   }
 
+  // 列名の正は「いま保存されている CSV を現在のパーサーで読んだ結果」。
+  // 古い取り込みで columns がずれていても、ラベル保存のついでに直す (自己修復)。
+  const object = await c.env.FILES.get(row.r2Key);
+  const reparsed = object ? parseSurveyCsv(await object.text()) : null;
+  const columns = reparsed?.columns ?? parseColumns(row.columns);
+
   // 実在する列名・既知の役割・既知の品質フラグだけを保存する。
-  const columns = JSON.parse(row.columns) as string[];
   const labels = validateColumnLabels((body as { labels?: unknown } | null)?.labels, columns);
   if (!labels) return c.json({ error: "invalid_labels" }, 400);
 
   const before = await currentRow(db, "survey", id);
   const [updated] = await db
     .update(surveys)
-    .set({ columnLabels: JSON.stringify(labels) })
+    .set({
+      columnLabels: JSON.stringify(labels),
+      ...(reparsed ? { columns: JSON.stringify(reparsed.columns), rowCount: reparsed.rows.length } : {}),
+    })
     .where(and(eq(surveys.id, id), isNull(surveys.deletedAt)))
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);

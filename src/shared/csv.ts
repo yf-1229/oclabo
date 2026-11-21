@@ -8,7 +8,7 @@ export function stripBom(text: string): string {
 }
 
 /** Excel の区切り文字ヒント (`sep=,`)。1 行目にだけ現れる。 */
-const SEPARATOR_HINT = /^sep=([,\t;])\r?\n/i;
+const SEPARATOR_HINT = /^sep=([,\t;])(?:\r\n|\r|\n)/i;
 
 function applySeparatorHint(text: string, fallback: string): { text: string; separator: string } {
   const match = SEPARATOR_HINT.exec(text);
@@ -169,16 +169,27 @@ function uniqueColumnName(base: string, used: Set<string>): string {
   return name;
 }
 
+export type ParseSurveyOptions = {
+  /**
+   * 閉じられないクォートを不正として扱う (取り込み時)。
+   * 既存の保存データを表示するときは false のままにして、読めなくなるのを避ける。
+   */
+  rejectUnterminatedQuote?: boolean;
+};
+
 /**
  * 1行目をヘッダーとして解釈する。空ヘッダーは "列N" に置き換え、重複する列名には接尾辞を付ける。
- * 閉じられないクォートがある壊れたファイルは null。
  * separator を省略した場合は 1 レコード目から自動判定する (タブ区切りの取り込み後も同じ列数で読める)。
  */
-export function parseSurveyCsv(text: string, separator?: string): ParsedSurvey | null {
+export function parseSurveyCsv(
+  text: string,
+  separator?: string,
+  options: ParseSurveyOptions = {},
+): ParsedSurvey | null {
   const clean = stripBom(text);
   const hinted = applySeparatorHint(clean, separator ?? detectSeparator(clean));
   const table = parseCsvTable(hinted.text, hinted.separator);
-  if (table.unterminatedQuote) return null;
+  if (table.unterminatedQuote && options.rejectUnterminatedQuote) return null;
   if (table.rows.length < 2) return null;
   const header = table.rows[0]!;
   if (header.length === 0 || header.length > MAX_CSV_COLUMNS) return null;
@@ -250,7 +261,7 @@ const FULL_WIDTH_DIGITS = "０１２３４５６７８９";
  * セルの数値解釈。全角数字・桁区切り・通貨記号・パーセント・会計式の負数 `(1,000)` を許す。
  * 数値でなければ null (集計から除外する)。
  */
-function numeric(value: string): number | null {
+export function parseNumeric(value: string): number | null {
   let text = value.trim();
   if (!text || text === "-" || text === "−") return null;
   text = text
@@ -272,10 +283,10 @@ function numeric(value: string): number | null {
 export function applyFilter(rows: string[][], columns: string[], condition: FilterCondition): string[][] {
   const index = columns.indexOf(condition.column);
   if (index === -1) return rows;
-  const target = numeric(condition.value);
+  const target = parseNumeric(condition.value);
   return rows.filter((row) => {
     const cell = row[index] ?? "";
-    const cellNumber = numeric(cell);
+    const cellNumber = parseNumeric(cell);
     switch (condition.operator) {
       case "eq":
         return target !== null && cellNumber !== null ? cellNumber === target : cell.trim() === condition.value.trim();
@@ -378,7 +389,7 @@ export function aggregate(
     const values: string[] = [];
     for (const metric of metricEntries) {
       const numbers = group.rows
-        .map((row) => numeric(row[metric.index] ?? ""))
+        .map((row) => parseNumeric(row[metric.index] ?? ""))
         .filter((value): value is number => value !== null);
       let computed: number | null;
       switch (metric.kind) {

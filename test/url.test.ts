@@ -115,3 +115,16 @@ describe("checkUrl の正規化されたホスト", () => {
     expect(checkUrl("https://example.com/\n").ok).toBe(true);
   });
 });
+
+describe("IPv4 埋め込み IPv6 の残り", () => {
+  it("IPv4-translated と NAT64 を弾く", () => {
+    for (const url of [
+      "http://[::ffff:0:127.0.0.1]/",
+      "http://[::ffff:0:7f00:1]/",
+      "http://[64:ff9b::7f00:1]/",
+      "http://[64:ff9b:1::7f00:1]/",
+    ]) {
+      expect(checkUrl(url).ok, url).toBe(false);
+    }
+  });
+});

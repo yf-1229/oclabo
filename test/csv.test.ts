@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  MAX_CSV_COLUMNS,
   aggregate,
   detectSeparator,
   decodeSurveyBytes,
@@ -185,6 +186,12 @@ describe("BOM と区切り文字のゆらぎ", () => {
     expect(parsed!.rows).toEqual([["太郎", "はい"]]);
   });
 
+  test("sep= のヒントは CR だけの改行でも認識する", () => {
+    const parsed = parseSurveyCsv("sep=,\rA,B\r1,2");
+    expect(parsed!.columns).toEqual(["A", "B"]);
+    expect(parsed!.rows).toEqual([["1", "2"]]);
+  });
+
   test("区切り文字を省略するとタブ区切りを自動判定する (取り込み後の再読込)", () => {
     const parsed = parseSurveyCsv("性別\t満足度\n男性\t4\n女性\t5");
     expect(parsed!.columns).toEqual(["性別", "満足度"]);
@@ -227,8 +234,14 @@ describe("parseCsv の壊れた入力", () => {
     ]);
   });
 
-  test("閉じられないクォートがあるファイルは取り込まない", () => {
-    expect(parseSurveyCsv('a,b\n"x,y\n')).toBeNull();
+  test("閉じられないクォートは取り込み時だけ弾く", () => {
+    // 新規取り込みは不正として拒否する
+    expect(parseSurveyCsv('a,b\n"x,y\n', undefined, { rejectUnterminatedQuote: true })).toBeNull();
+    // 既存の保存データは従来どおり読める (開けなくなる回帰を避ける)
+    expect(parseSurveyCsv('a,b\n"x,y\n')).toEqual({
+      columns: ["a", "b"],
+      rows: [["x,y\n", ""]],
+    });
     expect(parseCsv('a,b\n"x,y\n')).toEqual([
       ["a", "b"],
       ["x,y\n"],
@@ -319,5 +332,21 @@ describe("aggregate の列ずれ", () => {
     });
     expect(result.header).toEqual(["項目", "件数", "値 (合計)"]);
     expect(result.rows).toEqual([["A", "1", "2"]]);
+  });
+});
+
+describe("列数と行の幅の上限", () => {
+  test("200 列までは読み、201 列は拒否する", () => {
+    const header = (count: number) => Array.from({ length: count }, (_, i) => `c${i}`).join(",");
+    const row = (count: number) => Array.from({ length: count }, () => "1").join(",");
+    expect(parseSurveyCsv(`${header(MAX_CSV_COLUMNS)}\n${row(MAX_CSV_COLUMNS)}`)?.columns).toHaveLength(
+      MAX_CSV_COLUMNS,
+    );
+    expect(parseSurveyCsv(`${header(MAX_CSV_COLUMNS + 1)}\n${row(MAX_CSV_COLUMNS + 1)}`)).toBeNull();
+  });
+
+  test("ヘッダーより多いセルは切り捨て、足りないセルは空で埋める", () => {
+    expect(parseSurveyCsv("A,B\n1,2,3,4,5")?.rows).toEqual([["1", "2"]]);
+    expect(parseSurveyCsv("A,B,C\n1")?.rows).toEqual([["1", "", ""]]);
   });
 });

@@ -164,3 +164,26 @@ describe("validateColumnLabels", () => {
     expect(validateColumnLabels([null], columns)).toBeNull();
   });
 });
+
+describe("toNumber (集計と同じ解釈)", () => {
+  test("通貨記号・全角数字・会計式の負数を数値にする", () => {
+    expect(toNumber("¥2,000")).toBe(2000);
+    expect(toNumber("￥2,000")).toBe(2000);
+    expect(toNumber("$1,000")).toBe(1000);
+    expect(toNumber("３０００円")).toBe(3000);
+    expect(toNumber("(1,000)")).toBe(-1000);
+    expect(toNumber("−500")).toBe(-500);
+    expect(toNumber("50%")).toBe(50);
+  });
+
+  test("数値でない値は null", () => {
+    expect(toNumber("未回答")).toBeNull();
+    expect(toNumber("")).toBeNull();
+    expect(toNumber("-")).toBeNull();
+  });
+
+  test("金額列の役割推定に効く", () => {
+    const labels = inferColumnLabels(["金額"], [["¥2,000"], ["¥3,000"]]);
+    expect(labels[0]!.role).toBe("amount");
+  });
+});

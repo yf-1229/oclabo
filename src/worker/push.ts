@@ -100,6 +100,11 @@ export async function pushToUser(db: Db, env: Bindings, userId: string, message:
     await Promise.allSettled(
       subs.map(async (sub) => {
         try {
+          // 検証を通らない古い行は送信せず、端末数の枠を空けるために削除する。
+          if (!checkPushEndpoint(sub.endpoint).ok) {
+            await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, sub.id));
+            return;
+          }
           const res = await sendWebPush(keys, sub.endpoint, sub.p256dh, sub.auth, payload);
           if (res.status === 404 || res.status === 410) {
             await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, sub.id));

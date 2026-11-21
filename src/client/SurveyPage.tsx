@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Survey, SurveyAnalysis } from "../shared/domain";
 import { inferColumnLabels, type ColumnLabel } from "../shared/labels";
 import { api, cacheGet } from "./api";
+import { detectSeparator } from "../shared/csv";
 import { describeError } from "./errors";
 import { LinkifyText } from "./LinkifyText";
 import { ListSkeleton } from "./Loading";
@@ -200,8 +201,11 @@ export function SurveyPage({
     try {
       const detail = await fetchSurveyDetail(survey.id);
       // Excel (日本語) でそのまま開けるように BOM を付ける。再取り込み時は BOM を捨てる。
+      // カンマ以外で保存された表は、Excel が 1 列に潰さないよう sep= のヒントも付ける。
+      const separator = detectSeparator(detail.csv);
+      const hint = separator === "," ? "" : `sep=${separator}\r\n`;
       const url = URL.createObjectURL(
-        new Blob([`\uFEFF${detail.csv}`], { type: "text/csv;charset=utf-8" }),
+        new Blob([`\uFEFF${hint}${detail.csv}`], { type: "text/csv;charset=utf-8" }),
       );
       const anchor = document.createElement("a");
       anchor.href = url;

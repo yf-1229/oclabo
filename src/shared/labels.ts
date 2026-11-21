@@ -1,5 +1,7 @@
 /** アンケートCSVの列ラベリング（役割・品質・意味の推定）。純粋関数のみ。 */
 
+import { parseNumeric } from "./csv";
+
 export type ColumnRole =
   | "id"
   | "date"
@@ -76,11 +78,12 @@ export function toDate(cell: string): number | null {
   return null;
 }
 
+/**
+ * セルの数値解釈。集計 (`aggregate`) と同じ規則を使う。
+ * 全角数字・桁区切り・通貨記号 (`¥` / `￥` / `$` / `円`)・パーセント・`(1,000)` の負数を許す。
+ */
 export function toNumber(value: string): number | null {
-  const trimmed = value.trim().replace(/,/g, "").replace(/[円%￥]/g, "");
-  if (!trimmed || trimmed === "-") return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
+  return parseNumeric(value);
 }
 
 function sample(rows: string[][], index: number): string[] {
