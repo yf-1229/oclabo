@@ -21,6 +21,26 @@ export type OrganizationRole = {
 
 export type MembershipStatus = "pending" | "active" | "suspended";
 
+/**
+ * 招待から参加したときの扱い。
+ * - `manual` (既定): Admin の承認待ち (`pending`) になる。
+ * - `auto`: 身内だけで使う小さいグループ向け。参加と同時に `active` になる。
+ */
+export type InviteApproval = "manual" | "auto";
+
+export const INVITE_APPROVAL_LABELS: Record<InviteApproval, string> = {
+  manual: "承認制",
+  auto: "承認なし",
+};
+
+/**
+ * 招待から参加したときの membership の初期状態。
+ * 承認なし (`auto`) のグループだけ、その場で `active` になる。既定は承認待ち。
+ */
+export function joinMembershipStatus(approval: InviteApproval | null | undefined): MembershipStatus {
+  return approval === "auto" ? "active" : "pending";
+}
+
 /** ログイン中のユーザーから見た自分の所属組織。 */
 export type MyOrg = {
   org: Organization;
@@ -32,6 +52,8 @@ export type MyOrg = {
   };
   /** Admin のときだけ招待コードが入る。 */
   inviteCode: string | null;
+  /** Admin のときだけ参加の扱いが入る。 */
+  inviteApproval: InviteApproval | null;
 };
 
 /** 組織のメンバー一覧の 1 行。owner アカウントは owner 自身が見たときだけ含まれる。 */
@@ -66,4 +88,24 @@ export function normalizeInviteCode(value: unknown): string | null {
   const code = value.replace(/[\s-]/g, "").toUpperCase();
   if (!/^[A-Z0-9]{4,24}$/.test(code)) return null;
   return code;
+}
+
+/** 招待リンクのパス。グループの外に共有する前提なので、ドメインは呼び出し側で足す。 */
+export function inviteJoinPath(code: string): string {
+  return `/join/${encodeURIComponent(code)}`;
+}
+
+/** 招待リンクの完全な URL (クリップボード用)。origin は window.location.origin など。 */
+export function inviteJoinUrl(origin: string, code: string): string {
+  return `${origin.replace(/\/+$/, "")}${inviteJoinPath(code)}`;
+}
+
+/** リンクや貼り付けから招待コードを取り出す。前後の空白・URL・小文字を許す。 */
+export function extractInviteCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const joined = trimmed.match(/\/join\/([^/?#\s]+)/i);
+  if (joined?.[1]) return normalizeInviteCode(decodeURIComponent(joined[1]));
+  return normalizeInviteCode(trimmed);
 }

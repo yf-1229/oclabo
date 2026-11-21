@@ -2,9 +2,17 @@ import { Alert, Avatar, Box, Button, Chip, MenuItem, Stack, TextField, Typograph
 import ContentCopyOutlinedIcon from "@mui/icons-material/ContentCopyOutlined";
 import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
 import { useCallback, useEffect, useState } from "react";
-import type { MyOrg, OrgMember, OrganizationRole } from "../../shared/orgs";
+import {
+  INVITE_APPROVAL_LABELS,
+  inviteJoinUrl,
+  type InviteApproval,
+  type MyOrg,
+  type OrgMember,
+  type OrganizationRole,
+} from "../../shared/orgs";
 import { api, cacheGet } from "../api";
 import { ListSkeleton } from "../Loading";
+import { Segmented } from "../Segmented";
 
 type AdminUser = {
   id: string;
@@ -83,6 +91,7 @@ function OrgMembers({ currentUserId, org }: { currentUserId: string; org: MyOrg 
   const [members, setMembers] = useState<OrgMember[]>([]);
   const [roles, setRoles] = useState<OrganizationRole[]>([]);
   const [inviteCode, setInviteCode] = useState<string | null>(org.inviteCode);
+  const [inviteApproval, setInviteApproval] = useState<InviteApproval>(org.inviteApproval ?? "manual");
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -103,6 +112,7 @@ function OrgMembers({ currentUserId, org }: { currentUserId: string; org: MyOrg 
       setMembers(memberData.members);
       setRoles(roleData.roles);
       setInviteCode(meData.org?.inviteCode ?? null);
+      setInviteApproval(meData.org?.inviteApproval ?? "manual");
       setError(null);
     } catch {
       setError("メンバーを取得できませんでした");
@@ -177,6 +187,34 @@ function OrgMembers({ currentUserId, org }: { currentUserId: string; org: MyOrg 
     }
   }
 
+  async function changeApproval(next: InviteApproval) {
+    if (next === inviteApproval) return;
+    const previous = inviteApproval;
+    setInviteApproval(next);
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api(`/orgs/${orgId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ inviteApproval: next }),
+      });
+      setNotice(
+        next === "auto"
+          ? "招待リンクから来た人は、承認を待たずに使い始められます。"
+          : "招待リンクから来た人は、あなたの承認を待つようになります。",
+      );
+    } catch {
+      setInviteApproval(previous);
+      setError("参加の扱いを変更できませんでした");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inviteLink = inviteCode ? inviteJoinUrl(window.location.origin, inviteCode) : null;
+  const activeCount = members.filter((member) => member.status === "active").length;
+  const remainingToThree = Math.max(0, 3 - activeCount);
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
   return (
@@ -196,40 +234,124 @@ function OrgMembers({ currentUserId, org }: { currentUserId: string; org: MyOrg 
       </SectionBar>
 
       {inviteCode && (
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={1}
-          sx={{ alignItems: { sm: "center" }, mb: 2, p: 1.5, border: "1px solid", borderColor: "divider" }}
-        >
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            招待コード
-          </Typography>
-          <Typography
-            component="code"
-            sx={{ fontFamily: "monospace", fontSize: 16, letterSpacing: "0.16em", flexGrow: 1 }}
+        <Box sx={{ mb: 2, p: 1.5, border: "1px solid", borderColor: "divider" }}>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1}
+            sx={{ alignItems: { sm: "center" } }}
           >
-            {inviteCode}
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+              招待コード
+            </Typography>
+            <Typography
+              component="code"
+              sx={{ fontFamily: "monospace", fontSize: 16, letterSpacing: "0.16em", flexGrow: 1 }}
+            >
+              {inviteCode}
+            </Typography>
+            <Button
+              size="small"
+              startIcon={<ContentCopyOutlinedIcon />}
+              onClick={() => {
+                void navigator.clipboard?.writeText(inviteCode);
+                setNotice("招待コードをコピーしました");
+              }}
+            >
+              コピー
+            </Button>
+            <Button
+              size="small"
+              startIcon={<RefreshOutlinedIcon />}
+              disabled={busy}
+              onClick={() => void rotateInviteCode()}
+              sx={{ color: "text.secondary" }}
+            >
+              再発行
+            </Button>
+          </Stack>
+
+          {inviteLink && (
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1}
+              sx={{
+                alignItems: { sm: "center" },
+                mt: 1.5,
+                pt: 1.5,
+                borderTop: "1px dashed",
+                borderColor: "divider",
+              }}
+            >
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                招待リンク
+              </Typography>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ flexGrow: 1, wordBreak: "break-all", fontSize: 13 }}
+              >
+                {inviteLink}
+              </Typography>
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<ContentCopyOutlinedIcon />}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(inviteLink);
+                  setNotice("招待リンクをコピーしました。LINE やメールに貼るだけで参加できます。");
+                }}
+              >
+                リンクをコピー
+              </Button>
+            </Stack>
+          )}
+
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1.5}
+            sx={{ alignItems: { sm: "center" }, mt: 1.5, pt: 1.5, borderTop: "1px dashed", borderColor: "divider" }}
+          >
+            <Box sx={{ flexGrow: 1 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                招待から参加したとき
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                身内だけで使うグループは「承認なし」にすると、リンクを開いた時点で使い始められます。
+              </Typography>
+            </Box>
+            <Segmented<InviteApproval>
+              value={inviteApproval}
+              onChange={(next) => void changeApproval(next)}
+              items={[
+                { value: "manual", label: INVITE_APPROVAL_LABELS.manual },
+                { value: "auto", label: INVITE_APPROVAL_LABELS.auto },
+              ]}
+            />
+          </Stack>
+        </Box>
+      )}
+
+      {remainingToThree > 0 && inviteLink && (
+        <Box sx={{ mb: 2, p: 1.5, border: "1px solid", borderColor: "divider" }}>
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
+            あと {remainingToThree} 人で、このグループがはじまります
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, lineHeight: 1.7 }}>
+            ひとりで使っていても構いません。3 人くらいになると、決定事項・タスク・出欠が
+            かみ合ってきます。招待リンクを送るだけなので、登録の説明は要りません。
           </Typography>
           <Button
             size="small"
+            variant="outlined"
             startIcon={<ContentCopyOutlinedIcon />}
             onClick={() => {
-              void navigator.clipboard?.writeText(inviteCode);
-              setNotice("招待コードをコピーしました");
+              void navigator.clipboard?.writeText(inviteLink);
+              setNotice("招待リンクをコピーしました。");
             }}
           >
-            コピー
+            招待リンクをコピー
           </Button>
-          <Button
-            size="small"
-            startIcon={<RefreshOutlinedIcon />}
-            disabled={busy}
-            onClick={() => void rotateInviteCode()}
-            sx={{ color: "text.secondary" }}
-          >
-            再発行
-          </Button>
-        </Stack>
+        </Box>
       )}
 
       {error && (

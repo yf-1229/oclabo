@@ -21,6 +21,10 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 - `RESEND_API_KEY` は OTP 送信用。未設定時はコードが dev サーバーのログに出る (`verification_otp_dev`)。
 - 新規登録は `guest`/`pending`。組織を作るか招待コードで参加し、組織の Admin が承認すると使えるようになる (`organization_members.status`)。
 - マルチテナント: `organizations` / `organization_roles` / `organization_members`。アカウントのロールは `owner` / `guest` だけで、組織内の役職は `organization_roles` (作成時に `Admin` と `一般`) が持つ。v1 は 1 ユーザー 1 組織 (作成/参加/承認で 409 チェック)。
+- 招待はコード (10 桁) とリンク (`/join/:code`) の 2 経路。リンクは未ログインでも開け、コードを
+  sessionStorage (`src/client/invite.ts`) に預けてログイン後のオンボーディングへ引き継ぐ。
+  参加の扱いは `organizations.invite_approval` (`manual` | `auto`) で、`auto` だけ参加と同時に
+  `active` になる (`joinMembershipStatus`)。判定はサーバー側で行い、UI の表示だけに頼らない。
 - データの分離は `groups.org_id` / `news.org_id`。グループに紐づくコンテンツは親グループの組織に従う (`orgGroupIds` / `canAccessGroup`)。別組織のグループには触れない。
 - owner (運営) は全組織のデータと履歴にアクセスできるが、メンバー一覧には出さない (`includesOwner`)。
 - `OWNER_EMAIL` のアカウントだけ作成時に `owner`/`active`。未設定だとオーナーが作れない。
@@ -43,9 +47,11 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 API の確認は `npm run dev` を起動して `curl localhost:5173/api/health`。
 
 ## 現状
-M0〜M7 実装済み (M7 = 組織/マルチテナント)。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
-リアルタイム同期、出欠、LINE 履歴・議事録、R2 ファイル、Tally、通知、LLM ラベル候補、
-markdown エクスポート、go-with-me、役職 + グループ段階の権限、組織 (マルチテナント)。
+M0〜M8 実装済み (M7 = 組織/マルチテナント、M8 = すべての小さいグループへ)。決定事項、
+audit_logs/ロールバック、TeamRoom Durable Object によるリアルタイム同期、出欠、議事録、
+R2 ファイル、Tally、通知、LLM ラベル候補、markdown エクスポート、go-with-me、
+役職 + グループ段階の権限、組織 (マルチテナント)、招待リンクと招待承認モード。
+テーマ「すべての小さいグループへ」の思想は `plan.md` の冒頭にまとめてある。増築するときはそこに照らす。
 セキュリティ確認は `SECURITY.md`。
 
 - `TEAM_ROOM` (DO) と `FILES` (R2) は `wrangler.jsonc` で定義。ローカルでも動く。

@@ -33,8 +33,9 @@ const typeLabels: Record<string, string> = {
   task_due_changed: "期限が変更されました",
   task_overdue: "期限を過ぎています",
   news_posted: "お知らせが投稿されました",
-  org_join_request: "組織への参加リクエストが届きました",
-  org_approved: "組織への参加が承認されました",
+  org_join_request: "グループへの参加リクエストが届きました",
+  org_member_joined: "グループに新しいメンバーが参加しました",
+  org_approved: "グループへの参加が承認されました",
 };
 
 export function NotificationsDrawer({
@@ -121,8 +122,8 @@ export function NotificationsDrawer({
       void markRead(item.id).catch(() => undefined);
     }
     onClose();
-    // 参加リクエストは承認する画面 (メンバー) へ送る。
-    if (item.type === "org_join_request") {
+    // 参加リクエスト / 新しいメンバーは、確認する画面 (メンバー) へ送る。
+    if (item.type === "org_join_request" || item.type === "org_member_joined") {
       navigate("/home?tab=members");
       return;
     }

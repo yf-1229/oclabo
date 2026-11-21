@@ -37,7 +37,7 @@ import {
   orgRoleInput,
 } from "../validation";
 import type { OrganizationRole } from "../../shared/orgs";
-import { generateInviteCode, normalizeInviteCode } from "../../shared/orgs";
+import { extractInviteCode, generateInviteCode, joinMembershipStatus } from "../../shared/orgs";
 import type { PermissionKey } from "../../shared/permissions";
 
 export const orgRoutes = new Hono<App>();
@@ -58,6 +58,23 @@ function toRole(row: typeof organizationRoles.$inferSelect): OrganizationRole {
 orgRoutes.get("/me", requireVerified, async (c) => {
   const db = getDb(c.env.DB);
   return c.json({ org: await myOrganizationSummary(db, c.get("user").id) });
+});
+
+/**
+ * 招待リンクの下見。コードを持つ人にだけ、参加先のグループ名を返す。
+ * 参加画面で「「◯◯」に参加します」と出して、不安なく押せるようにするため。
+ */
+orgRoutes.get("/invite/:code", requireVerified, async (c) => {
+  const code = extractInviteCode(c.req.param("code"));
+  if (!code) return c.json({ error: "invalid_code" }, 400);
+  const db = getDb(c.env.DB);
+  const [org] = await db
+    .select({ name: organizations.name, inviteApproval: organizations.inviteApproval })
+    .from(organizations)
+    .where(eq(organizations.inviteCode, code))
+    .limit(1);
+  if (!org) return c.json({ error: "invalid_code" }, 404);
+  return c.json({ orgName: org.name, autoApproved: org.inviteApproval === "auto" });
 });
 
 orgRoutes.post("/", requireVerified, async (c) => {
@@ -93,7 +110,8 @@ orgRoutes.post("/", requireVerified, async (c) => {
 orgRoutes.post("/join", requireVerified, async (c) => {
   const parsed = orgJoinInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
-  const code = normalizeInviteCode(parsed.data.inviteCode);
+  // リンクをそのまま貼り付けても受け付ける (スマホでのコピペを取りこぼさない)。
+  const code = extractInviteCode(parsed.data.inviteCode);
   if (!code) return c.json({ error: "invalid_code" }, 400);
 
   const db = getDb(c.env.DB);
@@ -108,22 +126,28 @@ orgRoutes.post("/join", requireVerified, async (c) => {
     .limit(1);
   if (!org) return c.json({ error: "invalid_code" }, 404);
 
+  // 身内だけで使う小さいグループは、招待リンクを開いた時点で使い始められる (invite_approval=auto)。
+  const status = joinMembershipStatus(org.inviteApproval);
+  const autoJoin = status === "active";
   const general = await generalRoleOf(db, org.id);
   const now = new Date();
   await db.insert(organizationMembers).values({
     orgId: org.id,
     userId: me.id,
     roleId: general?.id ?? null,
-    status: "pending",
+    status,
     createdAt: now,
     updatedAt: now,
   });
+  if (autoJoin && me.status !== "active") {
+    await db.update(user).set({ status: "active", updatedAt: now }).where(eq(user.id, me.id));
+  }
   await recordAudit(db, me.id, "create", "organizationMember", `${org.id}:${me.id}`, null, {
     orgId: org.id,
-    status: "pending",
+    status,
   });
 
-  // 承認できる人 (Admin / owner) に知らせる。
+  // 承認できる人 (Admin / owner) に知らせる。承認なしなら承認依頼ではなく事後の合図を送る。
   const admins = await db
     .select({ userId: organizationMembers.userId, email: user.email })
     .from(organizationMembers)
@@ -138,16 +162,17 @@ orgRoutes.post("/join", requireVerified, async (c) => {
   const targets = new Set([...approvers.map((row) => row.userId), ...ownerRows.map((row) => row.id)]);
   for (const target of targets) {
     if (target === me.id) continue;
-    await notify(db, c.env, target, "org_join_request", {
+    await notify(db, c.env, target, autoJoin ? "org_member_joined" : "org_join_request", {
       orgId: org.id,
       orgName: org.name,
       userId: me.id,
       userName: me.name,
+      auto: autoJoin,
     });
   }
 
   await broadcast(c.env, { entity: "organization", id: org.id, action: "update" });
-  return c.json({ org: await myOrganizationSummary(db, me.id) }, 201);
+  return c.json({ org: await myOrganizationSummary(db, me.id), autoApproved: autoJoin }, 201);
 });
 
 /**
@@ -224,6 +249,7 @@ orgRoutes.get("/:id", requireUser, async (c) => {
       createdAt: org.createdAt.toISOString(),
     },
     inviteCode: allowed ? org.inviteCode : null,
+    inviteApproval: allowed ? org.inviteApproval : null,
   });
 });
 
@@ -241,6 +267,7 @@ orgRoutes.patch("/:id", requireUser, async (c) => {
     .set({
       ...(parsed.data.name === undefined ? {} : { name: parsed.data.name }),
       ...(parsed.data.description === undefined ? {} : { description: parsed.data.description }),
+      ...(parsed.data.inviteApproval === undefined ? {} : { inviteApproval: parsed.data.inviteApproval }),
       updatedAt: new Date(),
     })
     .where(eq(organizations.id, org.id))
@@ -251,8 +278,12 @@ orgRoutes.patch("/:id", requireUser, async (c) => {
     "update",
     "organization",
     org.id,
-    { name: org.name, description: org.description },
-    { name: updated!.name, description: updated!.description },
+    { name: org.name, description: org.description, inviteApproval: org.inviteApproval },
+    {
+      name: updated!.name,
+      description: updated!.description,
+      inviteApproval: updated!.inviteApproval,
+    },
   );
   await broadcast(c.env, { entity: "organization", id: org.id, action: "update" });
   return c.json({ ok: true });

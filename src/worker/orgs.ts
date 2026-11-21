@@ -8,7 +8,12 @@ import {
   PERMISSION_KEYS,
   type PermissionKey,
 } from "../shared/permissions";
-import { generateInviteCode, type MembershipStatus, type MyOrg } from "../shared/orgs";
+import {
+  generateInviteCode,
+  type InviteApproval,
+  type MembershipStatus,
+  type MyOrg,
+} from "../shared/orgs";
 import type { AppRole } from "../shared/tasks";
 import type { getDb } from "./db/client";
 import {
@@ -136,9 +141,13 @@ export async function myOrganizationSummary(db: Db, userId: string): Promise<MyO
       roleName: membership.roleName,
       isAdmin: membership.isAdmin,
     },
-    // 招待コードは承認済みの Admin にだけ返す (参加待ちの人には渡さない)。
+    // 招待コードと参加の扱いは承認済みの Admin にだけ返す (参加待ちの人には渡さない)。
     inviteCode:
       membership.status === "active" && membership.isAdmin ? org.inviteCode : null,
+    inviteApproval:
+      membership.status === "active" && membership.isAdmin
+        ? (org.inviteApproval as InviteApproval)
+        : null,
   };
 }
 

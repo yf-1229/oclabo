@@ -20,6 +20,9 @@ const PUSH_TITLES: Record<string, string> = {
   task_due_changed: "期限が変更されました",
   task_overdue: "期限を過ぎています",
   news_posted: "お知らせが投稿されました",
+  org_join_request: "グループへの参加リクエストが届きました",
+  org_member_joined: "グループに新しいメンバーが参加しました",
+  org_approved: "グループへの参加が承認されました",
 };
 
 export function pushTitle(type: string): string {

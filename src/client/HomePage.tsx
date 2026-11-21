@@ -44,7 +44,8 @@ export function HomePage({ authenticated }: { authenticated: boolean }) {
 
 /** DESIGN.md の marquee banner: 黒帯を流れる告知。 */
 function Marquee() {
-  const message = "oclabo — チームの決定事項・タスク・出欠・ファイル・議事録をひとつに — ";
+  const message =
+    "oclabo — すべての小さいグループへ — サークル・ゼミ・部活・勉強会・町内会・家族 — 決定事項・タスク・出欠・ファイル・議事録をひとつに — ";
   return (
     <Box
       aria-hidden
@@ -81,6 +82,7 @@ function PageBody({ authenticated }: { authenticated: boolean }) {
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 6, md: 10 } }}>
       <Hero authenticated={authenticated} />
+      <Philosophy />
       {SECTIONS.map((section) => (
         <Reveal key={section.id}>
           <Box component="section" id={section.id} sx={{ my: { xs: 6, md: 8 }, scrollMarginTop: 72 }}>
@@ -148,15 +150,18 @@ function Hero({ authenticated }: { authenticated: boolean }) {
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
         <Sunameri />
         <Typography variant="caption" color="text.secondary">
-          チーム用データ包括管理システム
+          すべての小さいグループへ
         </Typography>
       </Stack>
-      <Typography variant="h3" sx={{ mb: 1 }}>
-        oclabo
+      <Typography variant="h3" sx={{ mb: 1.5, lineHeight: 1.25 }}>
+        小さいグループの、
+        <br />
+        ぜんぶ入り。
       </Typography>
       <Typography variant="body1" color="text.secondary">
-        チームの決定事項・タスク・出欠・共有ファイル・議事録を1か所で管理します。
-        すべての変更は履歴に残り、リアルタイムで全員に同期されます。
+        サークル、ゼミ、部活、勉強会、町内会、家族、小さな会社。3〜10 人くらいの集まりの
+        決定事項・タスク・出欠・共有ファイル・議事録を 1 か所にまとめます。
+        変更は履歴に残り、リアルタイムで全員に同期されます。
       </Typography>
       <Stack direction="row" spacing={1.5} sx={{ mt: 2 }}>
         <Button variant="contained" size="large" endIcon={<ArrowForwardIcon />} href={authenticated ? "/home" : "/login"}>
@@ -174,7 +179,7 @@ function Footer({ authenticated }: { authenticated: boolean }) {
   return (
     <Stack sx={{ mt: 10, pt: 4, borderTop: "1px solid", borderColor: "divider" }} spacing={1.5}>
       <Typography variant="body1">
-        まずは{authenticated ? "ログインして" : "アカウントを作成して"}使い始めましょう。
+        3 人から、はじめられます。{authenticated ? "" : "招待リンクを送るだけなので、メンバーに説明は要りません。"}
       </Typography>
       <Button variant="contained" size="large" endIcon={<ArrowForwardIcon />} href={authenticated ? "/home" : "/login"}>
         {authenticated ? "アプリを開く" : "ログイン / 新規登録"}
@@ -193,6 +198,91 @@ function Footer({ authenticated }: { authenticated: boolean }) {
         </Button>
       </Stack>
     </Stack>
+  );
+}
+
+/** 思想セクション。誰のための道具かを、機能より先に置く。 */
+const SMALL_GROUPS = [
+  { name: "サークル", note: "年間の予定と、決めたこと" },
+  { name: "ゼミ・研究室", note: "輪読の当番と、議事録" },
+  { name: "部活", note: "出欠と、大会までのタスク" },
+  { name: "勉強会", note: "次回の日程と、配布資料" },
+  { name: "町内会・PTA", note: "回覧の内容と、役割分担" },
+  { name: "家族", note: "これからの予定と、共有したいこと" },
+  { name: "小さな会社", note: "案件の進み具合と、決定事項" },
+  { name: "実行委員会", note: "担当と、締め切り" },
+] as const;
+
+const PRINCIPLES = [
+  {
+    num: "01",
+    title: "小さく始められる",
+    body: "1 人がグループを作れば、その場で使えます。設定を埋める必要はありません。人数が増えるほど効いてくる権限や履歴は、少人数でも邪魔にならない場所にあります。",
+  },
+  {
+    num: "02",
+    title: "招待はリンク 1 つ",
+    body: "10 桁のコードを読み上げるのではなく、招待リンクを LINE やメールに貼るだけ。非技術者の集まりでも、参加の説明でつまずきません。",
+  },
+  {
+    num: "03",
+    title: "承認はグループ次第",
+    body: "見知らぬ人が来る場は承認制、身内だけの場は承認なし。どちらもグループごとに選べます。既定は安全側で、あとから切り替えられます。",
+  },
+] as const;
+
+function Philosophy() {
+  return (
+    <Reveal>
+      <Box component="section" id="overview-why" sx={{ my: { xs: 5, md: 7 }, scrollMarginTop: 72 }}>
+        <Typography sx={{ fontSize: 13, fontWeight: 700, color: "text.secondary", letterSpacing: "0.08em", mb: 1 }}>
+          00 / 思想
+        </Typography>
+        <Typography variant="h4" sx={{ mb: 1.5 }}>
+          すべての小さいグループへ
+        </Typography>
+        <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 720, lineHeight: 1.9 }}>
+          大きな組織のための道具は、もう十分にあります。足りないのは、3 人で始めたサークルや、
+          月に一度集まる町内会のような「小さいグループ」のための場所です。
+          oclabo は、そのどれにも同じ形で用意されます。
+        </Typography>
+
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(4, minmax(0, 1fr))" },
+            gap: "1px",
+            bgcolor: "divider",
+            border: "1px solid",
+            borderColor: "divider",
+            mt: 3,
+          }}
+        >
+          {SMALL_GROUPS.map((group) => (
+            <Box key={group.name} sx={{ bgcolor: "background.paper", p: 2 }}>
+              <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 0.5 }}>{group.name}</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.6 }}>
+                {group.note}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+
+        <Stack direction={{ xs: "column", md: "row" }} spacing={{ xs: 2, md: 3 }} sx={{ mt: 3 }}>
+          {PRINCIPLES.map((principle) => (
+            <Box key={principle.num} sx={{ flex: 1, borderTop: "2px solid", borderColor: "text.primary", pt: 1.5 }}>
+              <Typography sx={{ fontSize: 12, fontWeight: 700, color: "text.secondary", letterSpacing: "0.08em", mb: 0.5 }}>
+                {principle.num}
+              </Typography>
+              <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 0.75 }}>{principle.title}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.8 }}>
+                {principle.body}
+              </Typography>
+            </Box>
+          ))}
+        </Stack>
+      </Box>
+    </Reveal>
   );
 }
 

@@ -12,10 +12,11 @@ import {
 import HourglassEmptyOutlinedIcon from "@mui/icons-material/HourglassEmptyOutlined";
 import BlockOutlinedIcon from "@mui/icons-material/BlockOutlined";
 import { useEffect, useState, type FormEvent } from "react";
-import type { MyOrg } from "../shared/orgs";
+import { extractInviteCode, type MyOrg } from "../shared/orgs";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError } from "./api";
 import { describeError } from "./errors";
+import { clearInvite, peekInvite } from "./invite";
 import { DeleteAccountDialog } from "./PersonalSettingsPage";
 
 /**
@@ -81,11 +82,14 @@ function DeleteAccountLink({ email }: { email: string }) {
 export function OnboardingPage({
   user,
   org,
+  initialInviteCode = null,
   onChanged,
   onLogout,
 }: {
   user: SessionUser;
   org: MyOrg | null;
+  /** 招待リンク (`/join/:code`) から来たときのコード。 */
+  initialInviteCode?: string | null;
   onChanged: () => Promise<void> | void;
   onLogout: () => void;
 }) {
@@ -99,7 +103,7 @@ export function OnboardingPage({
         subtitle={`「${org.org.name}」への参加リクエストを送りました。`}
         tone="warning"
         icon={<HourglassEmptyOutlinedIcon sx={{ fontSize: 30 }} />}
-        body="組織の管理者が承認すると利用できるようになります。承認されるとこの画面は自動で切り替わります (15 秒ほど待つか、下のボタンで再確認してください)。"
+        body="グループの管理者が承認すると利用できるようになります。承認されるとこの画面は自動で切り替わります (15 秒ほど待つか、下のボタンで再確認してください)。"
         onChanged={onChanged}
         onLogout={onLogout}
         cancelLabel="参加リクエストを取り消す"
@@ -111,20 +115,27 @@ export function OnboardingPage({
   if (org && org.membership.status === "suspended") {
     return (
       <WaitingScreen
-        title="この組織の利用が停止されています"
+        title="このグループの利用が停止されています"
         subtitle={org.org.name}
         tone="error"
         icon={<BlockOutlinedIcon sx={{ fontSize: 30 }} />}
-        body="組織の管理者に利用の再開を依頼してください。承認されるとこの画面は自動で切り替わります。"
+        body="グループの管理者に利用の再開を依頼してください。承認されるとこの画面は自動で切り替わります。"
         onChanged={onChanged}
         onLogout={onLogout}
-        cancelLabel="この組織から退出する"
+        cancelLabel="このグループから退出する"
         email={user.email}
       />
     );
   }
 
-  return <OnboardingChooser user={user} onChanged={onChanged} onLogout={onLogout} />;
+  return (
+    <OnboardingChooser
+      user={user}
+      initialInviteCode={initialInviteCode}
+      onChanged={onChanged}
+      onLogout={onLogout}
+    />
+  );
 }
 
 /** 承認待ち・停止中の画面。状態の再確認と、所属の取り消しを出す。 */
@@ -164,7 +175,7 @@ function WaitingScreen({
       const code = caught instanceof ApiError ? caught.code : "request_failed";
       setError(
         code === "last_admin"
-          ? "組織の最後の管理者は退出できません。先に別の人を Admin にするか、組織設定から組織を削除してください。"
+          ? "グループの最後の管理者は退出できません。先に別の人を Admin にするか、グループ設定からグループを削除してください。"
           : "操作できませんでした。時間をおいて再試行してください。",
       );
     } finally {
@@ -233,19 +244,50 @@ function WaitingScreen({
 
 function OnboardingChooser({
   user,
+  initialInviteCode = null,
   onChanged,
   onLogout,
 }: {
   user: SessionUser;
+  initialInviteCode?: string | null;
   onChanged: () => Promise<void> | void;
   onLogout: () => void;
 }) {
-  const [mode, setMode] = useState<"create" | "join">("create");
+  // 招待リンク / ログイン前に入力されたコードを引き継ぐ。あれば参加の入力から始める。
+  const [mode, setMode] = useState<"create" | "join">(() =>
+    extractInviteCode(initialInviteCode ?? "") ?? peekInvite() ? "join" : "create",
+  );
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
+  const [inviteCode, setInviteCode] = useState(
+    () => extractInviteCode(initialInviteCode ?? "") ?? peekInvite() ?? "",
+  );
+  const [inviteInfo, setInviteInfo] = useState<{ orgName: string; autoApproved: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 入力されたコードの参加先を下見して、「◯◯に参加します」と出せるようにする。
+  useEffect(() => {
+    const code = extractInviteCode(inviteCode);
+    if (!code) {
+      setInviteInfo(null);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      api<{ orgName: string; autoApproved: boolean }>(`/orgs/invite/${encodeURIComponent(code)}`)
+        .then((data) => {
+          if (alive) setInviteInfo(data);
+        })
+        .catch(() => {
+          if (alive) setInviteInfo(null);
+        });
+    }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [inviteCode]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -257,11 +299,13 @@ function OnboardingChooser({
           method: "POST",
           body: JSON.stringify({ name: name.trim(), description: description.trim() || null }),
         });
+        clearInvite();
       } else {
         await api("/orgs/join", {
           method: "POST",
           body: JSON.stringify({ inviteCode: inviteCode.trim() }),
         });
+        clearInvite();
       }
       await onChanged();
     } catch (caught) {
@@ -270,9 +314,9 @@ function OnboardingChooser({
         code === "invalid_code"
           ? "招待コードが正しくありません。管理者に確認してください。"
           : code === "already_joined"
-            ? "すでに組織に所属しています。画面を再読み込みしてください。"
+            ? "すでにグループに所属しています。画面を再読み込みしてください。"
             : mode === "create"
-              ? "組織を作成できませんでした。時間をおいて再試行してください。"
+              ? "グループを作成できませんでした。時間をおいて再試行してください。"
               : "参加できませんでした。時間をおいて再試行してください。",
       );
     } finally {
@@ -283,7 +327,7 @@ function OnboardingChooser({
   return (
     <Shell
       title="ようこそ"
-      subtitle={`${user.name} さん。組織を作るか、招待コードで参加してください。`}
+      subtitle={`${user.name} さん。小さなグループを作るか、招待リンクで参加してください。`}
       wide
     >
       <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
@@ -295,7 +339,7 @@ function OnboardingChooser({
           }}
           sx={{ flexGrow: 1, height: 40 }}
         >
-          組織を作る
+          グループを作る
         </Button>
         <Button
           variant={mode === "join" ? "contained" : "outlined"}
@@ -305,7 +349,7 @@ function OnboardingChooser({
           }}
           sx={{ flexGrow: 1, height: 40 }}
         >
-          コードで参加
+          招待コードで参加
         </Button>
       </Stack>
 
@@ -319,10 +363,12 @@ function OnboardingChooser({
         {mode === "create" ? (
           <Stack spacing={2}>
             <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
-              最初の作成者が Admin になります。あとから招待コードでメンバーを追加できます。
+              最初の作成者が Admin になります。3 人くらいから始めて、あとから招待リンクで
+              メンバーを増やせます。サークル・ゼミ・家族・町内会など、呼び方は自由です。
             </Typography>
             <TextField
-              label="組織名"
+              label="グループ名"
+              placeholder="例: ○○ゼミ / 町内会 / 開発チーム"
               value={name}
               onChange={(event) => setName(event.target.value)}
               required
@@ -345,8 +391,17 @@ function OnboardingChooser({
         ) : (
           <Stack spacing={2}>
             <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
-              管理者から共有された招待コードを入力してください。参加には管理者の承認が必要です。
+              共有された招待リンクを開くか、10 桁のコードを入力してください。リンクをそのまま
+              貼り付けても構いません。
             </Typography>
+            {inviteInfo && (
+              <Alert severity="info" sx={{ textAlign: "left" }}>
+                「{inviteInfo.orgName}」に参加します。
+                {inviteInfo.autoApproved
+                  ? "このグループは承認なしで参加できるので、すぐに使い始められます。"
+                  : "参加には管理者の承認が必要です。"}
+              </Alert>
+            )}
             <TextField
               label="招待コード"
               value={inviteCode}
@@ -355,7 +410,7 @@ function OnboardingChooser({
               fullWidth
               autoFocus
               disabled={busy}
-              placeholder="例: K7M2PQRT9X"
+              placeholder="例: K7M2PQRT9X (招待リンクでも可)"
               slotProps={{
                 htmlInput: {
                   maxLength: 24,
@@ -374,7 +429,13 @@ function OnboardingChooser({
           disabled={busy || (mode === "create" ? name.trim().length === 0 : inviteCode.trim().length === 0)}
           sx={{ mt: 3, height: 44 }}
         >
-          {busy ? "送信中..." : mode === "create" ? "組織を作成" : "参加をリクエスト"}
+          {busy
+            ? "送信中..."
+            : mode === "create"
+              ? "グループを作成"
+              : inviteInfo?.autoApproved
+                ? "参加する"
+                : "参加をリクエスト"}
         </Button>
       </Box>
 

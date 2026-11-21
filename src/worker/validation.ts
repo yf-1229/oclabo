@@ -245,6 +245,8 @@ export const orgPatchInput = z
   .object({
     name: z.string().trim().min(1).max(60).optional(),
     description: z.string().trim().max(300).nullable().optional(),
+    /** 招待からの参加を管理者の承認待ちにするか、承認なしで通すか。 */
+    inviteApproval: z.enum(["manual", "auto"]).optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "no fields to update" });

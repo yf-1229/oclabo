@@ -449,6 +449,13 @@ export const organizations = sqliteTable("organizations", {
   description: text("description"),
   /** 招待コード。推測困難な 10 桁。 */
   inviteCode: text("invite_code").notNull().unique(),
+  /**
+   * 招待からの参加の扱い。manual = Admin の承認待ち (既定)、auto = 参加と同時に active。
+   * 身内だけで使う小さいグループは auto を選べる。
+   */
+  inviteApproval: text("invite_approval", { enum: ["manual", "auto"] })
+    .notNull()
+    .default("manual"),
   createdBy: text("created_by")
     .notNull()
     .references(() => user.id),

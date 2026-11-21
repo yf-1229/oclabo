@@ -24,6 +24,7 @@ export type Route =
   | { name: "groups" }
   | { name: "group"; id: string }
   | { name: "members" }
+  | { name: "join"; code: string }
   | { name: "preview" }
   | { name: "terms" }
   | { name: "privacy" }
@@ -36,6 +37,9 @@ export function parseRoute(pathname: string): Route {
   if (pathname === "/home") return { name: "announcements" };
   if (pathname === "/members") return { name: "members" };
   if (pathname === "/preview") return { name: "preview" };
+  if (pathname === "/join") return { name: "join", code: "" };
+  const join = pathname.match(/^\/join\/([^/]+)\/?$/);
+  if (join?.[1]) return { name: "join", code: decodeURIComponent(join[1]) };
   if (pathname === "/terms") return { name: "terms" };
   if (pathname === "/privacy") return { name: "privacy" };
   if (pathname === "/licenses") return { name: "licenses" };

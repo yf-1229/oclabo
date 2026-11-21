@@ -112,6 +112,15 @@ describe("域の入力検証", () => {
     ).toBe(false);
   });
 
+  test("グループの参加の扱いは manual / auto のみ", async () => {
+    const { orgPatchInput } = await import("../src/worker/validation");
+    expect(orgPatchInput.safeParse({ inviteApproval: "auto" }).success).toBe(true);
+    expect(orgPatchInput.safeParse({ inviteApproval: "manual" }).success).toBe(true);
+    expect(orgPatchInput.safeParse({ inviteApproval: "anyone" }).success).toBe(false);
+    // 名前と同時でも受け付ける
+    expect(orgPatchInput.safeParse({ name: "ゼミ", inviteApproval: "auto" }).success).toBe(true);
+  });
+
   test("出欠は yes/no/maybe のみ", async () => {
     const { attendanceInput } = await import("../src/worker/validation");
     expect(attendanceInput.safeParse({ status: "maybe" }).success).toBe(true);

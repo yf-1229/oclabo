@@ -25,6 +25,7 @@ import { AuthPage } from "./AuthPage";
 import { GroupView } from "./GroupView";
 import { HomeHub } from "./HomeHub";
 import { HomePage } from "./HomePage";
+import { JoinPage } from "./JoinPage";
 import { Loading, LoadingBar } from "./Loading";
 import { LegalPage } from "./LegalPage";
 import { NotificationsDrawer } from "./NotificationsDrawer";
@@ -98,9 +99,18 @@ export function App() {
     }
   }, [preview, route.name]);
 
-  // 未ログインは概要とプレビュー以外にアクセスできない。/home などは /login へ。
+  // 未ログインは概要・プレビュー・招待リンク以外にアクセスできない。/home などは /login へ。
   useEffect(() => {
-    if (state.kind === "anon" && route.name !== "home" && route.name !== "preview" && route.name !== "terms" && route.name !== "privacy" && route.name !== "licenses" && route.name !== "login") {
+    if (
+      state.kind === "anon" &&
+      route.name !== "home" &&
+      route.name !== "preview" &&
+      route.name !== "join" &&
+      route.name !== "terms" &&
+      route.name !== "privacy" &&
+      route.name !== "licenses" &&
+      route.name !== "login"
+    ) {
       navigate("/login");
     }
   }, [state, route.name]);
@@ -112,6 +122,7 @@ export function App() {
       (route.name === "login" ||
         route.name === "home" ||
         route.name === "preview" ||
+        route.name === "join" ||
         route.name === "groups" ||
         route.name === "members")
     ) {
@@ -143,6 +154,7 @@ export function App() {
   }
 
   if (state.kind === "anon") {
+    if (route.name === "join") return <JoinPage code={route.code} />;
     if (route.name === "home") return <HomePage authenticated={false} />;
     if (route.name === "preview") return <PreviewPage />;
     if (route.name === "terms") return <LegalPage doc="terms" />;
@@ -162,7 +174,15 @@ export function App() {
 
   // 所属組織が無い / 承認待ち / 停止中はオンボーディング画面。
   if (currentUser.role !== "owner" && (!org || org.membership.status !== "active")) {
-    return <OnboardingPage user={currentUser} org={org} onChanged={load} onLogout={logout} />;
+    return (
+      <OnboardingPage
+        user={currentUser}
+        org={org}
+        initialInviteCode={route.name === "join" ? route.code : null}
+        onChanged={load}
+        onLogout={logout}
+      />
+    );
   }
 
   // ログイン状態に関係なく、規約・ポリシー・ライセンスは専用ページで表示する。
