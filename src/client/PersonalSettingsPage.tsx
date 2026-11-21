@@ -137,7 +137,7 @@ export function PersonalSettingsPage({
       const code = caught instanceof ApiError ? caught.code : "request_failed";
       setError(
         code === "last_admin"
-          ? "組織の最後の管理者は退出できません。先に別の人を Admin にしてください。"
+          ? "組織の最後の管理者は退出できません。先に別の人を Admin にするか、組織設定から組織を削除してください。"
           : "組織から退出できませんでした。",
       );
       setLeaveOpen(false);
