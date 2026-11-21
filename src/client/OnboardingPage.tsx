@@ -42,7 +42,7 @@ export function OnboardingPage({
         subtitle={`「${org.org.name}」への参加リクエストを送りました。`}
         tone="warning"
         icon={<HourglassEmptyOutlinedIcon sx={{ fontSize: 30 }} />}
-        body="組織の管理者が承認すると利用できるようになります。承認されるとこの画面は自動で切り替わります (30 秒ほど待つか、下のボタンで再確認してください)。"
+        body="組織の管理者が承認すると利用できるようになります。承認されるとこの画面は自動で切り替わります (15 秒ほど待つか、下のボタンで再確認してください)。"
         onChanged={onChanged}
         onLogout={onLogout}
         cancelLabel="参加リクエストを取り消す"
@@ -103,7 +103,7 @@ function WaitingScreen({
       const code = caught instanceof ApiError ? caught.code : "request_failed";
       setError(
         code === "last_admin"
-          ? "組織の最後の管理者は退出できません。先に別の人を Admin にしてください。"
+          ? "組織の最後の管理者は退出できません。先に別の人を Admin にするか、組織設定から組織を削除してください。"
           : "操作できませんでした。時間をおいて再試行してください。",
       );
     } finally {
