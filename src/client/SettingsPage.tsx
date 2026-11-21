@@ -13,7 +13,8 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { EXPORT_LABELS, EXPORT_TYPES, type ExportType } from "../shared/domain";
 import type { MyOrg } from "../shared/orgs";
-import { api } from "./api";
+import { api, ApiError } from "./api";
+import { useConfirm } from "./confirm";
 import { PageHeader } from "./PageHeader";
 import { GroupPermissionsPanel, OrgRolesPanel } from "./PermissionsSettings";
 import { usePermissions } from "./permissions";
@@ -34,6 +35,7 @@ export function SettingsPage({
   onOrgChanged?: () => Promise<void> | void;
 }) {
   const { can, canManageGroup } = usePermissions();
+  const confirmDialog = useConfirm();
 
   const [error, setError] = useState<string | null>(null);
   const [types, setTypes] = useState<ExportType[]>([...EXPORT_TYPES]);
@@ -64,6 +66,33 @@ export function SettingsPage({
       await onOrgChanged?.();
     } catch {
       setError("組織の情報を保存できませんでした。");
+    } finally {
+      setOrgBusy(false);
+    }
+  }
+
+  async function deleteOrg() {
+    if (!org) return;
+    const accepted = await confirmDialog({
+      title: "組織を削除しますか?",
+      message: `「${org.org.name}」とそのグループ・お知らせ・役職を削除します。タスクなどのコンテンツは参照できなくなります。この操作は戻せません。`,
+      confirmLabel: "削除する",
+      danger: true,
+    });
+    if (!accepted) return;
+    setOrgBusy(true);
+    setError(null);
+    setOrgNotice(null);
+    try {
+      await api(`/orgs/${org.org.id}`, { method: "DELETE" });
+      await onOrgChanged?.();
+    } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : "request_failed";
+      setError(
+        code === "org_not_empty"
+          ? "他のメンバーが残っているため削除できません。先にメンバーを退出させてください。"
+          : "組織を削除できませんでした。",
+      );
     } finally {
       setOrgBusy(false);
     }
@@ -189,6 +218,23 @@ export function SettingsPage({
                 </Button>
               </Box>
             </Stack>
+          </Card>
+        )}
+
+        {org && can("org.manage") && (
+          <Card sx={{ p: 2, borderColor: "error.main" }}>
+            <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>組織の削除</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              メンバーが自分だけのときに削除できます。タスクやファイルなどのコンテンツは参照できなくなります。
+            </Typography>
+            <Button
+              variant="outlined"
+              color="error"
+              onClick={() => void deleteOrg()}
+              disabled={orgBusy}
+            >
+              組織を削除
+            </Button>
           </Card>
         )}
 

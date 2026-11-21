@@ -6,6 +6,7 @@ import {
   groupMemberLevels,
   groupMembers,
   groups,
+  news,
   organizationMembers,
   organizationRoles,
   organizations,
@@ -265,6 +266,60 @@ orgRoutes.patch("/:id", requireUser, async (c) => {
   );
   await broadcast(c.env, { entity: "organization", id: org.id, action: "update" });
   return c.json({ ok: true });
+});
+
+/**
+ * 組織の削除。誤って作った組織を片付けるためのもの。
+ * 他のメンバー (承認待ち・停止中も含む) が残っていると 400 `org_not_empty` を返し、
+ * 先に退出・削除してもらう。owner は任意の組織を削除できる (プラットフォーム管理)。
+ * グループ・お知らせ・役職・所属は一緒に消す。グループに紐づくコンテンツ (タスク等) は
+ * 既存のグループ削除と同じく行を残す (到達不能になるだけ)。
+ */
+orgRoutes.delete("/:id", requireUser, async (c) => {
+  const db = getDb(c.env.DB);
+  const me = c.get("user");
+  const org = await orgForActor(db, c);
+  if (!org) return c.json({ error: "not_found" }, 404);
+
+  if (me.role !== "owner") {
+    if (!(await can(db, me, null, "org.manage"))) return c.json({ error: "forbidden" }, 403);
+    const others = await db
+      .select({ userId: organizationMembers.userId })
+      .from(organizationMembers)
+      .where(
+        and(eq(organizationMembers.orgId, org.id), ne(organizationMembers.userId, me.id)),
+      );
+    if (others.length > 0) return c.json({ error: "org_not_empty" }, 400);
+  }
+
+  const orgGroups = await db
+    .select({ id: groups.id })
+    .from(groups)
+    .where(eq(groups.orgId, org.id));
+  const groupIds = orgGroups.map((row) => row.id);
+  if (groupIds.length > 0) {
+    await db.delete(groupMembers).where(inArray(groupMembers.groupId, groupIds));
+    await db.delete(groupMemberLevels).where(inArray(groupMemberLevels.groupId, groupIds));
+  }
+  await db.batch([
+    db.delete(groups).where(eq(groups.orgId, org.id)),
+    db.delete(news).where(eq(news.orgId, org.id)),
+    db.delete(organizationMembers).where(eq(organizationMembers.orgId, org.id)),
+    db.delete(organizationRoles).where(eq(organizationRoles.orgId, org.id)),
+    db.delete(organizations).where(eq(organizations.id, org.id)),
+  ]);
+
+  await recordAudit(
+    db,
+    me.id,
+    "delete",
+    "organization",
+    org.id,
+    { name: org.name, description: org.description, inviteCode: org.inviteCode },
+    null,
+  );
+  await broadcast(c.env, { entity: "organization", id: org.id, action: "delete" });
+  return c.body(null, 204);
 });
 
 orgRoutes.post("/:id/invite-code/rotate", requireUser, async (c) => {

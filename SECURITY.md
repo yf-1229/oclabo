@@ -40,12 +40,16 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
    プランが owner 限定としているのはメンバー管理・設定・ロールバックのみ。監査ログで追跡可能。
    必要なら「作成者または owner のみ削除」に絞る。
 2. **レート制限はアイソレート単位のメモリ**。Cloudflare の複数アイソレートに分散すると実効値が緩む。
-   本格運用では D1 / KV / DO ベースの制限に置き換える。
+   本格運用では D1 / KV / DO ベースの制限に置き換える。クライアント IP は
+   `advanced.ipAddress.ipAddressHeaders = ["cf-connecting-ip", "x-forwarded-for"]` で解決する
+   (未設定だと全ユーザーが 1 バケットを共有し、OTP 送信 5 回/5 分を奪い合って実質ログイン不能になる)。
 3. **mutation と監査ログは同一トランザクションではない**。D1 の障害時に片方だけ残る可能性がある。
    重要度が上がったら `db.batch` で原子化する。
 4. **LINE 取り込みの重複判定は check-then-insert**。同時アップロードで競合しうる。
    必要なら hash を主キーにした `imports` テーブルを追加する。
-5. **パスワード再設定・MFA・アカウント削除は未実装**。プランの範囲外。
+5. **パスワード再設定・MFA は未実装**。プランの範囲外。アカウント削除は `DELETE /api/me` で
+   メールアドレス再入力を必須にし、`@deleted.invalid` の到達不能アドレスへ匿名化する (owner は 400
+   `cannot_delete_owner`)。作成したタスクなどのコンテンツは残す。
 6. **Tally / Experiential Labs の API 仕様は未確認**。環境変数で差し替え可能にし、失敗時は機能を落とす。
 7. 依存パッケージの脆弱性スキャン (`npm audit`) はこの環境では未実行。デプロイ前に実行すること。
 
@@ -127,6 +131,7 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 | 7 | 低 | 組織の「全体」グループに誰も入っておらず、承認直後のメンバーにグループが 1 つも見えなかった | 「全体」を `is_public = 1` で作成し、既存の `g1` も公開に寄せる |
 | 8 | 中 | `/api/me` の preview 判定が「guest かつ active かつ組織なし」で、組織を退出した一般ユーザーがデモ画面に飛ばされていた | 共有ゲストのメール (`GUEST_EMAIL`) と一致するときだけ preview。共有ゲストは組織の作成・参加も 403 `preview_guest` |
 | 9 | 低 | 組織の最後の Admin が退出できると、管理できない組織が残る | `DELETE /api/orgs/me/membership` で最後の Admin を 400 `last_admin`。参加待ちの取り消し・退出の UI を用意 |
+| 10 | 中 | 誤って作った組織を消す手段が無く、最後の Admin は退出もできず詰む | `DELETE /api/orgs/:id` (Admin / owner)。他のメンバーがいると 400 `org_not_empty`。組織設定に削除 UI |
 
 ### 実測 (2026-11-21, ローカル)
 
@@ -138,4 +143,10 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 - 退出: 一般メンバーは `DELETE /api/orgs/me/membership` で退出でき (204)、退出後は `/api/me` が
   `org=null` / `preview=false` で再参加できる。最後の Admin は 400 `last_admin`。
 - 共有ゲスト (`guest@example.com`) は `preview=true` のままで、組織の作成・参加は 403。
+- 組織の削除: 1 人だけの組織を Admin が `DELETE /api/orgs/:id` で削除すると 204 で組織・グループ・役職・
+  所属が消え、`/api/me` は `org=null`。メンバーが 2 人以上だと 400 `org_not_empty`。一般メンバーは 403。
+- ブラウザ (agent-browser, ヘッドレス Chrome) で UI 通し確認: 新規登録 → 組織作成 → 「全体」だけのホーム →
+  組織設定で改名 (反映確認) → 役職「閲覧係」を追加 → 招待コードで別ユーザーが参加 → 承認待ち画面が
+  15 秒ポーリングで自動的にホームへ → メンバーがタスク作成 (201) → メンバー削除 → 組織削除で
+  オンボーディング画面に戻る。
 - `npm run typecheck` / `npm test` / `npm run build` はすべて成功。

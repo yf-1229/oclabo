@@ -121,6 +121,15 @@ function build(env: Bindings) {
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
     },
+    advanced: {
+      ipAddress: {
+        // Cloudflare Workers では `cf-connecting-ip` がクライアント IP。
+        // 既定の `x-forwarded-for` だけだと本番で IP を解決できず、レート制限が
+        // 「全ユーザー共通の単一バケット」になり、OTP 送信 5 回/5 分を全員で
+        // 奪い合ってしまう (実質ログイン不能)。IP ごとのバケットに分ける。
+        ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+      },
+    },
     rateLimit: {
       enabled: true,
       window: 60,
