@@ -15,8 +15,9 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import type { MyOrg } from "../shared/orgs";
 import type { SessionUser } from "../shared/tasks";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { authClient } from "./auth-client";
 import { describeError } from "./errors";
 import { PageHeader } from "./PageHeader";
@@ -31,10 +32,14 @@ function otpError(error: { code?: string }, fallback: string) {
 
 export function PersonalSettingsPage({
   user,
+  org,
   onUserChanged,
+  onOrgChanged,
 }: {
   user: SessionUser;
+  org: MyOrg | null;
   onUserChanged: (user: SessionUser) => void;
+  onOrgChanged: () => Promise<void> | void;
 }) {
   const [name, setName] = useState(user.name);
   const [aiEnabled, setAiEnabled] = useState(user.aiEnabled ?? true);
@@ -51,6 +56,8 @@ export function PersonalSettingsPage({
   const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const [googleDialogOpen, setGoogleDialogOpen] = useState(false);
   const [accounts, setAccounts] = useState<Accounts | null>(null);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   const isOwner = user.role === "owner";
 
@@ -116,6 +123,26 @@ export function PersonalSettingsPage({
     } catch (err) {
       setError(describeError(err, "アカウントを削除できませんでした"));
       setBusy(false);
+    }
+  }
+
+  async function leaveOrg() {
+    setLeaving(true);
+    setError(null);
+    try {
+      await api("/orgs/me/membership", { method: "DELETE" });
+      setLeaveOpen(false);
+      await onOrgChanged();
+    } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : "request_failed";
+      setError(
+        code === "last_admin"
+          ? "組織の最後の管理者は退出できません。先に別の人を Admin にしてください。"
+          : "組織から退出できませんでした。",
+      );
+      setLeaveOpen(false);
+    } finally {
+      setLeaving(false);
     }
   }
 
@@ -217,6 +244,19 @@ export function PersonalSettingsPage({
           />
         </Card>
 
+        {org && (
+          <Card sx={{ p: 2 }}>
+            <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>所属組織</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              「{org.org.name}」に参加しています (役職: {org.membership.roleName ?? "未設定"})。
+              退出すると、この組織のグループ・お知らせは見られなくなります。別の組織に参加し直せます。
+            </Typography>
+            <Button variant="outlined" onClick={() => setLeaveOpen(true)}>
+              組織から退出
+            </Button>
+          </Card>
+        )}
+
         <Card sx={{ p: 2, borderColor: "error.main" }}>
           <Typography sx={{ fontSize: 16, fontWeight: 600, color: "error.main", mb: 0.5 }}>
             危険区域
@@ -238,6 +278,24 @@ export function PersonalSettingsPage({
           )}
         </Card>
       </Stack>
+
+      <Dialog open={leaveOpen} onClose={() => setLeaveOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>組織から退出しますか?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            「{org?.org.name}」から退出します。グループのメンバーからも外れます。
+            作成したタスクやファイルは組織に残ります。
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLeaveOpen(false)} disabled={leaving}>
+            キャンセル
+          </Button>
+          <Button variant="contained" color="error" onClick={() => void leaveOrg()} disabled={leaving}>
+            退出する
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <DeleteAccountDialog
         open={deleteOpen}

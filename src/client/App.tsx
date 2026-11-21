@@ -183,6 +183,7 @@ export function App() {
       onChanged={() => setVersion((value) => value + 1)}
       onUnreadChange={() => void refreshUnread()}
       onUserChanged={(next) => setState((current) => (current.kind === "user" ? { ...current, user: next } : current))}
+      onOrgChanged={load}
       onLogout={logout}
     />
   );
@@ -200,6 +201,7 @@ function AppShell({
   onChanged,
   onUnreadChange,
   onUserChanged,
+  onOrgChanged,
   onLogout,
 }: {
   user: SessionUser;
@@ -213,6 +215,7 @@ function AppShell({
   onChanged: () => void;
   onUnreadChange: () => void;
   onUserChanged: (user: SessionUser) => void;
+  onOrgChanged: () => Promise<void> | void;
   onLogout: () => void;
 }) {
   const [accountMenu, setAccountMenu] = useState<HTMLElement | null>(null);
@@ -250,7 +253,15 @@ function AppShell({
       );
       break;
     default:
-      content = <HomeHub user={user} org={org} version={version} onUserChanged={onUserChanged} />;
+      content = (
+        <HomeHub
+          user={user}
+          org={org}
+          version={version}
+          onUserChanged={onUserChanged}
+          onOrgChanged={onOrgChanged}
+        />
+      );
   }
 
   return (

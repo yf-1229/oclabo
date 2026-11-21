@@ -1,8 +1,16 @@
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { recordAudit } from "../audit";
 import { getDb } from "../db/client";
-import { organizationMembers, organizationRoles, organizations, user } from "../db/schema";
+import {
+  groupMemberLevels,
+  groupMembers,
+  groups,
+  organizationMembers,
+  organizationRoles,
+  organizations,
+  user,
+} from "../db/schema";
 import { requireUser, requireVerified } from "../middleware";
 import { notify } from "../notify";
 import {
@@ -10,6 +18,7 @@ import {
   createOrganization,
   currentMembership,
   generalRoleOf,
+  isPreviewGuest,
   listOrganizationMembers,
   myOrganizationSummary,
   parseRolePermissions,
@@ -55,6 +64,8 @@ orgRoutes.post("/", requireVerified, async (c) => {
 
   const db = getDb(c.env.DB);
   const me = c.get("user");
+  // 共有プレビュー用のアカウントは組織を作れない (デモ専用)。
+  if (isPreviewGuest(c.env, me.email)) return c.json({ error: "preview_guest" }, 403);
   // v1 は 1 ユーザー 1 組織。owner も同じ扱い (運営用の全社ビューは履歴から辿る)。
   if (await currentMembership(db, me.id)) return c.json({ error: "already_joined" }, 409);
 
@@ -85,6 +96,7 @@ orgRoutes.post("/join", requireVerified, async (c) => {
 
   const db = getDb(c.env.DB);
   const me = c.get("user");
+  if (isPreviewGuest(c.env, me.email)) return c.json({ error: "preview_guest" }, 403);
   if (await currentMembership(db, me.id)) return c.json({ error: "already_joined" }, 409);
 
   const [org] = await db
@@ -134,6 +146,65 @@ orgRoutes.post("/join", requireVerified, async (c) => {
 
   await broadcast(c.env, { entity: "organization", id: org.id, action: "update" });
   return c.json({ org: await myOrganizationSummary(db, me.id) }, 201);
+});
+
+/**
+ * 自分の所属を取り消す。参加待ちなら「リクエストの取り消し」、承認済みなら「退出」。
+ * 組織の最後の Admin は退出できない (管理できなくなるため)。
+ */
+orgRoutes.delete("/me/membership", requireVerified, async (c) => {
+  const db = getDb(c.env.DB);
+  const me = c.get("user");
+  const membership = await currentMembership(db, me.id);
+  if (!membership) return c.json({ error: "not_found" }, 404);
+
+  if (membership.status === "active" && membership.isAdmin) {
+    const admins = await db
+      .select({ userId: organizationMembers.userId })
+      .from(organizationMembers)
+      .innerJoin(organizationRoles, eq(organizationRoles.id, organizationMembers.roleId))
+      .where(
+        and(
+          eq(organizationMembers.orgId, membership.orgId),
+          eq(organizationMembers.status, "active"),
+          eq(organizationRoles.isAdmin, true),
+        ),
+      );
+    if (admins.filter((row) => row.userId !== me.id).length === 0) {
+      return c.json({ error: "last_admin" }, 400);
+    }
+  }
+
+  const orgGroups = await db
+    .select({ id: groups.id })
+    .from(groups)
+    .where(eq(groups.orgId, membership.orgId));
+  const groupIds = orgGroups.map((row) => row.id);
+  if (groupIds.length > 0) {
+    await db
+      .delete(groupMembers)
+      .where(and(eq(groupMembers.userId, me.id), inArray(groupMembers.groupId, groupIds)));
+    await db
+      .delete(groupMemberLevels)
+      .where(and(eq(groupMemberLevels.userId, me.id), inArray(groupMemberLevels.groupId, groupIds)));
+  }
+  await db
+    .delete(organizationMembers)
+    .where(
+      and(eq(organizationMembers.orgId, membership.orgId), eq(organizationMembers.userId, me.id)),
+    );
+
+  await recordAudit(
+    db,
+    me.id,
+    "delete",
+    "organizationMember",
+    `${membership.orgId}:${me.id}`,
+    { status: membership.status, roleId: membership.roleId },
+    null,
+  );
+  await broadcast(c.env, { entity: "organization", id: membership.orgId, action: "update" });
+  return c.body(null, 204);
 });
 
 /** 対象の組織を操作してよいか。owner は全組織、それ以外は自分の所属組織のみ。 */

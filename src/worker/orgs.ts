@@ -24,6 +24,12 @@ import {
 export type Db = ReturnType<typeof getDb>;
 type User = { id: string; role: AppRole };
 
+/** 共有プレビュー用ゲスト (`GUEST_EMAIL`、既定 guest@example.com) か。 */
+export function isPreviewGuest(env: { GUEST_EMAIL?: string }, email: string): boolean {
+  const guestEmail = (env.GUEST_EMAIL ?? "guest@example.com").trim().toLowerCase();
+  return email.trim().toLowerCase() === guestEmail;
+}
+
 /** リクエスト中に参照する組織コンテキスト。 */
 export type MembershipContext = {
   orgId: string;

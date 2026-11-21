@@ -37,74 +37,136 @@ export function OnboardingPage({
 
   if (org && org.membership.status === "pending") {
     return (
-      <Shell title="承認待ちです" subtitle={`「${org.org.name}」への参加リクエストを送りました。`}>
-        <Box
-          sx={{
-            width: 60,
-            height: 60,
-            border: "1px solid",
-            borderColor: "divider",
-            bgcolor: "background.paper",
-            color: "warning.main",
-            display: "grid",
-            placeItems: "center",
-            mx: "auto",
-            mb: 2.5,
-          }}
-        >
-          <HourglassEmptyOutlinedIcon sx={{ fontSize: 30 }} />
-        </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3, lineHeight: 1.7 }}>
-          組織の管理者が承認すると利用できるようになります。承認されるとこの画面は自動で切り替わります
-          (30 秒ほど待つか、下のボタンで再確認してください)。
-        </Typography>
-        <Stack spacing={1.5}>
-          <Button variant="contained" size="large" onClick={() => void onChanged()} sx={{ height: 44 }}>
-            状態を再確認
-          </Button>
-          <Button onClick={onLogout} sx={{ color: "text.secondary" }}>
-            ログアウト
-          </Button>
-        </Stack>
-      </Shell>
+      <WaitingScreen
+        title="承認待ちです"
+        subtitle={`「${org.org.name}」への参加リクエストを送りました。`}
+        tone="warning"
+        icon={<HourglassEmptyOutlinedIcon sx={{ fontSize: 30 }} />}
+        body="組織の管理者が承認すると利用できるようになります。承認されるとこの画面は自動で切り替わります (30 秒ほど待つか、下のボタンで再確認してください)。"
+        onChanged={onChanged}
+        onLogout={onLogout}
+        cancelLabel="参加リクエストを取り消す"
+      />
     );
   }
 
   if (org && org.membership.status === "suspended") {
     return (
-      <Shell title="この組織の利用が停止されています" subtitle={org.org.name}>
-        <Box
-          sx={{
-            width: 60,
-            height: 60,
-            border: "1px solid",
-            borderColor: "divider",
-            bgcolor: "background.paper",
-            color: "error.main",
-            display: "grid",
-            placeItems: "center",
-            mx: "auto",
-            mb: 2.5,
-          }}
-        >
-          <BlockOutlinedIcon sx={{ fontSize: 30 }} />
-        </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3, lineHeight: 1.7 }}>
-          組織の管理者に利用の再開を依頼してください。
-        </Typography>
-        <Stack spacing={1.5}>
-          <Button variant="contained" size="large" onClick={() => void onChanged()} sx={{ height: 44 }}>
-            状態を再確認
-          </Button>
-          <Button onClick={onLogout} sx={{ color: "text.secondary" }}>
-            ログアウト
-          </Button>
-        </Stack>
-      </Shell>
+      <WaitingScreen
+        title="この組織の利用が停止されています"
+        subtitle={org.org.name}
+        tone="error"
+        icon={<BlockOutlinedIcon sx={{ fontSize: 30 }} />}
+        body="組織の管理者に利用の再開を依頼してください。承認されるとこの画面は自動で切り替わります。"
+        onChanged={onChanged}
+        onLogout={onLogout}
+        cancelLabel="この組織から退出する"
+      />
     );
   }
 
   return <OnboardingChooser user={user} onChanged={onChanged} onLogout={onLogout} />;
+}
+
+/** 承認待ち・停止中の画面。状態の再確認と、所属の取り消しを出す。 */
+function WaitingScreen({
+  title,
+  subtitle,
+  body,
+  tone,
+  icon,
+  onChanged,
+  onLogout,
+  cancelLabel,
+}: {
+  title: string;
+  subtitle: string;
+  body: string;
+  tone: "warning" | "error";
+  icon: React.ReactNode;
+  onChanged: () => Promise<void> | void;
+  onLogout: () => void;
+  cancelLabel: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  async function cancel() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/orgs/me/membership", { method: "DELETE" });
+      setConfirming(false);
+      await onChanged();
+    } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : "request_failed";
+      setError(
+        code === "last_admin"
+          ? "組織の最後の管理者は退出できません。先に別の人を Admin にしてください。"
+          : "操作できませんでした。時間をおいて再試行してください。",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Shell title={title} subtitle={subtitle}>
+      <Box
+        sx={{
+          width: 60,
+          height: 60,
+          border: "1px solid",
+          borderColor: "divider",
+          bgcolor: "background.paper",
+          color: tone === "warning" ? "warning.main" : "error.main",
+          display: "grid",
+          placeItems: "center",
+          mx: "auto",
+          mb: 2.5,
+        }}
+      >
+        {icon}
+      </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3, lineHeight: 1.7 }}>
+        {body}
+      </Typography>
+      {error && (
+        <Alert severity="error" sx={{ mb: 2, textAlign: "left" }}>
+          {error}
+        </Alert>
+      )}
+      <Stack spacing={1.5}>
+        <Button variant="contained" size="large" onClick={() => void onChanged()} sx={{ height: 44 }}>
+          状態を再確認
+        </Button>
+        {confirming ? (
+          <Stack direction="row" spacing={1}>
+            <Button
+              variant="outlined"
+              color="error"
+              onClick={() => void cancel()}
+              disabled={busy}
+              sx={{ flexGrow: 1 }}
+            >
+              実行する
+            </Button>
+            <Button onClick={() => setConfirming(false)} disabled={busy} sx={{ color: "text.secondary" }}>
+              やめる
+            </Button>
+          </Stack>
+        ) : (
+          <Button onClick={() => setConfirming(true)} disabled={busy} sx={{ color: "text.secondary" }}>
+            {cancelLabel}
+          </Button>
+        )}
+        <Button onClick={onLogout} sx={{ color: "text.secondary" }}>
+          ログアウト
+        </Button>
+      </Stack>
+    </Shell>
+  );
 }
 
 function OnboardingChooser({

@@ -125,6 +125,8 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 | 5 | 低 | 新規登録ユーザーの既定 role が `member` (廃止した値) だった | `guest` に変更 (作成フックでも `guest`/`pending`) |
 | 6 | 低 | 新規インストールで 0011 が作る空の `g1` が組織に属さず残った | 0027 でユーザーが 1 人もいない場合に片付ける |
 | 7 | 低 | 組織の「全体」グループに誰も入っておらず、承認直後のメンバーにグループが 1 つも見えなかった | 「全体」を `is_public = 1` で作成し、既存の `g1` も公開に寄せる |
+| 8 | 中 | `/api/me` の preview 判定が「guest かつ active かつ組織なし」で、組織を退出した一般ユーザーがデモ画面に飛ばされていた | 共有ゲストのメール (`GUEST_EMAIL`) と一致するときだけ preview。共有ゲストは組織の作成・参加も 403 `preview_guest` |
+| 9 | 低 | 組織の最後の Admin が退出できると、管理できない組織が残る | `DELETE /api/orgs/me/membership` で最後の Admin を 400 `last_admin`。参加待ちの取り消し・退出の UI を用意 |
 
 ### 実測 (2026-11-21, ローカル)
 
@@ -133,4 +135,7 @@ Sentry (`is:unresolved`, 直近 30 日) は **0 件** だった。
 - 承認後: `/api/me` は `active` + 「一般」、`/api/permissions` は 13 キー (`task.create` など)、`/api/permissions?groupId=` は `level=edit`。
 - 別組織のユーザー: 他組織のグループ詳細 404、`/api/tasks?groupId=` 403、`/api/members?groupId=` 403、`/api/organizations/:id` 404、お知らせ 0 件。他組織ユーザーのグループ追加は 400 `invalid_user`。
 - 権限: `task.delete` を持たない「一般」は DELETE で 403。owner は所有者として全キー。
+- 退出: 一般メンバーは `DELETE /api/orgs/me/membership` で退出でき (204)、退出後は `/api/me` が
+  `org=null` / `preview=false` で再参加できる。最後の Admin は 400 `last_admin`。
+- 共有ゲスト (`guest@example.com`) は `preview=true` のままで、組織の作成・参加は 403。
 - `npm run typecheck` / `npm test` / `npm run build` はすべて成功。

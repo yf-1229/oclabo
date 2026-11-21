@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { getAuth, signInGuest } from "./auth";
+import { isPreviewGuest } from "./orgs";
 import { recordAudit } from "./audit";
 import { getDb } from "./db/client";
 import {
@@ -91,13 +92,14 @@ app.on(["GET", "POST"], "/api/auth/*", (c) => getAuth(c.env).handler(c.req.raw))
 
 /**
  * ログイン中のアカウントと所属組織。オンボーディング (組織の作成・参加) の
- * 判定に使うため、セッションだけで返す。preview は共有ゲスト (プレビュー専用) の印。
+ * 判定に使うため、セッションだけで返す。preview は共有ゲスト
+ * (`GUEST_EMAIL`、既定 guest@example.com) の印で、このアカウントだけがデモを見る。
  */
 app.get("/api/me", requireSession, async (c) => {
   const me = c.get("user");
   const db = getDb(c.env.DB);
   const org = await myOrganizationSummary(db, me.id);
-  const preview = me.role === "guest" && !org && me.status === "active";
+  const preview = isPreviewGuest(c.env, me.email);
   return c.json({ user: me, org, preview });
 });
 

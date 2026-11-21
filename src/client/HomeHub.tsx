@@ -45,11 +45,13 @@ export function HomeHub({
   org,
   version,
   onUserChanged,
+  onOrgChanged,
 }: {
   user: SessionUser;
   org: MyOrg | null;
   version: number;
   onUserChanged: (user: SessionUser) => void;
+  onOrgChanged: () => Promise<void> | void;
 }) {
   const { can } = usePermissions();
   const isOwner = user.role === "owner";
@@ -165,7 +167,12 @@ export function HomeHub({
           <MemberSection currentUserId={user.id} org={org} isOwner={isOwner} />
         )}
         {tab === "personal" && (
-          <PersonalSettingsPage user={user} onUserChanged={onUserChanged} />
+          <PersonalSettingsPage
+            user={user}
+            org={org}
+            onUserChanged={onUserChanged}
+            onOrgChanged={onOrgChanged}
+          />
         )}
         {tab === "integrations" && <IntegrationsPage version={version} />}
         {tab === "settings" && (
