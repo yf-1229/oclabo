@@ -3,13 +3,14 @@ import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
 import CloudDoneOutlinedIcon from "@mui/icons-material/CloudDoneOutlined";
 import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
 import DownloadIcon from "@mui/icons-material/Download";
-import { Alert, Box, Chip, IconButton, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Chip, Divider, IconButton, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AttachmentDetail } from "../shared/domain";
 import { isSpreadsheetFile } from "../shared/files";
 import { TEXT_LIMITS } from "../shared/limits";
 import { TASK_STATUSES, TASK_STATUS_LABELS, type SessionUser, type TaskStatus } from "../shared/tasks";
 import { api } from "./api";
+import { CommentThread } from "./Comments";
 import { describeError } from "./errors";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { MarkdownView } from "./InlineMarkdown";
@@ -32,11 +33,13 @@ export function FileDetailPage({
   onBack,
   onChanged,
   onDirtyChange,
+  version = 0,
 }: {
   fileId: string;
   onBack: () => void;
   onChanged: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  version?: number;
 }) {
   const [file, setFile] = useState<AttachmentDetail | null>(null);
   const [filename, setFilename] = useState("");
@@ -311,6 +314,9 @@ export function FileDetailPage({
             </Alert>
           )}
         </Box>
+
+        <Divider sx={{ mt: 2 }} />
+        <CommentThread targetType="attachment" targetId={file.id} version={version} />
       </Stack>
     </Box>
   );

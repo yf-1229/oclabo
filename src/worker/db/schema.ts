@@ -7,6 +7,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { COMMENT_TARGET_TYPES } from "../../shared/comments";
 import { PRIORITIES, TASK_STATUSES } from "../../shared/tasks";
 
 export const user = sqliteTable("user", {
@@ -447,4 +448,61 @@ export const rolePermissions = sqliteTable(
     allowed: integer("allowed", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.role, table.permission] })],
+);
+
+/**
+ * 汎用コメント。対象 (task / decision / minute / attachment) とグループを
+ * 持たせ、閲覧権限を対象側と揃える。本文中の `@表示名` は mentions に解決して保存する。
+ */
+export const comments = sqliteTable(
+  "comments",
+  {
+    id: text("id").primaryKey(),
+    targetType: text("target_type", { enum: COMMENT_TARGET_TYPES }).notNull(),
+    targetId: text("target_id").notNull(),
+    groupId: text("group_id"),
+    body: text("body").notNull(),
+    /** メンションされたユーザー ID の JSON 配列。 */
+    mentions: text("mentions").notNull().default("[]"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  },
+  (table) => [
+    index("comments_target_idx").on(table.targetType, table.targetId, table.createdAt),
+    index("comments_group_idx").on(table.groupId),
+  ],
+);
+
+export const commentReactions = sqliteTable(
+  "comment_reactions",
+  {
+    commentId: text("comment_id")
+      .notNull()
+      .references(() => comments.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.commentId, table.userId, table.emoji] })],
+);
+
+/** タスクのチェックリスト (Trello の checklist / Asana のサブタスク相当)。 */
+export const taskChecklistItems = sqliteTable(
+  "task_checklist_items",
+  {
+    id: text("id").primaryKey(),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    done: integer("done", { mode: "boolean" }).notNull().default(false),
+    position: real("position").notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [index("task_checklist_task_idx").on(table.taskId, table.position)],
 );

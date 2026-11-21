@@ -1,5 +1,6 @@
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
+import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import {
   Alert,
@@ -16,9 +17,11 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { CommentTargetType } from "../shared/comments";
 import type { Event as CalendarEvent, Minute } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { api, cacheGet } from "./api";
+import { CommentsDialog } from "./Comments";
 import { DateTimeField } from "./DateTimeField";
 import { LinkifyText } from "./LinkifyText";
 import { ListSkeleton } from "./Loading";
@@ -50,6 +53,11 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
+  const [commentTarget, setCommentTarget] = useState<{
+    type: CommentTargetType;
+    id: string;
+    title: string;
+  } | null>(null);
   const { can } = usePermissions();
 
   const load = useCallback(async () => {
@@ -150,6 +158,16 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
                   </Button>
                 )}
               </Box>
+              <Button
+                size="small"
+                aria-label="コメント"
+                onClick={() =>
+                  setCommentTarget({ type: "minute", id: minute.id, title: minute.title })
+                }
+                sx={{ color: "text.secondary", minWidth: 0 }}
+              >
+                <ForumOutlinedIcon fontSize="small" />
+              </Button>
               {can("log.delete") && (
                 <Button
                   size="small"
@@ -164,6 +182,12 @@ function MinutesPanel({ version, groupId }: { version: number; groupId: string |
         ))}
         {!loading && minutes.length === 0 && <Empty>議事録はまだありません</Empty>}
       </Stack>
+
+      <CommentsDialog
+        target={commentTarget}
+        version={version}
+        onClose={() => setCommentTarget(null)}
+      />
 
       <MinuteDialog
         open={open}

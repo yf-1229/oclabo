@@ -58,7 +58,10 @@
 - `search_cache` (key, group_id, payload, created_at)
 - `tally_connections` (user_id, api_key, form_id) — アカウントごとの Tally 連携
 - `tally_snapshots` (id, user_id, form_id, fetched_at, payload)
-- `notifications` (id, user_id, type[task_assigned|task_due|task_due_changed|task_overdue|news_posted], payload, read_at)
+- `notifications` (id, user_id, type[task_assigned|task_due|task_due_changed|task_overdue|news_posted|comment_mention|comment_posted], payload, read_at)
+- `comments` (id, target_type[task|decision|minute|attachment], target_id, group_id, body, mentions, created_by, created_at, updated_at, deleted_at)
+- `comment_reactions` (comment_id, user_id, emoji) — 絵文字リアクション
+- `task_checklist_items` (id, task_id, text, done, position, created_at) — タスクのチェックリスト
 - `role_permissions` (role, permission, allowed) — ロール別の操作上限
 - `group_member_levels` (group_id, user_id, level[view|edit|manage]) — グループ内の段階
 - `audit_logs` (id, actor_id, action, entity_type, entity_id, before, after, created_at)
@@ -90,6 +93,7 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 - `/decisions`, `/events`, `/members`, `/files`, `/history`, `/settings`
 - `/logs` 議事録 (Notion リンク) の一覧
 - 全ページ右上に「決定事項」固定ボタン → 最新5件のドロワー
+- 全画面共通: ヘッダーの検索アイコン / `⌘K` (`Ctrl+K`) で横断検索パレット
 
 ## 機能と受け入れ条件
 1. **Kanban**: カードに期限 (JST の日時)・優先度・担当 (複数)。ドラッグ&ドロップで移動し、他ユーザーへ1秒以内に反映。フィルタは担当・優先度・期限切れ。追加/編集/削除は手動。
@@ -103,6 +107,9 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 9. **Markdown エクスポート**: チェックボックスで対象を選び、時系列の markdown を出力。
 10. **go-with-me**: グループのファイル本文を検索し、関連する抜粋を Markdown でコピーする。D1 の LIKE で候補を絞り、Clef-flash で上位 10 チャンクを並べ替える。24 時間キャッシュし、ユーザーごとに AI をオフできる。手動ラベル付きファイルはラベリングに送らない。
 11. **権限**: 全体設定 (owner) でロール別・操作ごとの上限、グループ設定 (facilitator) でメンバーごとの `閲覧のみ` / `編集可` / `管理可` を設定する。実効権限は両者の積で、mutation は `can()` で判定し拒否は 403。エクスポートは既定で owner のみ。グループなしのコンテンツは廃止し、既存は `g1` に移行する。
+12. **コメント**: タスク・決定事項・議事録・ファイルにコメントを付けられる。対象グループを閲覧できる人だけが読め、投稿は `comment.create`、他人の削除は `comment.delete`。本文の `@表示名` はグループメンバーに解決して通知し、`👍 ❤️ 🎉 👀 🙏 ✅` のリアクションを集計する。投稿・メンション・対象の作成者/担当者への通知は既存の `notify` と Web Push を使う。
+13. **チェックリスト**: タスクに項目を追加し、完了/未完了を切り替える。一覧 API は `{total, done}` を返し、ボードのカードに進捗を表示する。編集は `task.edit`。
+14. **横断検索**: `GET /api/search?q=` でタスク・決定事項・イベント・議事録・ファイル・アンケート・お知らせ・コメントを検索する。owner/facilitator は全グループ、member は所属 + 公開グループに限定する。`⌘K` / `Ctrl+K` のコマンドパレットから開き、`?tab=` / `?file=` / `?task=` / `?survey=` のディープリンクで遷移する。
 
 ## マイルストーン
 - **M0 足場** (実装済み): Workers + React + D1、better-auth、Resend メール認証、オーナー承認、Kanban の CRUD。完了条件: 登録 → メール確認 → 承認 → タスク操作が通る。
@@ -112,6 +119,7 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 - **M4 自動化** (実装済み): LLM ラベリング + markdown エクスポート。
 - **M5 go-with-me** (実装済み): ファイル本文の検索 + Clef-flash + D1 LIKE + 24h キャッシュ + ユーザーごとの AI オフ + 手動ラベルの尊重。カスタムラベルモデルは Phase 2 で未実装。
 - **M6 権限** (実装済み): `role_permissions` + `group_member_levels` + `src/shared/permissions.ts` の解決器、API / 画面の `can()` 判定、グループ必須化と `g1` への移行。
+- **M7 コラボレーション** (実装済み): コメント (@メンション・リアクション)、タスクのチェックリスト、横断検索と `⌘K` コマンドパレット。競合調査と優先度は `docs/competitor-analysis.md`。
 
 ## 非目標 (初期)
 - ネイティブアプリ、多言語、チーム外への公開

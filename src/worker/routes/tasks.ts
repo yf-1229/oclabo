@@ -1,10 +1,10 @@
-import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { currentRow, recordAudit } from "../audit";
 import { scheduleCalendarSync } from "../calendar";
 import { getDb } from "../db/client";
-import { groupMembers, taskAssignees, tasks, user } from "../db/schema";
+import { groupMembers, taskAssignees, taskChecklistItems, tasks, user } from "../db/schema";
 import {
   assignedGroupIds,
   canAccessGroup,
@@ -19,10 +19,12 @@ import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { parseTaskInput, parseTaskPatch } from "../tasks/validation";
+import { checklistInput, checklistPatch } from "../validation";
 import {
   ASSIGNEE_SELECTORS,
   type AssigneeSelector,
   type SessionUser,
+  type TaskChecklistSummary,
 } from "../../shared/tasks";
 
 export const taskRoutes = new Hono<App>();
@@ -34,6 +36,7 @@ type TaskRow = Omit<Row, "labels" | "assigneeSelectors" | "createdBy"> & {
   labels: string[];
   assigneeSelectors: AssigneeSelector[];
   assigneeIds: string[];
+  checklist: TaskChecklistSummary;
   createdBy: string | null;
 };
 
@@ -51,6 +54,7 @@ function toTask(
   visible: Set<string> | null,
   assigneeIds: string[],
   selectorIds: string[] = [],
+  checklist: TaskChecklistSummary = { total: 0, done: 0 },
 ): TaskRow {
   // labels / assigneeSelectors は文字列で保持されるので、変換してから詰め直す
   const { labels: rawLabels, assigneeSelectors: rawSelectors, ...rest } = row;
@@ -64,7 +68,29 @@ function toTask(
     assigneeIds: [...new Set([...assigneeIds, ...selectorIds])]
       .map((id) => scrubUserId(id, visible))
       .filter((id): id is string => !!id),
+    checklist,
   };
+}
+
+/** 一覧用にチェックリストの件数だけを1クエリで集計する。 */
+async function loadChecklistSummaries(
+  db: ReturnType<typeof getDb>,
+  taskIds: string[],
+): Promise<Map<string, TaskChecklistSummary>> {
+  const map = new Map<string, TaskChecklistSummary>();
+  for (let index = 0; index < taskIds.length; index += 100) {
+    const rows = await db
+      .select({ taskId: taskChecklistItems.taskId, done: taskChecklistItems.done })
+      .from(taskChecklistItems)
+      .where(inArray(taskChecklistItems.taskId, taskIds.slice(index, index + 100)));
+    for (const row of rows) {
+      const current = map.get(row.taskId) ?? { total: 0, done: 0 };
+      current.total += 1;
+      if (row.done) current.done += 1;
+      map.set(row.taskId, current);
+    }
+  }
+  return map;
 }
 
 function parseSelectors(value: string): AssigneeSelector[] {
@@ -227,10 +253,20 @@ export async function listTasksResponse(
     rows.map((row) => row.id),
   );
   const selectorIds = expandRowsSelectors(rows, await expandSelectors(db, rows));
+  const checklists = await loadChecklistSummaries(
+    db,
+    rows.map((row) => row.id),
+  );
   return Response.json({
     tasks: rows.map(
       (row) =>
-        toTask(row, visible, assignees.get(row.id) ?? [], selectorIds.get(row.id) ?? []),
+        toTask(
+          row,
+          visible,
+          assignees.get(row.id) ?? [],
+          selectorIds.get(row.id) ?? [],
+          checklists.get(row.id) ?? { total: 0, done: 0 },
+        ),
     ),
   });
 }
@@ -407,7 +443,8 @@ export async function updateTaskResponse(
   if (calendarRelevant) scheduleCalendarSync(c, null);
 
   const visible = await visibleUserIdSet(db, current);
-  return Response.json({ task: toTask(updated, visible, nextAssigneeIds) });
+  const checklist = (await loadChecklistSummaries(db, [id])).get(id) ?? { total: 0, done: 0 };
+  return Response.json({ task: toTask(updated, visible, nextAssigneeIds, [], checklist) });
 }
 
 taskRoutes.get("/", async (c) =>
@@ -439,5 +476,123 @@ taskRoutes.delete("/:id", async (c) => {
   await recordAudit(db, c.get("user").id, "delete", "task", id, before, null);
   await broadcast(c.env, { entity: "task", id, action: "delete" });
   scheduleCalendarSync(c, null);
+  return c.body(null, 204);
+});
+
+/** チェックリストの対象タスクを取得する。閲覧権限は canAccessGroup で確認する。 */
+async function checklistTask(c: Context<App>, id: string) {
+  const db = getDb(c.env.DB);
+  const [task] = await db
+    .select({ id: tasks.id, title: tasks.title, groupId: tasks.groupId })
+    .from(tasks)
+    .where(and(eq(tasks.id, id), isNull(tasks.deletedAt)))
+    .limit(1);
+  return { db, task };
+}
+
+taskRoutes.get("/:id/checklist", async (c) => {
+  const { db, task } = await checklistTask(c, c.req.param("id"));
+  if (!task) return c.json({ error: "not_found" }, 404);
+  if (task.groupId) {
+    if (!(await canAccessGroup(db, c.get("user"), task.groupId))) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+  } else if (!seesAllGroups(c.get("user"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const items = await db
+    .select()
+    .from(taskChecklistItems)
+    .where(eq(taskChecklistItems.taskId, task.id))
+    .orderBy(asc(taskChecklistItems.position));
+  return c.json({ items });
+});
+
+taskRoutes.post("/:id/checklist", async (c) => {
+  const parsed = checklistInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const { db, task } = await checklistTask(c, c.req.param("id"));
+  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const [last] = await db
+    .select({ position: taskChecklistItems.position })
+    .from(taskChecklistItems)
+    .where(eq(taskChecklistItems.taskId, task.id))
+    .orderBy(desc(taskChecklistItems.position))
+    .limit(1);
+  const [created] = await db
+    .insert(taskChecklistItems)
+    .values({
+      id: crypto.randomUUID(),
+      taskId: task.id,
+      text: parsed.data.text,
+      done: false,
+      position: (last?.position ?? 0) + 1,
+      createdAt: new Date(),
+    })
+    .returning();
+  if (!created) return c.json({ error: "internal_error" }, 500);
+
+  await recordAudit(db, c.get("user").id, "create", "checklist", created.id, null, created);
+  await broadcast(c.env, { entity: "task", id: task.id, action: "update" });
+  return c.json({ item: created }, 201);
+});
+
+taskRoutes.patch("/:id/checklist/:itemId", async (c) => {
+  const parsed = checklistPatch.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const { db, task } = await checklistTask(c, c.req.param("id"));
+  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const itemId = c.req.param("itemId");
+  const [before] = await db
+    .select()
+    .from(taskChecklistItems)
+    .where(and(eq(taskChecklistItems.id, itemId), eq(taskChecklistItems.taskId, task.id)))
+    .limit(1);
+  if (!before) return c.json({ error: "not_found" }, 404);
+
+  const [updated] = await db
+    .update(taskChecklistItems)
+    .set({
+      ...(parsed.data.text !== undefined ? { text: parsed.data.text } : {}),
+      ...(parsed.data.done !== undefined ? { done: parsed.data.done } : {}),
+    })
+    .where(eq(taskChecklistItems.id, itemId))
+    .returning();
+  if (!updated) return c.json({ error: "not_found" }, 404);
+
+  await recordAudit(db, c.get("user").id, "update", "checklist", itemId, before, updated);
+  await broadcast(c.env, { entity: "task", id: task.id, action: "update" });
+  return c.json({ item: updated });
+});
+
+taskRoutes.delete("/:id/checklist/:itemId", async (c) => {
+  const { db, task } = await checklistTask(c, c.req.param("id"));
+  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const itemId = c.req.param("itemId");
+  const [before] = await db
+    .select()
+    .from(taskChecklistItems)
+    .where(and(eq(taskChecklistItems.id, itemId), eq(taskChecklistItems.taskId, task.id)))
+    .limit(1);
+  if (!before) return c.json({ error: "not_found" }, 404);
+
+  await db.delete(taskChecklistItems).where(eq(taskChecklistItems.id, itemId));
+  await recordAudit(db, c.get("user").id, "delete", "checklist", itemId, before, null);
+  await broadcast(c.env, { entity: "task", id: task.id, action: "update" });
   return c.body(null, 204);
 });

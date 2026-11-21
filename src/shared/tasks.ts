@@ -28,6 +28,27 @@ export const ASSIGNEE_SELECTOR_LABELS: Record<AssigneeSelector, string> = {
   member: "メンバー",
 };
 
+/** チェックリストの進捗。一覧では件数だけを返し、詳細で項目を取得する。 */
+export type TaskChecklistSummary = {
+  total: number;
+  done: number;
+};
+
+export type TaskChecklistItem = {
+  id: string;
+  taskId: string;
+  text: string;
+  done: boolean;
+  position: number;
+};
+
+export function summarizeChecklist(items: Array<{ done: boolean }>): TaskChecklistSummary {
+  return {
+    total: items.length,
+    done: items.filter((item) => item.done).length,
+  };
+}
+
 /** API が返す形 (日時は ISO 文字列)。 */
 export type Task = {
   id: string;
@@ -43,6 +64,8 @@ export type Task = {
   position: number;
   labels: string[];
   groupId: string | null;
+  /** チェックリストの件数 (一覧取得時に集計)。 */
+  checklist: TaskChecklistSummary;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

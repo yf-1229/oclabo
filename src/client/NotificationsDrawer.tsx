@@ -33,6 +33,8 @@ const typeLabels: Record<string, string> = {
   task_due_changed: "期限が変更されました",
   task_overdue: "期限を過ぎています",
   news_posted: "お知らせが投稿されました",
+  comment_mention: "メンションされました",
+  comment_posted: "コメントが投稿されました",
 };
 
 export function NotificationsDrawer({
@@ -113,12 +115,21 @@ export function NotificationsDrawer({
   }
 
   async function openNotification(item: Notification) {
-    const payload = item.payload as { taskId?: string; groupId?: string | null };
+    const payload = item.payload as {
+      taskId?: string;
+      groupId?: string | null;
+      url?: string;
+    };
     if (!item.readAt) {
       // 移動を待たせない。失敗しても移動は続ける。
       void markRead(item.id).catch(() => undefined);
     }
     onClose();
+    // コメント通知はサーバーが対象への URL を組み立てている。
+    if (typeof payload.url === "string" && payload.url.startsWith("/")) {
+      navigate(payload.url);
+      return;
+    }
     if (!payload.taskId) {
       navigate("/home");
       return;
@@ -204,7 +215,16 @@ export function NotificationsDrawer({
           )}
           {!loading &&
             items.map((item) => {
-            const title = (item.payload as { title?: string }).title;
+            const payload = item.payload as {
+              title?: string;
+              authorName?: string;
+              preview?: string;
+            };
+            const title = payload.title;
+            const commentPreview =
+              payload.preview && payload.authorName
+                ? `${payload.authorName}: ${payload.preview}`
+                : payload.preview ?? null;
             return (
               <ButtonBase
                 key={item.id}
@@ -230,6 +250,16 @@ export function NotificationsDrawer({
                 {title && (
                   <Typography variant="body2" color="text.secondary">
                     {title}
+                  </Typography>
+                )}
+                {commentPreview && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: "block", overflow: "hidden", textOverflow: "ellipsis" }}
+                    noWrap
+                  >
+                    {commentPreview}
                   </Typography>
                 )}
                 <Stack direction="row" sx={{ justifyContent: "space-between", mt: 0.5 }}>

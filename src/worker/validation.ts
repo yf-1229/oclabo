@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COMMENT_TARGET_TYPES, REACTION_EMOJIS } from "../shared/comments";
 import { ATTENDANCE_STATUSES, EXPORT_TYPES } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { LEVELS, PERMISSION_KEYS } from "../shared/permissions";
@@ -340,3 +341,36 @@ export const goWithMeLabelInput = z
 
 export type TaskInput = z.infer<typeof taskInput>;
 export type TaskPatch = z.infer<typeof taskPatch>;
+
+export const commentTargetInput = z
+  .object({
+    targetType: z.enum(COMMENT_TARGET_TYPES),
+    targetId: z.string().trim().min(1).max(100),
+  })
+  .strict();
+
+export const commentInput = commentTargetInput
+  .extend({
+    body: z.string().trim().min(1).max(TEXT_LIMITS.comment),
+  })
+  .strict();
+
+export const commentPatch = z
+  .object({ body: z.string().trim().min(1).max(TEXT_LIMITS.comment) })
+  .strict();
+
+export const reactionInput = z.object({ emoji: z.enum(REACTION_EMOJIS) }).strict();
+
+export const checklistInput = z
+  .object({ text: z.string().trim().min(1).max(TEXT_LIMITS.checklistItem) })
+  .strict();
+
+export const checklistPatch = z
+  .object({
+    text: z.string().trim().min(1).max(TEXT_LIMITS.checklistItem).optional(),
+    done: z.boolean().optional(),
+  })
+  .strict()
+  .refine((value) => value.text !== undefined || value.done !== undefined, {
+    message: "no fields to update",
+  });

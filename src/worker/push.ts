@@ -20,6 +20,8 @@ const PUSH_TITLES: Record<string, string> = {
   task_due_changed: "期限が変更されました",
   task_overdue: "期限を過ぎています",
   news_posted: "お知らせが投稿されました",
+  comment_mention: "メンションされました",
+  comment_posted: "コメントが投稿されました",
 };
 
 export function pushTitle(type: string): string {
@@ -111,14 +113,30 @@ export function pushMessageFromPayload(type: string, payload: Record<string, unk
   const taskId = typeof payload.taskId === "string" ? payload.taskId : null;
   const groupId = typeof payload.groupId === "string" ? payload.groupId : null;
   const title = typeof payload.title === "string" ? payload.title : null;
+  const explicitUrl = typeof payload.url === "string" ? payload.url : null;
+
+  // コメントは対象へのディープリンクと、誰が何を書いたかを本文に出す。
+  if (type.startsWith("comment_")) {
+    const author = typeof payload.authorName === "string" ? payload.authorName : null;
+    const preview = typeof payload.preview === "string" ? payload.preview : null;
+    return {
+      type,
+      title: pushTitle(type),
+      body: [author, preview].filter(Boolean).join(": ") || title,
+      url: explicitUrl ?? "/home",
+    };
+  }
+
   return {
     type,
     title: pushTitle(type),
     body: title,
-    url: taskId
-      ? groupId
-        ? `/groups/${groupId}?task=${encodeURIComponent(taskId)}`
-        : `/home?task=${encodeURIComponent(taskId)}`
-      : "/home",
+    url:
+      explicitUrl ??
+      (taskId
+        ? groupId
+          ? `/groups/${groupId}?task=${encodeURIComponent(taskId)}`
+          : `/home?task=${encodeURIComponent(taskId)}`
+        : "/home"),
   };
 }

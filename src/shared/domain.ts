@@ -33,6 +33,8 @@ export const AUDIT_LOG_ENTITY_TYPES = [
   "groupMember",
   "permission",
   "apiToken",
+  "comment",
+  "checklist",
 ] as const;
 export type AuditLogEntityType = (typeof AUDIT_LOG_ENTITY_TYPES)[number];
 

@@ -1,6 +1,7 @@
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import {
   Alert,
@@ -18,9 +19,11 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { CommentTargetType } from "../shared/comments";
 import type { Decision } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { api, cacheGet } from "./api";
+import { CommentsDialog } from "./Comments";
 import { DateTimeField } from "./DateTimeField";
 import { formatDueWithWeekday } from "../shared/time";
 import { LinkifyText } from "./LinkifyText";
@@ -41,6 +44,11 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Editing>(null);
+  const [commentTarget, setCommentTarget] = useState<{
+    type: CommentTargetType;
+    id: string;
+    title: string;
+  } | null>(null);
   const { can } = usePermissions();
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
@@ -146,6 +154,16 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
                   </Box>
                 )}
               </Box>
+              <IconButton
+                size="small"
+                aria-label="コメント"
+                onClick={() =>
+                  setCommentTarget({ type: "decision", id: decision.id, title: decision.title })
+                }
+                sx={{ color: "text.secondary" }}
+              >
+                <ForumOutlinedIcon fontSize="small" />
+              </IconButton>
               {can("decision.edit") && (
                 <IconButton
                   size="small"
@@ -180,6 +198,12 @@ export function DecisionsPage({ version, groupId }: { version: number; groupId?:
         ))}
         {!loading && decisions.length === 0 && <Empty>決定事項はまだありません</Empty>}
       </Stack>
+
+      <CommentsDialog
+        target={commentTarget}
+        version={version}
+        onClose={() => setCommentTarget(null)}
+      />
 
       <DecisionDialog
         editing={editing}

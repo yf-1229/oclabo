@@ -17,6 +17,8 @@ export const TEXT_LIMITS = {
   newsBody: 20_000,
   minuteBody: MAX_BODY_CHARS,
   documentBody: MAX_BODY_CHARS,
+  comment: 2_000,
+  checklistItem: 200,
   groupDescription: 500,
   label: 40,
   labelCount: 20,

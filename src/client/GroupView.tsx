@@ -112,7 +112,10 @@ export function GroupView({
   onChanged: () => void;
 }) {
   const [group, setGroup] = useState<Group | null>(null);
-  const [tab, setTab] = useState<TabKey>("board");
+  const [tab, setTab] = useState<TabKey>(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    return requested && Object.hasOwn(TAB_LABELS, requested) ? (requested as TabKey) : "board";
+  });
   const [elementView, setElementView] = useState<ElementView>("files");
   const [settingsView, setSettingsView] = useState<SettingsView>("basic");
   const [surveyFocus, setSurveyFocus] = useState<string | null>(null);
@@ -144,18 +147,6 @@ export function GroupView({
     void load();
   }, [load]);
 
-  // ボードのアンケートカードなどから /groups/:id?survey=:surveyId で来たとき、
-  // 「要素」タブのアンケートでその解析を開く。
-  useEffect(() => {
-    const surveyId = new URLSearchParams(window.location.search).get("survey");
-    if (!surveyId) return;
-    setSurveyFocus(surveyId);
-    setFileId(null);
-    setElementView("surveys");
-    setTab("elements");
-    window.history.replaceState(null, "", window.location.pathname);
-  }, []);
-
   // 履歴・メンバーは個別タブではなく「設定」タブ配下に置き、グループ内の行き先を絞る。
   const tabs: TabKey[] = [
     "board",
@@ -177,6 +168,45 @@ export function GroupView({
     );
   }
 
+  const tabsKey = tabs.join(",");
+
+  // 検索結果・通知・ボードのカードからの ?tab= / ?file= / ?survey= を反映する。
+  // 既にグループ画面に居る場合も popstate で追従する。
+  useEffect(() => {
+    const apply = () => {
+      const params = new URLSearchParams(window.location.search);
+      const requested = params.get("tab");
+      if (requested && tabs.includes(requested as TabKey)) {
+        setTab(requested as TabKey);
+      }
+      const taskId = params.get("task");
+      if (taskId) setTab("board");
+      const file = params.get("file");
+      if (file) {
+        setFileId(file);
+        setTab("elements");
+      }
+      const surveyId = params.get("survey");
+      if (surveyId) {
+        setSurveyFocus(surveyId);
+        setFileId(null);
+        setElementView("surveys");
+        setTab("elements");
+      }
+    };
+    apply();
+    window.addEventListener("popstate", apply);
+    return () => window.removeEventListener("popstate", apply);
+    // tabs は毎レンダー新しい配列なので、中身の文字列で比較する。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabsKey]);
+
+  // 権限が無いタブ (設定など) を URL で指定された場合はボードに戻す。
+  useEffect(() => {
+    if (!tabs.includes(tab)) setTab("board");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabsKey, tab]);
+
   if (error) {
     return (
       <Box>
@@ -193,6 +223,32 @@ export function GroupView({
     if (fileDirty && !(await confirmDialog({ title: "保存していない変更があります", message: "移動しますか?", confirmLabel: "移動する" }))) return;
     setFileId(null);
     setTab(next);
+    window.history.replaceState(
+      null,
+      "",
+      next === "board"
+        ? `/groups/${encodeURIComponent(groupId)}`
+        : `/groups/${encodeURIComponent(groupId)}?tab=${encodeURIComponent(next)}`,
+    );
+  };
+
+  const openFile = (id: string) => {
+    setFileId(id);
+    window.history.replaceState(
+      null,
+      "",
+      `/groups/${encodeURIComponent(groupId)}?file=${encodeURIComponent(id)}`,
+    );
+  };
+
+  const closeFile = () => {
+    setFileId(null);
+    setTab("elements");
+    window.history.replaceState(
+      null,
+      "",
+      `/groups/${encodeURIComponent(groupId)}?tab=elements`,
+    );
   };
 
   return (
@@ -265,14 +321,15 @@ export function GroupView({
           {fileId ? (
             <FileDetailPage
               fileId={fileId}
-              onBack={() => setFileId(null)}
+              onBack={closeFile}
               onChanged={onChanged}
               onDirtyChange={setFileDirty}
+              version={version}
             />
           ) : (
             <>
               {tab === "board" && (
-                <Board version={version} groupId={groupId} groupName={group?.name} currentUserId={userId} onOpenFile={setFileId} />
+                <Board version={version} groupId={groupId} groupName={group?.name} currentUserId={userId} onOpenFile={openFile} />
               )}
               {tab === "decisions" && <DecisionsPage version={version} groupId={groupId} />}
               {tab === "events" && <EventsPage version={version} userId={userId} groupId={groupId} />}
@@ -290,7 +347,7 @@ export function GroupView({
                     />
                   </Box>
                   {elementView === "files" && (
-                    <FilesPage version={version} groupId={groupId} onOpenFile={setFileId} />
+                    <FilesPage version={version} groupId={groupId} onOpenFile={openFile} />
                   )}
                   {elementView === "surveys" && (
                     <SurveyPage

@@ -70,6 +70,16 @@ describe("resolvePermissions", () => {
     const keys = resolvePermissions({ role: "member", groupRole: "member", level: "view" });
     expect(keys).toContain("event.attend");
     expect(keys).not.toContain("task.create");
+    expect(keys).not.toContain("comment.create");
+  });
+
+  test("コメントは edit で投稿、manage で削除できる", () => {
+    const edit = resolvePermissions({ role: "member", groupRole: "member", level: "edit" });
+    expect(edit).toContain("comment.create");
+    expect(edit).not.toContain("comment.delete");
+    const manage = resolvePermissions({ role: "member", groupRole: "member", level: "manage" });
+    expect(manage).toContain("comment.create");
+    expect(manage).toContain("comment.delete");
   });
 
   test("manage は削除できるが news はできない", () => {

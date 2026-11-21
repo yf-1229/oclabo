@@ -1,7 +1,14 @@
 import { describe, expect, it, test } from "vitest";
 import { parseTaskInput, parseTaskPatch } from "../src/worker/tasks/validation";
 import { suggestLabelsByKeyword } from "../src/worker/files/labels";
-import { goWithMeSearchInput } from "../src/worker/validation";
+import {
+  checklistInput,
+  checklistPatch,
+  commentInput,
+  commentPatch,
+  goWithMeSearchInput,
+  reactionInput,
+} from "../src/worker/validation";
 
 describe("suggestLabelsByKeyword", () => {
   test("テキストからキーワードでラベル候補を返す", () => {
@@ -320,5 +327,32 @@ describe("file and minute group is required", () => {
     expect(goWithMeSearchInput.safeParse({ query: "x" }).success).toBe(false);
     expect(goWithMeReindexInput.safeParse({}).success).toBe(false);
     expect(goWithMeLabelInput.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("コメントとチェックリストの入力", () => {
+  test("コメントは対象・本文を必須にし、空白だけは拒否する", () => {
+    expect(
+      commentInput.safeParse({ targetType: "task", targetId: "t1", body: "  確認です  " }).success,
+    ).toBe(true);
+    expect(commentInput.safeParse({ targetType: "task", targetId: "t1", body: "   " }).success).toBe(
+      false,
+    );
+    expect(
+      commentInput.safeParse({ targetType: "unknown", targetId: "t1", body: "x" }).success,
+    ).toBe(false);
+    expect(commentPatch.safeParse({ body: "" }).success).toBe(false);
+  });
+
+  test("リアクションは許可した絵文字だけ", () => {
+    expect(reactionInput.safeParse({ emoji: "👍" }).success).toBe(true);
+    expect(reactionInput.safeParse({ emoji: "🔥" }).success).toBe(false);
+  });
+
+  test("チェックリストは text か done のどちらかを要求する", () => {
+    expect(checklistInput.safeParse({ text: "資料を共有" }).success).toBe(true);
+    expect(checklistInput.safeParse({ text: " " }).success).toBe(false);
+    expect(checklistPatch.safeParse({ done: true }).success).toBe(true);
+    expect(checklistPatch.safeParse({}).success).toBe(false);
   });
 });

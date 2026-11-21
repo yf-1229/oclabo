@@ -1,5 +1,6 @@
 import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
 import NotificationsIcon from "@mui/icons-material/Notifications";
+import SearchIcon from "@mui/icons-material/Search";
 import {
   Avatar,
   Badge,
@@ -13,6 +14,7 @@ import {
   Menu,
   MenuItem,
   Stack,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { useColorScheme } from "@mui/material/styles";
@@ -21,6 +23,7 @@ import type { SessionUser } from "../shared/tasks";
 import { api, ApiError, clearCache } from "./api";
 import { authClient } from "./auth-client";
 import { AuthPage } from "./AuthPage";
+import { CommandPalette } from "./CommandPalette";
 import { GroupView } from "./GroupView";
 import { HomeHub } from "./HomeHub";
 import { HomePage } from "./HomePage";
@@ -202,7 +205,20 @@ function AppShell({
   onLogout: () => void;
 }) {
   const [accountMenu, setAccountMenu] = useState<HTMLElement | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const { mode, setMode } = useColorScheme();
+
+  // ⌘K / Ctrl+K で横断検索を開く。入力中でも奪わないよう preventDefault する。
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const modeLabels: Record<string, string> = {
     system: "端末の設定に合わせる",
@@ -283,6 +299,15 @@ function AppShell({
               <Sunameri />
             </Box>
             <Box sx={{ flexGrow: 1 }} />
+            <Tooltip title="検索 (⌘K)">
+              <IconButton
+                aria-label="検索"
+                onClick={() => setSearchOpen(true)}
+                sx={{ color: "text.secondary" }}
+              >
+                <SearchIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
             <IconButton
               aria-label="通知"
               onClick={onOpenNotifications}
@@ -385,6 +410,12 @@ function AppShell({
           {content}
         </PermissionsProvider>
       </Container>
+
+      <CommandPalette
+        open={searchOpen}
+        user={user}
+        onClose={() => setSearchOpen(false)}
+      />
 
       <NotificationsDrawer
         open={notificationsOpen}

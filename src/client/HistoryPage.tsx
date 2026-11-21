@@ -8,7 +8,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
-import type { AuditLog } from "../shared/domain";
+import { AUDIT_ENTITY_TYPES, type AuditLog } from "../shared/domain";
 import { api, cacheGet } from "./api";
 import { ListSkeleton } from "./Loading";
 import { Empty, PageHeader } from "./PageHeader";
@@ -22,21 +22,32 @@ const entityLabels: Record<string, string> = {
   event: "イベント",
   attendance: "出欠",
   attachment: "ファイル",
+  survey: "アンケート",
+  surveyAnalysis: "アンケートまとめ",
   user: "ユーザー",
+  group: "グループ",
+  groupMember: "グループメンバー",
+  permission: "権限",
   apiToken: "APIトークン",
+  comment: "コメント",
+  checklist: "チェックリスト",
 };
+
+const rollbackable = new Set<string>(AUDIT_ENTITY_TYPES.filter((type) => type !== "user"));
 
 const actionLabels: Record<string, string> = {
   create: "作成",
   update: "更新",
   delete: "削除",
   rollback: "ロールバック",
+  reaction_add: "リアクション",
+  reaction_remove: "リアクション解除",
 };
 
 function summary(log: HistoryLog) {
   const row = (log.after ?? log.before) as Record<string, unknown> | null;
   if (!row) return log.entityId;
-  const title = row.title ?? row.filename ?? row.name ?? row.status;
+  const title = row.title ?? row.filename ?? row.text ?? row.body ?? row.name ?? row.status;
   return typeof title === "string" ? title : log.entityId;
 }
 
@@ -103,7 +114,7 @@ export function HistoryPage({ version }: { version: number }) {
                   {new Date(log.createdAt).toLocaleString("ja-JP")}
                 </Typography>
               </Box>
-              {log.entityType !== "user" && (
+              {rollbackable.has(log.entityType) && (
                 <Button
                   size="small"
                   startIcon={<RestoreIcon fontSize="small" />}

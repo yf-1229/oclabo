@@ -24,6 +24,14 @@ const taskSchema = {
       description: "担当のワイルドカード選択。",
     },
     labels: { type: "array", items: { type: "string" } },
+    checklist: {
+      type: "object",
+      description: "チェックリストの進捗 (項目の本文はアプリのタスク詳細で取得する)。",
+      properties: {
+        total: { type: "integer" },
+        done: { type: "integer" },
+      },
+    },
     groupId: { type: "string" },
     createdBy: { type: ["string", "null"] },
     createdAt: { type: "string" },

@@ -12,7 +12,9 @@ export function usePathname() {
 }
 
 export function navigate(to: string) {
-  if (window.location.pathname === to) return;
+  // クエリだけが違う移動 (検索結果のディープリンクなど) も反映する。
+  const current = `${window.location.pathname}${window.location.search}`;
+  if (current === to) return;
   window.history.pushState(null, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }

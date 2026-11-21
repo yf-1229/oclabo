@@ -36,7 +36,7 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 API の確認は `npm run dev` を起動して `curl localhost:5173/api/health`。
 
 ## 現状
-M0〜M6 実装済み。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
+M0〜M7 実装済み。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
 リアルタイム同期、出欠、LINE 履歴・議事録、R2 ファイル、Tally、通知、LLM ラベル候補、
 markdown エクスポート、go-with-me、ロール別 + グループ段階の権限。セキュリティ確認は `SECURITY.md`。
 
@@ -46,3 +46,8 @@ markdown エクスポート、go-with-me、ロール別 + グループ段階の�
 - 通知は `/api/notifications` を開いたときに期限分を遅延生成する。ブラウザ通知
   (Web Push) は `VAPID_*` 両設定で有効 (詳細は README)。
 - アップロード上限は files 25MB / LINE 5MB / 議事録 1MB。
+- コメント (`comments` / `comment_reactions`) は task / decision / minute / attachment に付く。
+  投稿は `comment.create`、他人の削除は `comment.delete`。`@表示名` はサーバーでメンバーに解決する。
+- タスクのチェックリストは `task_checklist_items`。一覧の `Task.checklist` は `{total, done}`。
+- 横断検索は `GET /api/search?q=` と `⌘K` パレット。対象は閲覧できるグループに限る。
+- 競合調査と優先度は `docs/competitor-analysis.md`。

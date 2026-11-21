@@ -61,11 +61,28 @@ export function HomeHub({
     return valid.has(requested ?? "") ? (requested as TabKey) : "home";
   });
 
+  // 検索結果や通知の /home?tab=... を、既にホームに居る場合も反映する。
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab")) {
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-  }, []);
+    const apply = () => {
+      const requested = new URLSearchParams(window.location.search).get("tab");
+      const valid = new Set(
+        TABS.filter((item) => !item.ownerOnly || user.role === "owner").map((item) => item.key),
+      );
+      if (requested && valid.has(requested as TabKey)) setTab(requested as TabKey);
+    };
+    apply();
+    window.addEventListener("popstate", apply);
+    return () => window.removeEventListener("popstate", apply);
+  }, [user.role]);
+
+  const selectTab = (value: TabKey) => {
+    setTab(value);
+    window.history.replaceState(
+      null,
+      "",
+      value === "home" ? "/home" : `/home?tab=${encodeURIComponent(value)}`,
+    );
+  };
 
   const load = useCallback(async () => {
     const cached = cacheGet<{ tasks: Task[] }>("/tasks");
@@ -102,13 +119,13 @@ export function HomeHub({
           top: 80,
         }}
       >
-        <VerticalNav items={tabs} value={tab} onChange={setTab} ariaLabel="メインナビゲーション" />
+        <VerticalNav items={tabs} value={tab} onChange={selectTab} ariaLabel="メインナビゲーション" />
       </Box>
 
       <Box sx={{ flexGrow: 1, minWidth: 0 }}>
         <Tabs
           value={tab}
-          onChange={(_, value: TabKey) => setTab(value)}
+          onChange={(_, value: TabKey) => selectTab(value)}
           variant="scrollable"
           scrollButtons={false}
           allowScrollButtonsMobile
@@ -147,7 +164,7 @@ export function HomeHub({
           </Alert>
         )}
 
-        {tab === "home" && <HomeDashboard user={user} tasks={tasks} loading={tasksLoading} onOpenGroups={() => setTab("groups")} />}
+        {tab === "home" && <HomeDashboard user={user} tasks={tasks} loading={tasksLoading} onOpenGroups={() => selectTab("groups")} />}
         {tab === "groups" && <GroupSection role={user.role} />}
         {tab === "members" && <MemberSection currentUserId={user.id} />}
         {tab === "personal" && (

@@ -3,6 +3,7 @@ import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
 import BallotOutlinedIcon from "@mui/icons-material/BallotOutlined";
 import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
 import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
+import ChecklistOutlinedIcon from "@mui/icons-material/ChecklistOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
@@ -52,11 +53,13 @@ import {
   type AssigneeSelector,
   type Priority,
   type Task,
+  type TaskChecklistItem,
   type TaskStatus,
 } from "../shared/tasks";
 import { formatDueWithWeekday, isOverdue, toDateTimeInput } from "../shared/time";
 import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
+import { CommentThread } from "./Comments";
 import { describeError } from "./errors";
 import { LabelChips, LabelEditor } from "./Labels";
 import { LinkifyText } from "./LinkifyText";
@@ -500,8 +503,10 @@ export function Board({
         assignee={
           dialog?.mode === "view" ? assigneeLabel(dialog.task, names) : "未割当"
         }
+        version={version}
         onClose={() => setDialog(null)}
         onEdit={(task) => setDialog({ mode: "edit", task })}
+        onChanged={load}
       />
 
       <TaskDialog
@@ -1273,6 +1278,20 @@ function TaskCard({
               </Typography>
             </Box>
           </Stack>
+          {(task.checklist?.total ?? 0) > 0 && (
+            <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, mt: 0.75 }}>
+              <ChecklistOutlinedIcon sx={{ fontSize: 14, color: "text.secondary" }} />
+              <Typography
+                variant="caption"
+                color={
+                  task.checklist?.done === task.checklist?.total ? "text.primary" : "text.secondary"
+                }
+                sx={{ fontWeight: 600 }}
+              >
+                {task.checklist?.done ?? 0}/{task.checklist?.total ?? 0}
+              </Typography>
+            </Box>
+          )}
           {task.labels.length > 0 && (
             <Box sx={{ mt: 0.75 }}>
               <LabelChips labels={task.labels} />
@@ -1340,16 +1359,215 @@ function TaskCard({
   );
 }
 
+/** タスク詳細のチェックリスト。追加・完了・削除をその場で行う。 */
+function TaskChecklist({
+  task,
+  version,
+  onChanged,
+}: {
+  task: Task;
+  version: number;
+  onChanged: () => Promise<void>;
+}) {
+  const [items, setItems] = useState<TaskChecklistItem[]>([]);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { can } = usePermissions();
+  const canEdit = can("task.edit");
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ items: TaskChecklistItem[] }>(`/tasks/${task.id}/checklist`);
+      setItems(data.items);
+      setError(null);
+    } catch {
+      setError("チェックリストを取得できませんでした");
+    }
+  }, [task.id]);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  const total = items.length;
+  const done = items.filter((item) => item.done).length;
+  const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+
+  async function add() {
+    const text = draft.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    try {
+      const data = await api<{ item: TaskChecklistItem }>(`/tasks/${task.id}/checklist`, {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      });
+      setItems((current) => [...current, data.item]);
+      setDraft("");
+      await onChanged();
+    } catch {
+      setError("項目を追加できませんでした");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggle(item: TaskChecklistItem) {
+    setItems((current) =>
+      current.map((row) => (row.id === item.id ? { ...row, done: !row.done } : row)),
+    );
+    try {
+      await api(`/tasks/${task.id}/checklist/${item.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ done: !item.done }),
+      });
+      await onChanged();
+    } catch {
+      setItems((current) =>
+        current.map((row) => (row.id === item.id ? { ...row, done: item.done } : row)),
+      );
+      setError("項目を更新できませんでした");
+    }
+  }
+
+  async function remove(item: TaskChecklistItem) {
+    setItems((current) => current.filter((row) => row.id !== item.id));
+    try {
+      await api(`/tasks/${task.id}/checklist/${item.id}`, { method: "DELETE" });
+      await onChanged();
+    } catch {
+      setItems((current) => [...current, item]);
+      setError("項目を削除できませんでした");
+    }
+  }
+
+  return (
+    <Box>
+      <Stack direction="row" sx={{ alignItems: "center", gap: 1, mb: 1 }}>
+        <ChecklistOutlinedIcon sx={{ fontSize: 18, color: "text.secondary" }} />
+        <Typography sx={{ fontSize: 14, fontWeight: 700, flexGrow: 1 }}>
+          チェックリスト
+        </Typography>
+        {total > 0 && (
+          <Typography variant="caption" color="text.secondary">
+            {done}/{total}
+          </Typography>
+        )}
+      </Stack>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+
+      {total > 0 && (
+        <Box
+          sx={{
+            height: 6,
+            mb: 1.25,
+            bgcolor: "action.hover",
+            overflow: "hidden",
+          }}
+          role="progressbar"
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <Box sx={{ width: `${percent}%`, height: "100%", bgcolor: "primary.main" }} />
+        </Box>
+      )}
+
+      <Stack spacing={0.25}>
+        {items.map((item) => (
+          <Stack
+            key={item.id}
+            direction="row"
+            sx={{ alignItems: "center", gap: 0.5, "&:hover .checklist-delete": { opacity: 1 } }}
+          >
+            <Checkbox
+              size="small"
+              checked={item.done}
+              disabled={!canEdit}
+              onChange={() => void toggle(item)}
+              slotProps={{ input: { "aria-label": item.text } }}
+            />
+            <Typography
+              variant="body2"
+              sx={{
+                flexGrow: 1,
+                minWidth: 0,
+                wordBreak: "break-word",
+                ...(item.done && {
+                  textDecoration: "line-through",
+                  color: "text.secondary",
+                }),
+              }}
+            >
+              {item.text}
+            </Typography>
+            {canEdit && (
+              <IconButton
+                className="checklist-delete"
+                size="small"
+                aria-label="項目を削除"
+                onClick={() => void remove(item)}
+                sx={{ color: "text.secondary", opacity: { xs: 1, md: 0 }, transition: "opacity 120ms" }}
+              >
+                <CloseIcon sx={{ fontSize: 15 }} />
+              </IconButton>
+            )}
+          </Stack>
+        ))}
+      </Stack>
+
+      {canEdit && (
+        <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="項目を追加 (例: 資料を共有する)"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void add();
+              }
+            }}
+            slotProps={{ htmlInput: { maxLength: 200 } }}
+          />
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<AddIcon sx={{ fontSize: 16 }} />}
+            disabled={busy || !draft.trim()}
+            onClick={() => void add()}
+            sx={{ flexShrink: 0 }}
+          >
+            追加
+          </Button>
+        </Stack>
+      )}
+    </Box>
+  );
+}
+
 function TaskDetailDialog({
   task,
   assignee,
+  version,
   onClose,
   onEdit,
+  onChanged,
 }: {
   task: Task | null;
   assignee: string;
+  version: number;
   onClose: () => void;
   onEdit: (task: Task) => void;
+  onChanged: () => Promise<void>;
 }) {
   const { can } = usePermissions();
   return (
@@ -1414,6 +1632,19 @@ function TaskDetailDialog({
               label={assignee}
             />
           </Stack>
+          {task && (
+            <>
+              <Divider />
+              <TaskChecklist task={task} version={version} onChanged={onChanged} />
+              <Divider />
+              <CommentThread
+                targetType="task"
+                targetId={task.id}
+                version={version}
+                dense
+              />
+            </>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>

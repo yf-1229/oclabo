@@ -2,6 +2,7 @@
 
 export const PERMISSION_KEYS = [
   "task.create", "task.edit", "task.delete",
+  "comment.create", "comment.delete",
   "decision.create", "decision.edit", "decision.delete",
   "event.create", "event.edit", "event.delete", "event.attend",
   "log.edit", "log.delete",
@@ -18,6 +19,8 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   "task.create": "タスク作成",
   "task.edit": "タスク編集",
   "task.delete": "タスク削除",
+  "comment.create": "コメント投稿",
+  "comment.delete": "コメント削除",
   "decision.create": "決定事項作成",
   "decision.edit": "決定事項編集",
   "decision.delete": "決定事項削除",
@@ -45,6 +48,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
 
 export const PERMISSION_GROUPS: Array<{ label: string; keys: PermissionKey[] }> = [
   { label: "タスク", keys: ["task.create", "task.edit", "task.delete"] },
+  { label: "コメント", keys: ["comment.create", "comment.delete"] },
   { label: "決定事項", keys: ["decision.create", "decision.edit", "decision.delete"] },
   { label: "イベント", keys: ["event.create", "event.edit", "event.delete", "event.attend"] },
   { label: "議事録", keys: ["log.edit", "log.delete"] },
@@ -81,6 +85,7 @@ export const LEVEL_PERMISSIONS: Record<PermissionLevel, PermissionKey[]> = {
   edit: [
     ...VIEW_PERMISSIONS,
     "task.create", "task.edit",
+    "comment.create",
     "decision.create", "decision.edit",
     "event.create", "event.edit",
     "log.edit",
@@ -90,6 +95,7 @@ export const LEVEL_PERMISSIONS: Record<PermissionLevel, PermissionKey[]> = {
   manage: [
     ...VIEW_PERMISSIONS,
     "task.create", "task.edit", "task.delete",
+    "comment.create", "comment.delete",
     "decision.create", "decision.edit", "decision.delete",
     "event.create", "event.edit", "event.delete",
     "log.edit", "log.delete",
