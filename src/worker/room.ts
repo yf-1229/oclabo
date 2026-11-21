@@ -4,8 +4,10 @@ import { base64ToBytes, bytesToBase64 } from "../shared/base64";
 import { markdownFromYdoc, ydocFromMarkdown } from "./collab";
 import { recordAudit } from "./audit";
 import { getDb } from "./db/client";
+import { canAccessGroup } from "./groups";
 import { attachments, user as users } from "./db/schema";
 import { can } from "./permissions";
+import { TEXT_LIMITS } from "../shared/limits";
 import { broadcast } from "./realtime";
 import type { AppRole } from "../shared/tasks";
 import type { Bindings } from "./types";
@@ -36,6 +38,10 @@ type Session = {
 
 const PERSIST_DEBOUNCE_MS = 3000;
 const INIT_CHUNK_CHARS = 400_000;
+/** 1 回の Yjs 更新 (base64) の上限。壊れたクライアントが巨大な更新を送っても適用しない。 */
+const MAX_UPDATE_CHARS = 1_000_000;
+/** カーソル情報のブロック ID の上限。 */
+const MAX_CURSOR_BLOCK_CHARS = 200;
 
 function docIdOfAttachment(attachmentId: string) {
   return `file:${attachmentId}`;
@@ -128,6 +134,10 @@ export class TeamRoom {
     }
     if (type === "upd" && typeof parsed.doc === "string" && typeof parsed.state === "string") {
       if (!session.canEdit || session.docId !== parsed.doc) return;
+      if (parsed.state.length > MAX_UPDATE_CHARS) {
+        this.send(socket, { t: "error", doc: parsed.doc, code: "update_too_large" });
+        return;
+      }
       const doc = await this.ensureDoc(parsed.doc);
       if (!doc) return;
       try {
@@ -143,8 +153,12 @@ export class TeamRoom {
     }
     if (type === "cur" && typeof parsed.doc === "string") {
       if (session.docId !== parsed.doc) return;
-      const block = typeof parsed.block === "string" ? parsed.block : null;
-      const pos = typeof parsed.pos === "number" ? parsed.pos : null;
+      const block =
+        typeof parsed.block === "string" ? parsed.block.slice(0, MAX_CURSOR_BLOCK_CHARS) : null;
+      const pos =
+        typeof parsed.pos === "number" && Number.isFinite(parsed.pos)
+          ? Math.max(0, Math.min(Math.floor(parsed.pos), 10_000_000))
+          : null;
       this.setPresence(parsed.doc, {
         userId,
         name: claimedUser?.name ?? session.name,
@@ -167,6 +181,19 @@ export class TeamRoom {
 
   async alarm() {
     await this.persistAll();
+  }
+
+  /** 在席情報だけを外す (セッションの付け替え時)。 */
+  private leaveDoc(session: Session) {
+    if (!session.docId) return;
+    const peers = this.presence.get(session.docId);
+    if (!peers) return;
+    peers.delete(session.userId);
+    if (peers.size === 0) {
+      this.presence.delete(session.docId);
+    } else {
+      this.sendToDoc(session.docId, { t: "peers", doc: session.docId, peers: this.peersOf(session.docId) }, null);
+    }
   }
 
   private detach(socket: WebSocket) {
@@ -245,16 +272,27 @@ export class TeamRoom {
     }
     const db = getDb(this.env.DB);
     const role = (await this.roleOf(db, userId)) as AppRole;
-    const editable = await can(db, { id: userId, role }, meta.groupId, "file.edit");
-    const next: Session = { userId, name, docId, canEdit: editable };
-    this.sessions.set(socket, next);
-    this.setPresence(docId, { userId, name, block: null, pos: null });
+    const user = { id: userId, role };
+    // 読み取り権限が無ければ本文を 1 バイトも送らない。編集可否だけで判断しない
+    // (別組織の添付 ID を知っていても、その文書は開けない)。
+    if (!(await canAccessGroup(db, user, meta.groupId))) {
+      this.send(socket, { t: "error", doc: docId, code: "forbidden" });
+      return;
+    }
+    const editable = await can(db, user, meta.groupId, "file.edit");
 
     const doc = await this.ensureDoc(docId);
     if (!doc) {
       this.send(socket, { t: "error", doc: docId, code: "not_found" });
       return;
     }
+
+    // 同じソケットが別の文書から移ってきたら、前の文書の在席を片付ける。
+    if (session?.docId && session.docId !== docId) this.leaveDoc(session);
+
+    this.sessions.set(socket, { userId, name, docId, canEdit: editable });
+    this.setPresence(docId, { userId, name, block: null, pos: null });
+
     const state = bytesToBase64(Y.encodeStateAsUpdate(doc.ydoc));
     const total = Math.max(1, Math.ceil(state.length / INIT_CHUNK_CHARS));
     for (let i = 0; i < total; i += 1) {
@@ -278,7 +316,7 @@ export class TeamRoom {
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
-    const role = row?.role ?? "member";
+    const role = row?.role ?? "guest";
     if (row) this.roles.set(userId, role);
     return role;
   }
@@ -329,6 +367,15 @@ export class TeamRoom {
     const attachmentId = attachmentIdOfDoc(docId);
     if (!attachmentId) return;
     const markdown = markdownFromYdoc(doc.ydoc);
+    if (markdown.length > TEXT_LIMITS.documentBody) {
+      // HTTP からの保存と同じ上限。超えた本文は DB/R2 に書かず、画面にも知らせる。
+      doc.dirty = false;
+      console.error(
+        JSON.stringify({ event: "collab_document_too_large", doc: docId, chars: markdown.length }),
+      );
+      this.sendToDoc(docId, { t: "error", doc: docId, code: "document_too_large" }, null);
+      return;
+    }
     if (markdown === doc.persisted) {
       doc.dirty = false;
       return;

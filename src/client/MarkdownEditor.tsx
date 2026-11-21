@@ -596,7 +596,13 @@ export function MarkdownEditor({
             }
             label={
               session.status === "error"
-                ? "同期できません"
+                ? session.error === "forbidden"
+                  ? "閲覧権限がありません"
+                  : session.error === "document_too_large"
+                    ? "文書が大きすぎて保存できません"
+                    : session.error === "update_too_large"
+                      ? "変更が大きすぎて同期できません"
+                      : "同期できません"
                 : session.status === "ready"
                   ? "共同編集中"
                   : "接続中…"
