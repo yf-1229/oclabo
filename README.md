@@ -2,7 +2,8 @@
 
 **すべての小さいグループへ。** 3〜10 人くらいの集まり — サークル、部活、ゼミ、勉強会、PTA、
 町内会、家族、小さな会社 — の決定事項・タスク・出欠・共有ファイル・議事録をひとつにまとめる
-Web アプリ。Cloudflare Workers + React + D1。仕様と思想は [`plan.md`](./plan.md) を参照。
+Web アプリ。Cloudflare Workers + React + D1。仕様と思想は [`plan.md`](./plan.md)、
+機能ごとの振る舞い (境界値で何が起きるか) は [`docs/features.md`](./docs/features.md) を参照。
 
 ## ローカル開発
 
@@ -103,6 +104,8 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
 - 担当者は複数設定できる (`task_assignees`)。`tasks.assignee_id` は旧列で、
   `migrations/0012_task_assignees.sql` で移行済み。
 - 期限は JST の `YYYY-MM-DDTHH:mm`。日付だけの既存値は `T23:59` に補完される。
+  日付だけの期限はその日の終わり (23:59) まで期限切れにならず、解釈できない値は
+  表示が空になるだけで期限切れ扱いにはしない (詳細は [`docs/features.md`](./docs/features.md))。
 - 担当に設定されると `task_assigned`、期限が変わると `task_due_changed` が届く。
   期限が今日です (`task_due`) と期限超過 (`task_overdue`) は受信箱を開いたときに遅延生成する。
 - お知らせを投稿すると、同じ組織のメンバー全員 (guest と投稿者を除く) に
