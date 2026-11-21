@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { pushSubscriptions } from "./db/schema";
+import { checkPushEndpoint } from "../shared/url";
 import { encryptPayload, vapidAuthorization, type VapidKeys } from "./webpush";
 import type { Bindings } from "./types";
 
@@ -54,6 +55,8 @@ export async function sendWebPush(
   auth: string,
   payload: unknown,
 ): Promise<Response> {
+  // 保存時に検証しているが、古い行や手動で入った値でも内部ネットワークへ POST しない。
+  if (!checkPushEndpoint(endpoint).ok) return new Response(null, { status: 400 });
   const { body } = await encryptPayload(
     p256dh,
     auth,
@@ -62,6 +65,8 @@ export async function sendWebPush(
   const authorization = await vapidAuthorization(keys, new URL(endpoint).origin);
   return fetch(endpoint, {
     method: "POST",
+    // リダイレクトを追うと公開ホストから内部アドレスへ飛ばされうる (SSRF)。
+    redirect: "manual",
     headers: {
       Authorization: authorization,
       "Content-Encoding": "aes128gcm",

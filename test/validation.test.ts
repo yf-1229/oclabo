@@ -1,7 +1,11 @@
 import { describe, expect, it, test } from "vitest";
 import { parseTaskInput, parseTaskPatch } from "../src/worker/tasks/validation";
 import { suggestLabelsByKeyword } from "../src/worker/files/labels";
-import { goWithMeSearchInput } from "../src/worker/validation";
+import {
+  goWithMeSearchInput,
+  pushSubscribeInput,
+  pushUnsubscribeInput,
+} from "../src/worker/validation";
 
 describe("suggestLabelsByKeyword", () => {
   test("テキストからキーワードでラベル候補を返す", () => {
@@ -324,5 +328,35 @@ describe("file and minute group is required", () => {
     expect(goWithMeSearchInput.safeParse({ query: "x" }).success).toBe(false);
     expect(goWithMeReindexInput.safeParse({}).success).toBe(false);
     expect(goWithMeLabelInput.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("pushSubscribeInput", () => {
+  const keys = { p256dh: "BOrX", auth: "abc" };
+
+  test("公開ホストの https エンドポイントを受け付ける", () => {
+    const result = pushSubscribeInput.safeParse({
+      endpoint: "https://fcm.googleapis.com/fcm/send/abcd",
+      keys,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  test("http・プライベートホスト・内部アドレスは拒否する", () => {
+    for (const endpoint of [
+      "http://fcm.googleapis.com/fcm/send/abcd",
+      "https://169.254.169.254/latest/meta-data/",
+      "https://localhost./push",
+      "https://[::ffff:127.0.0.1]/push",
+      "https://push.internal/",
+      "javascript:alert(1)",
+    ]) {
+      expect(pushSubscribeInput.safeParse({ endpoint, keys }).success, endpoint).toBe(false);
+    }
+  });
+
+  test("解除も同じ検証を通す", () => {
+    expect(pushUnsubscribeInput.safeParse({ endpoint: "https://updates.push.services.mozilla.com/x" }).success).toBe(true);
+    expect(pushUnsubscribeInput.safeParse({ endpoint: "https://10.0.0.1/x" }).success).toBe(false);
   });
 });

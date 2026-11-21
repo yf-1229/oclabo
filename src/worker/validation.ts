@@ -3,7 +3,7 @@ import { ATTENDANCE_STATUSES, EXPORT_TYPES } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { LEVELS, PERMISSION_KEYS } from "../shared/permissions";
 import { ASSIGNEE_SELECTORS, PRIORITIES, TASK_STATUSES } from "../shared/tasks";
-import { checkUrl } from "../shared/url";
+import { checkPushEndpoint, checkUrl } from "../shared/url";
 
 const title = z.string().trim().min(1).max(TEXT_LIMITS.title);
 
@@ -293,9 +293,15 @@ export const apiTokenInput = z
   .strict();
 
 /** PushSubscription.toJSON() の内容。p256dh/auth は base64url。 */
+const pushEndpoint = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((value) => checkPushEndpoint(value).ok, { message: "invalid_url" });
+
 export const pushSubscribeInput = z
   .object({
-    endpoint: z.string().url().max(2048),
+    endpoint: pushEndpoint,
     keys: z
       .object({
         p256dh: z.string().min(1).max(512),
@@ -306,7 +312,7 @@ export const pushSubscribeInput = z
   .strict();
 
 export const pushUnsubscribeInput = z
-  .object({ endpoint: z.string().url().max(2048) })
+  .object({ endpoint: pushEndpoint })
   .strict();
 
 export const groupInput = z
