@@ -55,10 +55,8 @@ orgRoutes.post("/", requireVerified, async (c) => {
 
   const db = getDb(c.env.DB);
   const me = c.get("user");
+  // v1 は 1 ユーザー 1 組織。owner も同じ扱い (運営用の全社ビューは履歴から辿る)。
   if (await currentMembership(db, me.id)) return c.json({ error: "already_joined" }, 409);
-  if (me.role === "owner") {
-    // owner は全組織の特権を持つため、組織作成に特別な制限は無い。
-  }
 
   const { orgId, inviteCode } = await createOrganization(db, {
     userId: me.id,

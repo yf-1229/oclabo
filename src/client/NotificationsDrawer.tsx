@@ -33,6 +33,8 @@ const typeLabels: Record<string, string> = {
   task_due_changed: "期限が変更されました",
   task_overdue: "期限を過ぎています",
   news_posted: "お知らせが投稿されました",
+  org_join_request: "組織への参加リクエストが届きました",
+  org_approved: "組織への参加が承認されました",
 };
 
 export function NotificationsDrawer({
@@ -119,6 +121,11 @@ export function NotificationsDrawer({
       void markRead(item.id).catch(() => undefined);
     }
     onClose();
+    // 参加リクエストは承認する画面 (メンバー) へ送る。
+    if (item.type === "org_join_request") {
+      navigate("/home?tab=members");
+      return;
+    }
     if (!payload.taskId) {
       navigate("/home");
       return;
@@ -204,7 +211,12 @@ export function NotificationsDrawer({
           )}
           {!loading &&
             items.map((item) => {
-            const title = (item.payload as { title?: string }).title;
+            const payload = item.payload as { title?: string; orgName?: string; userName?: string };
+            const title =
+              payload.title ??
+              (payload.userName && payload.orgName
+                ? `${payload.userName} さん (${payload.orgName})`
+                : payload.orgName);
             return (
               <ButtonBase
                 key={item.id}

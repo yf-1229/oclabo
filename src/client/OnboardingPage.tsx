@@ -1,7 +1,7 @@
 import { Alert, Box, Button, Card, Divider, Paper, Stack, TextField, Typography } from "@mui/material";
 import HourglassEmptyOutlinedIcon from "@mui/icons-material/HourglassEmptyOutlined";
 import BlockOutlinedIcon from "@mui/icons-material/BlockOutlined";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { MyOrg } from "../shared/orgs";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError } from "./api";
@@ -11,6 +11,16 @@ import { api, ApiError } from "./api";
  * 組織を作るか、招待コードで既存の組織に参加するかを選ぶ。
  * 参加は管理者の承認待ちになる。
  */
+const noop = () => undefined;
+
+/** 承認や停止解除を待つ間、`/api/me` を取り直して自動で切り替える。 */
+function useRefreshWhileWaiting(onChanged: () => Promise<void> | void) {
+  useEffect(() => {
+    const timer = window.setInterval(() => void onChanged(), 15000);
+    return () => window.clearInterval(timer);
+  }, [onChanged]);
+}
+
 export function OnboardingPage({
   user,
   org,
@@ -22,6 +32,9 @@ export function OnboardingPage({
   onChanged: () => Promise<void> | void;
   onLogout: () => void;
 }) {
+  const waiting = org?.membership.status === "pending" || org?.membership.status === "suspended";
+  useRefreshWhileWaiting(waiting ? onChanged : noop);
+
   if (org && org.membership.status === "pending") {
     return (
       <Shell title="承認待ちです" subtitle={`「${org.org.name}」への参加リクエストを送りました。`}>
@@ -42,7 +55,8 @@ export function OnboardingPage({
           <HourglassEmptyOutlinedIcon sx={{ fontSize: 30 }} />
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3, lineHeight: 1.7 }}>
-          組織の管理者が承認すると利用できるようになります。承認されるとこの画面は自動的に切り替わります。
+          組織の管理者が承認すると利用できるようになります。承認されるとこの画面は自動で切り替わります
+          (30 秒ほど待つか、下のボタンで再確認してください)。
         </Typography>
         <Stack spacing={1.5}>
           <Button variant="contained" size="large" onClick={() => void onChanged()} sx={{ height: 44 }}>
