@@ -71,6 +71,16 @@ export function weekdayJst(value: string | null | undefined): string {
   return ["日", "月", "火", "水", "木", "金", "土"][index] ?? "";
 }
 
+/** "YYYY-MM-DDTHH:mm" を "YYYY-MM-DD (曜) HH:mm" にする。年を落とさない書き出し用。 */
+export function formatDateTime(value: string | null | undefined): string {
+  const normalized = normalizeDue(value);
+  if (!normalized) return "";
+  const [date = "", time = ""] = normalized.split("T");
+  const weekday = weekdayJst(normalized);
+  const base = weekday ? `${date} (${weekday})` : date;
+  return time === "23:59" ? base : `${base} ${time}`;
+}
+
 /** "YYYY-MM-DDTHH:mm" を "M/D (曜) HH:mm" にする。23:59 は日付だけ。 */
 export function formatDueWithWeekday(value: string | null | undefined): string {
   const normalized = normalizeDue(value);

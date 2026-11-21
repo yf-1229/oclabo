@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { compareDuePriority, type Task } from "../src/shared/tasks";
 import {
+  formatDateTime,
   formatDue,
   formatDueWithWeekday,
   isOverdue,
@@ -34,6 +35,23 @@ describe("weekdayJst", () => {
 
   test("2026-11-13 は金曜", () => {
     expect(weekdayJst("2026-11-13")).toBe("金");
+  });
+});
+
+describe("formatDateTime", () => {
+  test("年・曜日・時刻を落とさない", () => {
+    expect(formatDateTime("2026-11-06T10:00")).toBe("2026-11-06 (金) 10:00");
+    expect(formatDateTime("2026-01-05 09:30")).toBe("2026-01-05 (月) 09:30");
+  });
+
+  test("日付だけの値は日付だけ", () => {
+    expect(formatDateTime("2026-11-01")).toBe("2026-11-01 (日)");
+  });
+
+  test("解釈できない値は空文字", () => {
+    expect(formatDateTime("")).toBe("");
+    expect(formatDateTime("2026-02-30")).toBe("");
+    expect(formatDateTime(null)).toBe("");
   });
 });
 

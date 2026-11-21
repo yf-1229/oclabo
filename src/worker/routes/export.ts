@@ -10,6 +10,7 @@ import {
   tasks,
   user,
 } from "../db/schema";
+import { nowJst } from "../../shared/time";
 import { buildMarkdown, type ExportBundle } from "../export";
 import { orgGroupIds, visibleMemberIds } from "../groups";
 import { requireUser } from "../middleware";
@@ -156,7 +157,7 @@ exportRoutes.post("/", async (c) => {
   };
 
   const markdown = buildMarkdown(types, bundle);
-  const filename = `oclabo-${new Date().toISOString().slice(0, 10)}.md`;
+  const filename = `oclabo-${nowJst().slice(0, 10)}.md`;
   return new Response(markdown, {
     headers: {
       "content-type": "text/markdown; charset=utf-8",
