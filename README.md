@@ -3,7 +3,8 @@
 **すべての小さいグループへ。** 3〜10 人くらいの集まり — サークル、部活、ゼミ、勉強会、PTA、
 町内会、家族、小さな会社 — の決定事項・タスク・出欠・共有ファイル・議事録をひとつにまとめる
 Web アプリ。Cloudflare Workers + React + D1。仕様と思想は [`plan.md`](./plan.md)、
-機能ごとの振る舞い (境界値で何が起きるか) は [`docs/features.md`](./docs/features.md) を参照。
+機能ごとの振る舞い (境界値で何が起きるか) は [`docs/features.md`](./docs/features.md)、
+利用者向けの操作手順は [`docs/guide/`](./docs/guide/README.md) を参照。
 
 ## ローカル開発
 
