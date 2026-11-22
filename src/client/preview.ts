@@ -21,6 +21,8 @@ const tasks = [
     priority: "high",
     dueDate: "2026-11-20T18:00",
     assigneeIds: ["u2"],
+    assigneeSelectors: [],
+    checklist: { total: 0, done: 0 },
     position: 0,
     createdBy: "u1",
     createdAt: now,
@@ -36,6 +38,8 @@ const tasks = [
     priority: "medium",
     dueDate: null,
     assigneeIds: [],
+    assigneeSelectors: [],
+    checklist: { total: 0, done: 0 },
     position: 1,
     createdBy: "u1",
     createdAt: now,
@@ -131,7 +135,16 @@ export function installPreviewFixtures() {
         },
       });
     }
-    if (path.startsWith("/api/tasks")) return json({ tasks });
+    if (path.startsWith("/api/tasks")) {
+      // ボードのドラッグ移動 (PATCH /api/tasks/:id) は 1 件の task を返す。
+      const match = path.match(/^\/api\/tasks\/([^/?]+)/);
+      if (match && init?.method === "PATCH") {
+        const found = tasks.find((item) => item.id === match[1]) ?? tasks[0]!;
+        const body = JSON.parse(String(init.body ?? "{}")) as { status?: (typeof tasks)[number]["status"] };
+        return json({ task: { ...found, ...(body.status ? { status: body.status } : {}), updatedAt: now } });
+      }
+      return json({ tasks });
+    }
     if (path.startsWith("/api/members")) return json({ members });
     if (path.startsWith("/api/notifications")) return json({ unread: 2 });
     if (path === "/api/files/f3/download") {

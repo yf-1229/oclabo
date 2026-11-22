@@ -7,6 +7,7 @@ import ChecklistOutlinedIcon from "@mui/icons-material/ChecklistOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
+import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import LabelOutlinedIcon from "@mui/icons-material/LabelOutlined";
@@ -38,7 +39,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import type { Attachment, MemberSummary, Survey } from "../shared/domain";
 import { hostOf, isSpreadsheetFile, reorderIds } from "../shared/files";
 import { formatBytes, MAX_FILE_BYTES } from "../shared/limits";
@@ -554,6 +555,48 @@ export function Board({
   );
 }
 
+/**
+ * ボードカードのドラッグ移動ハンドル。
+ * カード全体を draggable にするとブラウザがテキスト選択を無効化して
+ * コピーできなくなるため、この掴みだけを draggable にする。
+ */
+function DragHandle({
+  label,
+  onDragStart,
+  onDragEnd,
+}: {
+  label: string;
+  onDragStart: (event: DragEvent) => void;
+  onDragEnd: () => void;
+}) {
+  return (
+    <Box
+      component="span"
+      draggable
+      role="button"
+      aria-label={label}
+      title={label}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onClick={(event) => event.stopPropagation()}
+      sx={{
+        mt: -0.25,
+        mr: -0.25,
+        display: "inline-flex",
+        flexShrink: 0,
+        cursor: "grab",
+        color: "text.disabled",
+        transition: "color 120ms",
+        touchAction: "none",
+        "&:hover": { color: "text.primary" },
+        "&:active": { cursor: "grabbing" },
+      }}
+    >
+      <DragIndicatorIcon sx={{ fontSize: 15 }} />
+    </Box>
+  );
+}
+
 function Column({
   status,
   tasks,
@@ -765,17 +808,10 @@ function FileCard({
 
   return (
     <Card
-      draggable={canEdit}
       onClick={(event) => {
         if ((event.target as HTMLElement).closest("button, [role='menuitem']")) return;
         open();
       }}
-      onDragStart={(event) => {
-        setDragging(true);
-        event.dataTransfer.setData("text/file-id", file.id);
-        event.dataTransfer.effectAllowed = "move";
-      }}
-      onDragEnd={() => setDragging(false)}
       onDragOver={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -783,14 +819,13 @@ function FileCard({
       }}
       sx={{
         p: 1.25,
-        cursor: canEdit ? "grab" : "pointer",
+        cursor: "pointer",
         opacity: dragging ? 0.4 : 1,
         transition: "background-color 120ms, opacity 120ms, outline-color 120ms",
         outline: before ? "2px solid" : "none",
         outlineColor: "primary.main",
         outlineOffset: -1,
         "&:hover": { bgcolor: "action.hover" },
-        "&:active": { cursor: canEdit ? "grabbing" : "pointer" },
       }}
     >
       <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
@@ -820,6 +855,17 @@ function FileCard({
             </Box>
           )}
         </Box>
+        {canEdit && (
+          <DragHandle
+            label="ドラッグで移動"
+            onDragStart={(event) => {
+              setDragging(true);
+              event.dataTransfer.setData("text/file-id", file.id);
+              event.dataTransfer.effectAllowed = "move";
+            }}
+            onDragEnd={() => setDragging(false)}
+          />
+        )}
         {isLink && (canEdit || canDelete) && (
           <IconButton
             size="small"
@@ -1187,26 +1233,18 @@ function TaskCard({
 
   return (
     <Card
-      draggable={canEdit}
       title="クリックで詳細"
       onClick={(event) => {
         if ((event.target as HTMLElement).closest("button, [role='menuitem']")) return;
         onOpen(task);
       }}
-      onDragStart={(event) => {
-        setDragging(true);
-        event.dataTransfer.setData("text/task-id", task.id);
-        event.dataTransfer.effectAllowed = "move";
-      }}
-      onDragEnd={() => setDragging(false)}
       sx={{
         p: 1.25,
-        cursor: canEdit ? "grab" : "pointer",
+        cursor: "pointer",
         opacity: dragging ? 0.4 : 1,
         transition: "background-color 120ms, opacity 120ms",
         animation: `ocFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) ${revealDelay}ms backwards`,
         "&:hover": { bgcolor: "action.hover" },
-        "&:active": { cursor: canEdit ? "grabbing" : "pointer" },
         ...(mine && {
           bgcolor: "action.selected",
           border: "1px solid",
@@ -1298,6 +1336,17 @@ function TaskCard({
             </Box>
           )}
         </Box>
+        {canEdit && (
+          <DragHandle
+            label="ドラッグで移動"
+            onDragStart={(event) => {
+              setDragging(true);
+              event.dataTransfer.setData("text/task-id", task.id);
+              event.dataTransfer.effectAllowed = "move";
+            }}
+            onDragEnd={() => setDragging(false)}
+          />
+        )}
         {(canEdit || canDelete) && (
           <IconButton
             size="small"
