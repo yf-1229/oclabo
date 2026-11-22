@@ -73,6 +73,7 @@ import { LinkifyText } from "./LinkifyText";
 import { LinkFavicon } from "./LinkFavicon";
 import { PageHeader } from "./PageHeader";
 import { boxedInput as sharedBoxedInput, PropertyGrid } from "./PropertyGrid";
+import { useCardOpen } from "./useCardOpen";
 import { usePermissions } from "./permissions";
 import { useConfirm } from "./confirm";
 import { TemplateBar } from "./Templates";
@@ -991,13 +992,13 @@ function FileCard({
     : file.editable
       ? ArticleOutlinedIcon
       : InsertDriveFileOutlinedIcon;
+  // 外部リンクは setTimeout 経由の window.open がポップアップブロックされるため、
+  // クリックと同じ処理の中で開く。テキスト選択中のガードはそのまま効く。
+  const openCard = useCardOpen(open, !file.url);
 
   return (
     <Card
-      onClick={(event) => {
-        if ((event.target as HTMLElement).closest("button, [role='menuitem']")) return;
-        open();
-      }}
+      {...openCard}
       onDragOver={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -1416,14 +1417,12 @@ function TaskCard({
   const canEdit = can("task.edit");
   const canDelete = can("task.delete");
   const overdue = isOverdue(task.dueDate) && task.status !== "done";
+  const openCard = useCardOpen(() => onOpen(task));
 
   return (
     <Card
       title="クリックで詳細"
-      onClick={(event) => {
-        if ((event.target as HTMLElement).closest("button, [role='menuitem']")) return;
-        onOpen(task);
-      }}
+      {...openCard}
       sx={{
         p: 1.25,
         cursor: "pointer",

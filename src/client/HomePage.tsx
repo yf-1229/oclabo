@@ -14,6 +14,7 @@ import { PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } f
 import { LabelChips } from "./Labels";
 import { PublicNav } from "./PublicNav";
 import { Sunameri } from "./Sunameri";
+import { useCardOpen } from "./useCardOpen";
 
 const priorityColor: Record<string, string> = {
   high: "#B3453A",
@@ -306,37 +307,7 @@ function BoardDemo() {
           </Stack>
           <Stack spacing={1}>
             {tasks[status].map((task) => (
-              <Card
-                key={task.title}
-                onClick={() => advance(task.title, status)}
-                title="クリックで次の状態へ"
-                sx={{ p: 1.25, cursor: "pointer", "&:hover": { bgcolor: "action.hover" } }}
-              >
-                <Typography sx={{ fontSize: 14, lineHeight: 1.45 }}>{task.title}</Typography>
-                <Stack direction="row" sx={{ mt: 1, alignItems: "center", columnGap: 1.5, flexWrap: "wrap" }}>
-                  <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.6 }}>
-                    <Box sx={{ width: 8, height: 8, bgcolor: priorityColor[task.priority] }} />
-                    <Typography variant="caption" color="text.secondary">
-                      {PRIORITY_LABELS[task.priority]}
-                    </Typography>
-                  </Box>
-                  {task.due && (
-                    <Typography variant="caption" color="text.secondary">
-                      {task.due}
-                    </Typography>
-                  )}
-                  <Typography variant="caption" color="text.secondary">
-                    {task.assignee}
-                  </Typography>
-                </Stack>
-                {task.labels.length > 0 && (
-                  <Stack direction="row" sx={{ mt: 0.75, gap: 0.5, flexWrap: "wrap" }}>
-                    {task.labels.map((label) => (
-                      <Chip key={label} size="small" label={label} sx={{ height: 20, fontSize: 11 }} />
-                    ))}
-                  </Stack>
-                )}
-              </Card>
+              <DemoTaskCard key={task.title} task={task} status={status} onAdvance={advance} />
             ))}
           </Stack>
           <Typography variant="caption" color="text.disabled" sx={{ display: "block", mt: 1, px: 0.5 }}>
@@ -345,6 +316,51 @@ function BoardDemo() {
         </Box>
       ))}
     </Box>
+  );
+}
+
+/** デモのタスクカード。テキストを選択してコピーしている間は状態を進めない。 */
+function DemoTaskCard({
+  task,
+  status,
+  onAdvance,
+}: {
+  task: DemoTask;
+  status: TaskStatus;
+  onAdvance: (title: string, from: TaskStatus) => void;
+}) {
+  const openCard = useCardOpen(() => onAdvance(task.title, status));
+  return (
+    <Card
+      {...openCard}
+      title="クリックで次の状態へ"
+      sx={{ p: 1.25, cursor: "pointer", "&:hover": { bgcolor: "action.hover" } }}
+    >
+      <Typography sx={{ fontSize: 14, lineHeight: 1.45 }}>{task.title}</Typography>
+      <Stack direction="row" sx={{ mt: 1, alignItems: "center", columnGap: 1.5, flexWrap: "wrap" }}>
+        <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.6 }}>
+          <Box sx={{ width: 8, height: 8, bgcolor: priorityColor[task.priority] }} />
+          <Typography variant="caption" color="text.secondary">
+            {PRIORITY_LABELS[task.priority]}
+          </Typography>
+        </Box>
+        {task.due && (
+          <Typography variant="caption" color="text.secondary">
+            {task.due}
+          </Typography>
+        )}
+        <Typography variant="caption" color="text.secondary">
+          {task.assignee}
+        </Typography>
+      </Stack>
+      {task.labels.length > 0 && (
+        <Stack direction="row" sx={{ mt: 0.75, gap: 0.5, flexWrap: "wrap" }}>
+          {task.labels.map((label) => (
+            <Chip key={label} size="small" label={label} sx={{ height: 20, fontSize: 11 }} />
+          ))}
+        </Stack>
+      )}
+    </Card>
   );
 }
 
