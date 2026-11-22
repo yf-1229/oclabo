@@ -1,4 +1,6 @@
 import AddIcon from "@mui/icons-material/Add";
+import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
+import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import {
   Alert,
@@ -20,8 +22,10 @@ import {
   AUTOMATION_TRIGGER_TYPES,
   TRIGGER_LABELS,
   actionLabel,
+  conditionsLabel,
   triggerLabel,
   type AutomationAction,
+  type AutomationConditions,
   type AutomationRule,
   type AutomationTrigger,
 } from "../shared/automation";
@@ -96,6 +100,26 @@ export function AutomationsPanel({ groupId, version }: { groupId: string; versio
     }
   }
 
+  async function move(index: number, delta: number) {
+    const target = index + delta;
+    const current = rules[index];
+    const other = rules[target];
+    if (!current || !other) return;
+    const next = [...rules];
+    next[index] = other;
+    next[target] = current;
+    setRules(next);
+    try {
+      await api("/automations/order", {
+        method: "PUT",
+        body: JSON.stringify({ groupId, ids: next.map((rule) => rule.id) }),
+      });
+    } catch {
+      setRules(rules);
+      setError("並べ替えを保存できませんでした");
+    }
+  }
+
   return (
     <Box>
       <Stack direction="row" sx={{ alignItems: "flex-start", mb: 1 }}>
@@ -120,7 +144,7 @@ export function AutomationsPanel({ groupId, version }: { groupId: string; versio
         </Typography>
       ) : (
         <Stack spacing={1}>
-          {rules.map((rule) => (
+          {rules.map((rule, index) => (
             <Stack
               key={rule.id}
               direction="row"
@@ -133,7 +157,28 @@ export function AutomationsPanel({ groupId, version }: { groupId: string; versio
                   {triggerLabel(rule.trigger)} →{" "}
                   {rule.actions.map((action) => actionLabel(action, names)).join("、")}
                 </Typography>
+                {conditionsLabel(rule.trigger.conditions, names) && (
+                  <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                    条件: {conditionsLabel(rule.trigger.conditions, names)}
+                  </Typography>
+                )}
               </Box>
+              <IconButton
+                size="small"
+                aria-label="上へ"
+                disabled={index === 0}
+                onClick={() => void move(index, -1)}
+              >
+                <ArrowUpwardIcon fontSize="small" />
+              </IconButton>
+              <IconButton
+                size="small"
+                aria-label="下へ"
+                disabled={index === rules.length - 1}
+                onClick={() => void move(index, 1)}
+              >
+                <ArrowDownwardIcon fontSize="small" />
+              </IconButton>
               <Switch
                 size="small"
                 checked={rule.enabled}
@@ -181,6 +226,9 @@ function AutomationDialog({
   const [priority, setPriority] = useState<Priority | "">("");
   const [label, setLabel] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
+  const [conditionLabel, setConditionLabel] = useState("");
+  const [conditionAssigneeId, setConditionAssigneeId] = useState("");
+  const [conditionPriority, setConditionPriority] = useState<Priority | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -192,11 +240,25 @@ function AutomationDialog({
     setPriority("");
     setLabel("");
     setAssigneeId("");
+    setConditionLabel("");
+    setConditionAssigneeId("");
+    setConditionPriority("");
     setError(null);
   }, [open]);
 
+  const conditions: AutomationConditions = {
+    ...(conditionLabel.trim() ? { label: conditionLabel.trim() } : {}),
+    ...(conditionAssigneeId ? { assigneeId: conditionAssigneeId } : {}),
+    ...(conditionPriority ? { priority: conditionPriority } : {}),
+  };
   const trigger: AutomationTrigger =
-    triggerType === "task.created" ? { type: "task.created" } : { type: "task.status_changed", to: triggerTo };
+    triggerType === "task.created"
+      ? { type: "task.created", ...(Object.keys(conditions).length > 0 ? { conditions } : {}) }
+      : {
+          type: "task.status_changed",
+          to: triggerTo,
+          ...(Object.keys(conditions).length > 0 ? { conditions } : {}),
+        };
   const actions: AutomationAction[] = [
     ...(priority ? [{ type: "set_priority" as const, value: priority }] : []),
     ...(label.trim() ? [{ type: "add_label" as const, value: label.trim() }] : []),
@@ -269,6 +331,47 @@ function AutomationDialog({
               ))}
             </TextField>
           )}
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+            条件 (すべて満たす。空欄は条件なし)
+          </Typography>
+          <TextField
+            label="ラベル"
+            value={conditionLabel}
+            onChange={(event) => setConditionLabel(event.target.value)}
+            fullWidth
+            size="small"
+            placeholder="条件なし"
+          />
+          <TextField
+            select
+            label="担当"
+            value={conditionAssigneeId}
+            onChange={(event) => setConditionAssigneeId(event.target.value)}
+            fullWidth
+            size="small"
+          >
+            <MenuItem value="">条件なし</MenuItem>
+            {members.map((member) => (
+              <MenuItem key={member.id} value={member.id}>
+                {member.name}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="優先度"
+            value={conditionPriority}
+            onChange={(event) => setConditionPriority(event.target.value as Priority | "")}
+            fullWidth
+            size="small"
+          >
+            <MenuItem value="">条件なし</MenuItem>
+            {PRIORITIES.map((value) => (
+              <MenuItem key={value} value={value}>
+                {PRIORITY_LABELS[value]}
+              </MenuItem>
+            ))}
+          </TextField>
           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
             アクション (1つ以上)
           </Typography>

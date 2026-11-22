@@ -3,9 +3,16 @@ import { PRIORITY_LABELS, type Priority, type TaskStatus, TASK_STATUS_LABELS } f
 export const AUTOMATION_TRIGGER_TYPES = ["task.created", "task.status_changed"] as const;
 export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number];
 
+/** トリガーと合わせて評価する条件。複数指定は AND、未指定は常に一致。 */
+export type AutomationConditions = {
+  label?: string;
+  assigneeId?: string;
+  priority?: Priority;
+};
+
 export type AutomationTrigger =
-  | { type: "task.created" }
-  | { type: "task.status_changed"; to: TaskStatus };
+  | { type: "task.created"; conditions?: AutomationConditions }
+  | { type: "task.status_changed"; to: TaskStatus; conditions?: AutomationConditions };
 
 export const AUTOMATION_ACTION_TYPES = ["set_priority", "add_label", "assign_user"] as const;
 export type AutomationActionType = (typeof AUTOMATION_ACTION_TYPES)[number];
@@ -22,6 +29,8 @@ export type AutomationRule = {
   enabled: boolean;
   trigger: AutomationTrigger;
   actions: AutomationAction[];
+  /** 同一グループ内の評価順。昇順に評価し、同一フィールドは後勝ち。 */
+  position: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -48,4 +57,17 @@ export function actionLabel(
     case "assign_user":
       return `担当に「${names[action.userId] ?? "メンバー"}」を追加する`;
   }
+}
+
+/** 一覧表示用。条件が無ければ空文字。 */
+export function conditionsLabel(
+  conditions: AutomationConditions | undefined,
+  names: Record<string, string> = {},
+): string {
+  if (!conditions) return "";
+  const parts: string[] = [];
+  if (conditions.priority) parts.push(`優先度「${PRIORITY_LABELS[conditions.priority]}」`);
+  if (conditions.label) parts.push(`ラベル「${conditions.label}」`);
+  if (conditions.assigneeId) parts.push(`担当「${names[conditions.assigneeId] ?? "メンバー"}」`);
+  return parts.join(" かつ ");
 }

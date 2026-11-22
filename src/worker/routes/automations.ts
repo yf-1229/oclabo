@@ -1,6 +1,6 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
-import type { AutomationAction } from "../../shared/automation";
+import type { AutomationAction, AutomationTrigger } from "../../shared/automation";
 import { recordAudit } from "../audit";
 import { toAutomationRule } from "../automation";
 import { getDb } from "../db/client";
@@ -10,7 +10,7 @@ import { requireUser } from "../middleware";
 import { canManageGroup } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
-import { automationInput, automationPatch } from "../validation";
+import { automationInput, automationOrderInput, automationPatch } from "../validation";
 
 export const automationRoutes = new Hono<App>();
 
@@ -18,8 +18,11 @@ automationRoutes.use("*", requireUser);
 
 type Row = typeof automationRules.$inferSelect;
 
-function triggerConfig(trigger: { type: string; to?: string }): string {
-  return JSON.stringify(trigger.type === "task.status_changed" ? { to: trigger.to } : {});
+function triggerConfig(trigger: AutomationTrigger): string {
+  return JSON.stringify({
+    ...(trigger.type === "task.status_changed" ? { to: trigger.to } : {}),
+    ...(trigger.conditions ? { conditions: trigger.conditions } : {}),
+  });
 }
 
 /** assign_user はグループメンバーだけ許可する。 */
@@ -50,8 +53,38 @@ automationRoutes.get("/", async (c) => {
     .select()
     .from(automationRules)
     .where(and(eq(automationRules.groupId, groupId), isNull(automationRules.deletedAt)))
-    .orderBy(asc(automationRules.createdAt));
+    .orderBy(asc(automationRules.position), asc(automationRules.createdAt));
   return c.json({ rules: rows.map(toAutomationRule) });
+});
+
+automationRoutes.put("/order", async (c) => {
+  const parsed = automationOrderInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const db = getDb(c.env.DB);
+  const current = c.get("user");
+  const { groupId, ids } = parsed.data;
+  if (!(await canManageGroup(db, current, groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const rows = await db
+    .select({ id: automationRules.id })
+    .from(automationRules)
+    .where(and(eq(automationRules.groupId, groupId), isNull(automationRules.deletedAt)));
+  const known = new Set(rows.map((row) => row.id));
+  if (ids.length !== rows.length || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
+    return c.json({ error: "invalid_order" }, 400);
+  }
+  for (const [index, id] of ids.entries()) {
+    await db
+      .update(automationRules)
+      .set({ position: index, updatedAt: new Date() })
+      .where(eq(automationRules.id, id));
+  }
+  await recordAudit(db, current.id, "reorder", "automation", groupId, null, { ids });
+  await broadcast(c.env, { entity: "automation", id: groupId, action: "update" });
+  return c.json({ ok: true });
 });
 
 automationRoutes.post("/", async (c) => {
@@ -69,6 +102,14 @@ automationRoutes.post("/", async (c) => {
   }
 
   const now = new Date();
+  const [last] = await db
+    .select({ position: automationRules.position })
+    .from(automationRules)
+    .where(
+      and(eq(automationRules.groupId, parsed.data.groupId), isNull(automationRules.deletedAt)),
+    )
+    .orderBy(desc(automationRules.position))
+    .limit(1);
   const [created] = await db
     .insert(automationRules)
     .values({
@@ -79,6 +120,7 @@ automationRoutes.post("/", async (c) => {
       triggerType: parsed.data.trigger.type,
       triggerConfig: triggerConfig(parsed.data.trigger),
       actions: JSON.stringify(parsed.data.actions),
+      position: (last?.position ?? -1) + 1,
       createdBy: current.id,
       createdAt: now,
       updatedAt: now,
