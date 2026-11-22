@@ -113,7 +113,9 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
 - 自動化: `automation_rules` の trigger (`task.created` / `task.status_changed`) と
   actions (優先度・ラベル・担当)。適用は `src/worker/automation.ts`。状態変更は行わない (ループ防止)。
   設定タブの「自動化」で管理する (グループ管理者のみ)。
-- 保存ビュー: `saved_views` はユーザー個人の絞り込み条件。`GET/POST/DELETE /api/views?groupId=`。
+- 保存ビュー: `saved_views` は絞り込み条件。`shared = 1` はグループ共有、`0` は個人用。
+  `GET/POST/PATCH/DELETE /api/views?groupId=`。`GET` は自分の個人ビュー + グループの共有ビューを返す。
+  共有ビューの変更・削除は作成者かグループ管理者のみ。
 - メールダイジェスト: `user.digest_frequency` / `digest_hour` / `digest_weekday` / `digest_last_sent_at`。
   毎時 (0 * * * *) の Cron Trigger で `runDigests` を実行し、各ユーザーの設定した時刻・曜日 (JST) に送る。
   `POST /api/digest/test` で自分宛にテスト送信できる。

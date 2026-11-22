@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -588,7 +589,7 @@ export const automationRules = sqliteTable(
   (table) => [index("automation_rules_group_idx").on(table.groupId, table.enabled)],
 );
 
-/** ボードの個人用保存ビュー。 */
+/** ボードの保存ビュー。shared = 1 はグループ共有、0 は個人用。 */
 export const savedViews = sqliteTable(
   "saved_views",
   {
@@ -599,8 +600,20 @@ export const savedViews = sqliteTable(
     groupId: text("group_id").notNull(),
     name: text("name").notNull(),
     config: text("config").notNull().default("{}"),
+    shared: integer("shared", { mode: "boolean" }).notNull().default(false),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   },
-  (table) => [uniqueIndex("saved_views_unique").on(table.userId, table.groupId, table.name)],
+  (table) => [
+    uniqueIndex("saved_views_personal_unique")
+      .on(table.userId, table.groupId, table.name)
+      .where(sql`${table.shared} = 0`),
+    uniqueIndex("saved_views_shared_unique")
+      .on(table.groupId, table.name)
+      .where(sql`${table.shared} = 1`),
+    index("saved_views_group_idx").on(table.groupId),
+  ],
 );
