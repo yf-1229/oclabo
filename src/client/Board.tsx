@@ -7,7 +7,6 @@ import ChecklistOutlinedIcon from "@mui/icons-material/ChecklistOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
-import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import LabelOutlinedIcon from "@mui/icons-material/LabelOutlined";
@@ -41,8 +40,9 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Attachment, MemberSummary, Survey } from "../shared/domain";
+import { sameDropTarget, type DragPoint } from "../shared/drag";
 import { hostOf, isSpreadsheetFile, reorderIds } from "../shared/files";
 import { formatBytes, MAX_FILE_BYTES } from "../shared/limits";
 import {
@@ -74,6 +74,7 @@ import { LinkFavicon } from "./LinkFavicon";
 import { PageHeader } from "./PageHeader";
 import { boxedInput as sharedBoxedInput, PropertyGrid } from "./PropertyGrid";
 import { useCardOpen } from "./useCardOpen";
+import { useCardDrag, type CardDragPayload } from "./useCardDrag";
 import { usePermissions } from "./permissions";
 import { useConfirm } from "./confirm";
 import { TemplateBar } from "./Templates";
@@ -125,6 +126,16 @@ type DialogState =
 
 type LinkDialogState = { mode: "create" } | { mode: "edit"; file: Attachment } | null;
 
+/** ドラッグ中のカードを落とす先。列と、その手前に入れるファイル (末尾なら null)。 */
+type DropTarget = { status: TaskStatus; beforeId: string | null };
+
+/** ボード全体で 1 つ持っているドラッグの受け口。カードはここへ自分の位置を渡す。 */
+type CardDragApi = {
+  move: (payload: CardDragPayload, point: DragPoint) => void;
+  drop: (payload: CardDragPayload, point: DragPoint) => void;
+  cancel: () => void;
+};
+
 export function Board({
   version,
   groupId,
@@ -154,6 +165,7 @@ export function Board({
   const fileInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState(() => window.location.search);
   const [filter, setFilter] = useState<BoardFilter>(EMPTY_BOARD_FILTER);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [views, setViews] = useState<SavedView[]>([]);
   const [saveViewOpen, setSaveViewOpen] = useState(false);
   const [viewName, setViewName] = useState("");
@@ -295,6 +307,37 @@ export function Board({
       setFiles(previous);
       setError("並べ替えを保存できませんでした");
     }
+  }
+
+  /** ポインタの下にある列 (ファイルならその行も) から、落とす先を決める。 */
+  function dropTargetAt(payload: CardDragPayload, point: DragPoint): DropTarget | null {
+    const element = document.elementFromPoint(point.x, point.y) as HTMLElement | null;
+    const column = element?.closest<HTMLElement>("[data-drop-status]");
+    const status = column?.dataset.dropStatus;
+    if (!TASK_STATUSES.some((value) => value === status)) return null;
+    if (payload.kind !== "file") return { status: status as TaskStatus, beforeId: null };
+    // ファイルは列の中で並び順を持つので「どの行の手前か」まで見る。
+    const rowId = element?.closest<HTMLElement>("[data-drop-file]")?.dataset.dropFile ?? null;
+    // 掴んでいる行の上にいるときは「そのまま」なので、末尾扱いにする。
+    return { status: status as TaskStatus, beforeId: rowId === payload.id ? null : rowId };
+  }
+
+  /** ドラッグ中のハイライト。同じ場所なら state を作り直さない。 */
+  function handleCardDragMove(payload: CardDragPayload, point: DragPoint) {
+    const next = dropTargetAt(payload, point);
+    setDropTarget((current) => (sameDropTarget(current, next) ? current : next));
+  }
+
+  function handleCardDrop(payload: CardDragPayload, point: DragPoint) {
+    const target = dropTargetAt(payload, point);
+    setDropTarget(null);
+    if (!target) return;
+    if (payload.kind === "task") void move(payload.id, target.status);
+    else void reorderFile(payload.id, target.status, target.beforeId);
+  }
+
+  function handleCardDragCancel() {
+    setDropTarget(null);
   }
 
   async function removeFile(id: string) {
@@ -630,7 +673,9 @@ export function Board({
           sx={{
             display: { xs: "block", md: "flex" },
             gap: 0,
-            alignItems: "flex-start",
+            // 列は一番高い列まで伸ばす。落とせる場所を列の下端まで広げるため
+            // (flex-start だと、カードが少ない列は下の余白に落とせない)。
+            alignItems: "stretch",
             // モバイルでは横スクロールさせず、各ステータス列を縦に並べる。横方向のスワイプはデスクトップのみ。
             overflowX: { xs: "visible", md: "auto" },
             pb: 2,
@@ -645,7 +690,13 @@ export function Board({
               currentUserId={currentUserId}
               files={files.filter((file) => file.status === status)}
               names={names}
-              onDrop={move}
+              over={dropTarget?.status === status}
+              dropBefore={dropTarget?.status === status ? dropTarget.beforeId : null}
+              dragApi={{
+                move: handleCardDragMove,
+                drop: handleCardDrop,
+                cancel: handleCardDragCancel,
+              }}
               onMove={move}
               onReorderFile={reorderFile}
               onOpenFile={onOpenFile}
@@ -742,55 +793,15 @@ export function Board({
   );
 }
 
-/**
- * ボードカードのドラッグ移動ハンドル。
- * カード全体を draggable にするとブラウザがテキスト選択を無効化して
- * コピーできなくなるため、この掴みだけを draggable にする。
- */
-function DragHandle({
-  label,
-  onDragStart,
-  onDragEnd,
-}: {
-  label: string;
-  onDragStart: (event: DragEvent) => void;
-  onDragEnd: () => void;
-}) {
-  return (
-    <Box
-      component="span"
-      draggable
-      role="button"
-      aria-label={label}
-      title={label}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onClick={(event) => event.stopPropagation()}
-      sx={{
-        mt: -0.25,
-        mr: -0.25,
-        display: "inline-flex",
-        flexShrink: 0,
-        cursor: "grab",
-        color: "text.disabled",
-        transition: "color 120ms",
-        touchAction: "none",
-        "&:hover": { color: "text.primary" },
-        "&:active": { cursor: "grabbing" },
-      }}
-    >
-      <DragIndicatorIcon sx={{ fontSize: 15 }} />
-    </Box>
-  );
-}
-
 function Column({
   status,
   tasks,
   files,
   names,
   currentUserId,
-  onDrop,
+  over,
+  dropBefore,
+  dragApi,
   onMove,
   onReorderFile,
   onOpenFile,
@@ -806,7 +817,11 @@ function Column({
   files: Attachment[];
   names: Record<string, string>;
   currentUserId?: string | null;
-  onDrop: (id: string, status: TaskStatus) => void;
+  /** いまこの列が落とす先になっているか。 */
+  over: boolean;
+  /** この列の中で、どの行の手前に入るか (末尾なら null)。 */
+  dropBefore: string | null;
+  dragApi: CardDragApi;
   onMove: (id: string, status: TaskStatus) => void;
   onReorderFile: (id: string, status: TaskStatus, beforeId: string | null) => void;
   onOpenFile: (id: string) => void;
@@ -817,8 +832,6 @@ function Column({
   onDelete: (id: string) => void;
   onAdd: () => void;
 }) {
-  const [over, setOver] = useState(false);
-  const [dropBefore, setDropBefore] = useState<string | null>(null);
   const { can } = usePermissions();
 
   // 自分のタスクを一番上に、残りは期限の日時→優先度の順に並べる。
@@ -832,26 +845,9 @@ function Column({
   );
 
   return (
+    // data-drop-status: ポインタの下の列を Board が見つけるための目印。
     <Box
-      onDragOver={(event) => {
-        event.preventDefault();
-        setOver(true);
-        setDropBefore(null);
-      }}
-      onDragLeave={() => {
-        setOver(false);
-        setDropBefore(null);
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        setOver(false);
-        const fileId = event.dataTransfer.getData("text/file-id");
-        const taskId = event.dataTransfer.getData("text/task-id");
-        const beforeId = dropBefore;
-        setDropBefore(null);
-        if (fileId && can("file.edit")) onReorderFile(fileId, status, beforeId);
-        else if (taskId && can("task.edit")) onDrop(taskId, status);
-      }}
+      data-drop-status={status}
       sx={{
         flex: { md: "0 0 320px" },
         width: { xs: "100%", md: "auto" },
@@ -898,6 +894,7 @@ function Column({
             assigneeText={assigneeLabel(task, names)}
             mine={mineIds.has(task.id)}
             revealDelay={Math.min(index, 8) * 40}
+            dragApi={dragApi}
             onMove={onMove}
             onOpen={onOpen}
             onEdit={onEdit}
@@ -920,7 +917,7 @@ function Column({
                   key={file.id}
                   file={file}
                   before={dropBefore === file.id}
-                  onDragOverCard={() => setDropBefore(file.id)}
+                  dragApi={dragApi}
                   onOpen={onOpenFile}
                   onEdit={onEditFile}
                   onDelete={onDeleteFile}
@@ -959,20 +956,19 @@ function Column({
 function FileCard({
   file,
   before,
-  onDragOverCard,
+  dragApi,
   onOpen,
   onEdit,
   onDelete,
 }: {
   file: Attachment;
   before: boolean;
-  onDragOverCard: () => void;
+  dragApi: CardDragApi;
   onOpen: (id: string) => void;
   onEdit: (file: Attachment) => void;
   onDelete: (id: string) => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [dragging, setDragging] = useState(false);
   const { can } = usePermissions();
   const canEdit = can("file.edit");
   const canDelete = can("file.delete");
@@ -995,19 +991,30 @@ function FileCard({
   // 外部リンクは setTimeout 経由の window.open がポップアップブロックされるため、
   // クリックと同じ処理の中で開く。テキスト選択中のガードはそのまま効く。
   const openCard = useCardOpen(open, !file.url);
+  // HTML の draggable は使わない (カードの中の文字を選択できなくなる)。
+  const drag = useCardDrag({
+    enabled: canEdit,
+    payload: { kind: "file", id: file.id },
+    onMove: dragApi.move,
+    onDrop: dragApi.drop,
+    onCancel: dragApi.cancel,
+  });
 
   return (
     <Card
       {...openCard}
-      onDragOver={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onDragOverCard();
+      // data-drop-file: この行の手前に落とす、と Board が判断するための目印。
+      data-drop-file={file.id}
+      // openCard の判定 (動いた量・ダブルクリック) とドラッグの両方を動かす。
+      onPointerDown={(event) => {
+        openCard.onPointerDown(event);
+        drag.onPointerDown(event);
       }}
+      onClickCapture={drag.onClickCapture}
       sx={{
         p: 1.25,
-        cursor: "pointer",
-        opacity: dragging ? 0.4 : 1,
+        cursor: canEdit ? "grab" : "pointer",
+        opacity: drag.dragging ? 0.4 : 1,
         transition: "background-color 120ms, opacity 120ms, outline-color 120ms",
         outline: before ? "2px solid" : "none",
         outlineColor: "primary.main",
@@ -1042,17 +1049,6 @@ function FileCard({
             </Box>
           )}
         </Box>
-        {canEdit && (
-          <DragHandle
-            label="ドラッグで移動"
-            onDragStart={(event) => {
-              setDragging(true);
-              event.dataTransfer.setData("text/file-id", file.id);
-              event.dataTransfer.effectAllowed = "move";
-            }}
-            onDragEnd={() => setDragging(false)}
-          />
-        )}
         {isLink && (canEdit || canDelete) && (
           <IconButton
             size="small"
@@ -1397,6 +1393,7 @@ function TaskCard({
   assigneeText,
   mine,
   revealDelay = 0,
+  dragApi,
   onMove,
   onOpen,
   onEdit,
@@ -1406,27 +1403,41 @@ function TaskCard({
   assigneeText: string;
   mine?: boolean;
   revealDelay?: number;
+  dragApi: CardDragApi;
   onMove: (id: string, status: TaskStatus) => void;
   onOpen: (task: Task) => void;
   onEdit: (task: Task) => void;
   onDelete: (id: string) => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [dragging, setDragging] = useState(false);
   const { can } = usePermissions();
   const canEdit = can("task.edit");
   const canDelete = can("task.delete");
   const overdue = isOverdue(task.dueDate) && task.status !== "done";
   const openCard = useCardOpen(() => onOpen(task));
+  // HTML の draggable は使わない (カードの中の文字を選択できなくなる)。
+  const drag = useCardDrag({
+    enabled: canEdit,
+    payload: { kind: "task", id: task.id },
+    onMove: dragApi.move,
+    onDrop: dragApi.drop,
+    onCancel: dragApi.cancel,
+  });
 
   return (
     <Card
       title="クリックで詳細"
       {...openCard}
+      // openCard の判定 (動いた量・ダブルクリック) とドラッグの両方を動かす。
+      onPointerDown={(event) => {
+        openCard.onPointerDown(event);
+        drag.onPointerDown(event);
+      }}
+      onClickCapture={drag.onClickCapture}
       sx={{
         p: 1.25,
-        cursor: "pointer",
-        opacity: dragging ? 0.4 : 1,
+        cursor: canEdit ? "grab" : "pointer",
+        opacity: drag.dragging ? 0.4 : 1,
         transition: "background-color 120ms, opacity 120ms",
         animation: `ocFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) ${revealDelay}ms backwards`,
         "&:hover": { bgcolor: "action.hover" },
@@ -1529,17 +1540,6 @@ function TaskCard({
             </Box>
           )}
         </Box>
-        {canEdit && (
-          <DragHandle
-            label="ドラッグで移動"
-            onDragStart={(event) => {
-              setDragging(true);
-              event.dataTransfer.setData("text/task-id", task.id);
-              event.dataTransfer.effectAllowed = "move";
-            }}
-            onDragEnd={() => setDragging(false)}
-          />
-        )}
         {(canEdit || canDelete) && (
           <IconButton
             size="small"

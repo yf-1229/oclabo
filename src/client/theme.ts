@@ -95,9 +95,21 @@ export const theme = createTheme({
         html: { WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale" },
         body: {
           backgroundColor: "var(--mui-palette-background-default, #f5f5f5)",
-          // どの画面でもテキスト選択・コピーが必ずできるようにする。
-          userSelect: "text",
           WebkitTouchCallout: "default",
+        },
+        // どの画面でもテキスト選択・コピーが必ずできるようにする。MUI はボタン・タブ・
+        // チップに user-select: none を当て、ブラウザも draggable な要素の選択を禁じる。
+        // コンポーネント側の指定より強い形で text に戻す。
+        "*, *::before, *::after": {
+          userSelect: "text !important",
+          WebkitUserSelect: "text !important",
+        },
+        // カードをドラッグしている間だけ選択を止める (useCardDrag が付けるクラス)。
+        // ここを止めないと、持ち上げた後もポインタの下の文字が選ばれ続ける。
+        "body.oc-card-dragging, body.oc-card-dragging *": {
+          userSelect: "none !important",
+          WebkitUserSelect: "none !important",
+          cursor: "grabbing",
         },
         "::selection": { backgroundColor: "rgba(10, 10, 10, 0.12)" },
         // タッチ端末では操作対象を 44px 以上に拡げる (WCAG 2.5.5)。
