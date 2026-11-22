@@ -483,9 +483,28 @@ export const templatePatch = z
 
 // --- 自動化 ---
 
+export const automationConditions = z
+  .object({
+    label: z.string().trim().min(1).max(TEXT_LIMITS.label).optional(),
+    assigneeId: z.string().trim().min(1).max(100).optional(),
+    priority: z.enum(PRIORITIES).optional(),
+  })
+  .strict();
+
 export const automationTrigger = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("task.created") }).strict(),
-  z.object({ type: z.literal("task.status_changed"), to: z.enum(TASK_STATUSES) }).strict(),
+  z
+    .object({
+      type: z.literal("task.created"),
+      conditions: automationConditions.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("task.status_changed"),
+      to: z.enum(TASK_STATUSES),
+      conditions: automationConditions.optional(),
+    })
+    .strict(),
 ]);
 
 export const automationAction = z.discriminatedUnion("type", [
@@ -513,6 +532,14 @@ export const automationPatch = z
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "no fields to update" });
+
+/** グループ内のルール並べ替え。ids の順に position を振り直す。 */
+export const automationOrderInput = z
+  .object({
+    groupId: z.string().trim().min(1).max(100),
+    ids: z.array(z.string().trim().min(1).max(100)).min(1).max(100),
+  })
+  .strict();
 
 // --- 保存ビュー ---
 

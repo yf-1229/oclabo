@@ -22,9 +22,17 @@ import {
   templatePermission,
   type TaskTemplatePayload,
 } from "../src/shared/templates";
-import { matchesTrigger, parseActions, parseTrigger } from "../src/worker/automation";
+import {
+  matchesConditions,
+  matchesTrigger,
+  parseActions,
+  parseTrigger,
+  planAutomationActions,
+} from "../src/worker/automation";
+import type { AutomationRule } from "../src/shared/automation";
 import {
   automationInput,
+  automationOrderInput,
   meSettingsInput,
   savedViewInput,
   taskInput,
@@ -255,6 +263,91 @@ describe("automation parsing", () => {
       matchesTrigger({ type: "task.status_changed", to: "done" }, { type: "task.status_changed", to: "doing" }),
     ).toBe(false);
   });
+
+  it("conditions を trigger_config から読み、空なら条件なし", () => {
+    expect(
+      parseTrigger("task.created", '{"conditions":{"label":"重要","priority":"high"}}'),
+    ).toEqual({ type: "task.created", conditions: { label: "重要", priority: "high" } });
+    expect(
+      parseTrigger("task.status_changed", '{"to":"done","conditions":{"assigneeId":"u1"}}'),
+    ).toEqual({ type: "task.status_changed", to: "done", conditions: { assigneeId: "u1" } });
+    expect(parseTrigger("task.created", '{"conditions":{}}')).toEqual({ type: "task.created" });
+    expect(parseTrigger("task.created", "broken")).toEqual({ type: "task.created" });
+  });
+});
+
+function automationRule(
+  input: Pick<AutomationRule, "id"> & Partial<AutomationRule>,
+): AutomationRule {
+  return {
+    groupId: "g1",
+    name: input.id,
+    enabled: true,
+    trigger: { type: "task.created" },
+    actions: [],
+    position: 0,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    ...input,
+  };
+}
+
+describe("automation conditions", () => {
+  const state = { priority: "medium" as const, labels: ["bug"], assigneeIds: ["u1"] };
+
+  it("条件なしは常に一致し、指定した条件は AND で絞る", () => {
+    expect(matchesConditions(undefined, state)).toBe(true);
+    expect(matchesConditions({}, state)).toBe(true);
+    expect(matchesConditions({ label: "bug" }, state)).toBe(true);
+    expect(matchesConditions({ label: "feature" }, state)).toBe(false);
+    expect(matchesConditions({ assigneeId: "u1" }, state)).toBe(true);
+    expect(matchesConditions({ assigneeId: "u2" }, state)).toBe(false);
+    expect(matchesConditions({ priority: "medium" }, state)).toBe(true);
+    expect(matchesConditions({ priority: "high" }, state)).toBe(false);
+    expect(matchesConditions({ label: "bug", assigneeId: "u1", priority: "medium" }, state)).toBe(true);
+    expect(matchesConditions({ label: "bug", assigneeId: "u2" }, state)).toBe(false);
+  });
+
+  it("条件不一致のルールは適用しない (既存ルールは常に一致)", () => {
+    const plan = planAutomationActions(
+      [
+        automationRule({ id: "always" }),
+        automationRule({ id: "high", trigger: { type: "task.created", conditions: { priority: "high" } } }),
+        automationRule({ id: "bug", trigger: { type: "task.created", conditions: { label: "bug" } } }),
+      ],
+      { type: "task.created" },
+      state,
+    );
+    expect(plan.rules.map((rule) => rule.id)).toEqual(["always", "bug"]);
+  });
+
+  it("position 昇順に評価し、同一フィールドは後勝ち", () => {
+    const plan = planAutomationActions(
+      [
+        automationRule({
+          id: "last",
+          position: 2,
+          actions: [{ type: "set_priority", value: "high" }],
+        }),
+        automationRule({
+          id: "first",
+          position: 0,
+          actions: [{ type: "set_priority", value: "low" }],
+        }),
+        automationRule({
+          id: "middle",
+          position: 1,
+          actions: [{ type: "add_label", value: "自動" }],
+        }),
+      ],
+      { type: "task.created" },
+      state,
+    );
+    expect(plan.rules.map((rule) => rule.id)).toEqual(["first", "middle", "last"]);
+    expect(plan.priority).toBe("high");
+    expect(plan.labels).toEqual(["bug", "自動"]);
+    expect(plan.changed).toBe(true);
+  });
 });
 
 describe("new validation schemas", () => {
@@ -294,6 +387,36 @@ describe("new validation schemas", () => {
       automationInput.safeParse({ ...base, actions: [{ type: "set_priority", value: "high" }] }).success,
     ).toBe(true);
     expect(automationInput.safeParse({ ...base, actions: [] }).success).toBe(false);
+    expect(
+      automationInput.safeParse({
+        ...base,
+        trigger: {
+          type: "task.status_changed",
+          to: "done",
+          conditions: { label: "重要", assigneeId: "u1", priority: "high" },
+        },
+        actions: [{ type: "set_priority", value: "high" }],
+      }).success,
+    ).toBe(true);
+    expect(
+      automationInput.safeParse({
+        ...base,
+        trigger: { type: "task.created", conditions: { priority: "urgent" } },
+        actions: [{ type: "set_priority", value: "high" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      automationInput.safeParse({
+        ...base,
+        trigger: { type: "task.created", conditions: { unknown: "x" } },
+        actions: [{ type: "set_priority", value: "high" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("automationOrderInput は ids の配列を要求する", () => {
+    expect(automationOrderInput.safeParse({ groupId: "g1", ids: ["a", "b"] }).success).toBe(true);
+    expect(automationOrderInput.safeParse({ groupId: "g1", ids: [] }).success).toBe(false);
   });
 
   it("savedViewInput はフィルタの既定値を埋める", () => {

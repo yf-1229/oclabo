@@ -31,6 +31,7 @@ const entityLabels: Record<string, string> = {
   apiToken: "APIトークン",
   comment: "コメント",
   checklist: "チェックリスト",
+  automation: "自動化",
 };
 
 const rollbackable = new Set<string>(AUDIT_ENTITY_TYPES.filter((type) => type !== "user"));
@@ -42,12 +43,15 @@ const actionLabels: Record<string, string> = {
   rollback: "ロールバック",
   reaction_add: "リアクション",
   reaction_remove: "リアクション解除",
+  apply: "適用",
+  reorder: "並べ替え",
 };
 
 function summary(log: HistoryLog) {
   const row = (log.after ?? log.before) as Record<string, unknown> | null;
   if (!row) return log.entityId;
-  const title = row.title ?? row.filename ?? row.text ?? row.body ?? row.name ?? row.status;
+  const title =
+    row.title ?? row.filename ?? row.text ?? row.body ?? row.name ?? row.ruleName ?? row.status;
   return typeof title === "string" ? title : log.entityId;
 }
 

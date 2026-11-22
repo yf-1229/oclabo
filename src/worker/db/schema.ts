@@ -579,6 +579,8 @@ export const automationRules = sqliteTable(
     }).notNull(),
     triggerConfig: text("trigger_config").notNull().default("{}"),
     actions: text("actions").notNull().default("[]"),
+    /** 同一グループ内の評価順 (昇順)。同一フィールドへの複数アクションは後勝ち。 */
+    position: integer("position").notNull().default(0),
     createdBy: text("created_by")
       .notNull()
       .references(() => user.id),

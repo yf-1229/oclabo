@@ -1,5 +1,10 @@
-import { and, eq, isNull } from "drizzle-orm";
-import type { AutomationAction, AutomationRule, AutomationTrigger } from "../shared/automation";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import type {
+  AutomationAction,
+  AutomationConditions,
+  AutomationRule,
+  AutomationTrigger,
+} from "../shared/automation";
 import { PRIORITIES, TASK_STATUSES, type Priority, type TaskStatus } from "../shared/tasks";
 import { recordAudit } from "./audit";
 import { getDb } from "./db/client";
@@ -12,19 +17,38 @@ type Db = ReturnType<typeof getDb>;
 type RuleRow = typeof automationRules.$inferSelect;
 type TaskRow = typeof tasks.$inferSelect;
 
-export function parseTrigger(type: string, configJson: string): AutomationTrigger {
-  if (type === "task.status_changed") {
-    try {
-      const config = JSON.parse(configJson) as { to?: string };
-      if (config.to && TASK_STATUSES.includes(config.to as TaskStatus)) {
-        return { type: "task.status_changed", to: config.to as TaskStatus };
-      }
-    } catch {
-      // fall through
-    }
-    return { type: "task.status_changed", to: "doing" };
+function parseConditions(value: unknown): AutomationConditions | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const config = value as Record<string, unknown>;
+  const conditions: AutomationConditions = {};
+  if (typeof config.label === "string" && config.label.trim()) {
+    conditions.label = config.label.trim();
   }
-  return { type: "task.created" };
+  if (typeof config.assigneeId === "string" && config.assigneeId.trim()) {
+    conditions.assigneeId = config.assigneeId.trim();
+  }
+  if (PRIORITIES.includes(config.priority as Priority)) {
+    conditions.priority = config.priority as Priority;
+  }
+  return Object.keys(conditions).length > 0 ? conditions : undefined;
+}
+
+export function parseTrigger(type: string, configJson: string): AutomationTrigger {
+  let config: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(configJson);
+    if (parsed && typeof parsed === "object") config = parsed as Record<string, unknown>;
+  } catch {
+    // fall through
+  }
+  const conditions = parseConditions(config.conditions);
+  if (type === "task.status_changed") {
+    const to = TASK_STATUSES.includes(config.to as TaskStatus)
+      ? (config.to as TaskStatus)
+      : "doing";
+    return { type: "task.status_changed", to, ...(conditions ? { conditions } : {}) };
+  }
+  return { type: "task.created", ...(conditions ? { conditions } : {}) };
 }
 
 export function parseActions(value: string): AutomationAction[] {
@@ -66,6 +90,7 @@ export function toAutomationRule(row: RuleRow): AutomationRule {
     enabled: row.enabled,
     trigger: parseTrigger(row.triggerType, row.triggerConfig),
     actions: parseActions(row.actions),
+    position: row.position,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -86,6 +111,81 @@ function parseLabels(value: string): string[] {
   } catch {
     return [];
   }
+}
+
+export type AutomationTaskState = {
+  priority: Priority;
+  labels: string[];
+  assigneeIds: string[];
+};
+
+export type AutomationPlan = {
+  /** 一致したルール (position 昇順)。 */
+  rules: AutomationRule[];
+  priority: Priority;
+  labels: string[];
+  assigneeIds: string[];
+  addedAssignees: string[];
+  changed: boolean;
+};
+
+/** 条件は複数指定で AND。未指定は常に一致 (既存ルールの上位互換)。 */
+export function matchesConditions(
+  conditions: AutomationConditions | undefined,
+  task: AutomationTaskState,
+): boolean {
+  if (!conditions) return true;
+  if (conditions.priority && task.priority !== conditions.priority) return false;
+  if (conditions.label && !task.labels.includes(conditions.label)) return false;
+  if (conditions.assigneeId && !task.assigneeIds.includes(conditions.assigneeId)) return false;
+  return true;
+}
+
+/**
+ * 一致したルールを position 昇順に適用する。同一フィールドへの複数アクションは
+ * 後勝ち (set_priority)、ラベル・担当は加算。
+ */
+export function planAutomationActions(
+  candidates: AutomationRule[],
+  event: AutomationTrigger,
+  state: AutomationTaskState,
+): AutomationPlan {
+  const rules = candidates
+    .filter(
+      (rule) =>
+        matchesTrigger(rule.trigger, event) && matchesConditions(rule.trigger.conditions, state),
+    )
+    .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+
+  let priority = state.priority;
+  const labels = [...state.labels];
+  const assigneeIds = new Set(state.assigneeIds);
+  const addedAssignees: string[] = [];
+
+  for (const rule of rules) {
+    for (const action of rule.actions) {
+      if (action.type === "set_priority") {
+        priority = action.value;
+      } else if (action.type === "add_label") {
+        if (!labels.includes(action.value)) labels.push(action.value);
+      } else if (!assigneeIds.has(action.userId)) {
+        assigneeIds.add(action.userId);
+        addedAssignees.push(action.userId);
+      }
+    }
+  }
+
+  return {
+    rules,
+    priority,
+    labels,
+    assigneeIds: [...assigneeIds],
+    addedAssignees,
+    changed:
+      priority !== state.priority ||
+      labels.length !== state.labels.length ||
+      addedAssignees.length > 0,
+  };
 }
 
 export type AutomationApplyResult = {
@@ -122,81 +222,56 @@ export async function applyTaskAutomations(
         eq(automationRules.enabled, true),
         isNull(automationRules.deletedAt),
       ),
-    );
-  const matching = rows
-    .map(toAutomationRule)
-    .filter((rule) => matchesTrigger(rule.trigger, event));
-  if (matching.length === 0) {
-    const assignees = await db
-      .select({ userId: taskAssignees.userId })
-      .from(taskAssignees)
-      .where(eq(taskAssignees.taskId, taskId));
-    return { changed: false, task, assigneeIds: assignees.map((row) => row.userId) };
+    )
+    .orderBy(asc(automationRules.position), asc(automationRules.createdAt));
+  const assigneeRows = await db
+    .select({ userId: taskAssignees.userId })
+    .from(taskAssignees)
+    .where(eq(taskAssignees.taskId, taskId));
+  const plan = planAutomationActions(rows.map(toAutomationRule), event, {
+    priority: task.priority,
+    labels: parseLabels(task.labels),
+    assigneeIds: assigneeRows.map((row) => row.userId),
+  });
+  if (plan.rules.length === 0) {
+    return { changed: false, task, assigneeIds: plan.assigneeIds };
   }
 
-  let priority = task.priority;
-  const labels = parseLabels(task.labels);
-  const assignees = new Set(
-    (
-      await db
-        .select({ userId: taskAssignees.userId })
-        .from(taskAssignees)
-        .where(eq(taskAssignees.taskId, taskId))
-    ).map((row) => row.userId),
-  );
-  const addedAssignees: string[] = [];
-  let changed = false;
-
-  for (const rule of matching) {
-    for (const action of rule.actions) {
-      if (action.type === "set_priority") {
-        if (priority !== action.value) {
-          priority = action.value;
-          changed = true;
-        }
-      } else if (action.type === "add_label") {
-        if (!labels.includes(action.value)) {
-          labels.push(action.value);
-          changed = true;
-        }
-      } else {
-        if (!assignees.has(action.userId)) {
-          assignees.add(action.userId);
-          addedAssignees.push(action.userId);
-          changed = true;
-        }
-      }
-    }
+  for (const rule of plan.rules) {
     await recordAudit(db, actorId, "apply", "automation", rule.id, null, {
       taskId,
       trigger: event,
+      ruleId: rule.id,
+      ruleName: rule.name,
+      position: rule.position,
+      conditions: rule.trigger.conditions ?? null,
       actions: rule.actions,
     });
   }
 
-  if (changed) {
+  if (plan.changed) {
     await db
       .update(tasks)
       .set({
-        priority,
-        labels: JSON.stringify(labels),
+        priority: plan.priority,
+        labels: JSON.stringify(plan.labels),
         updatedAt: new Date(),
       })
       .where(eq(tasks.id, taskId));
   }
 
-  if (addedAssignees.length > 0) {
+  if (plan.addedAssignees.length > 0) {
     await db
       .insert(taskAssignees)
-      .values(addedAssignees.map((userId) => ({ taskId, userId })))
+      .values(plan.addedAssignees.map((userId) => ({ taskId, userId })))
       .onConflictDoNothing();
   }
 
   const [updated] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
-  if (changed) {
+  if (plan.changed) {
     await broadcast(env, { entity: "task", id: taskId, action: "update" });
     try {
-      for (const userId of addedAssignees) {
+      for (const userId of plan.addedAssignees) {
         if (userId === actorId) continue;
         await notify(db, env, userId, "task_assigned", {
           taskId,
@@ -211,8 +286,8 @@ export async function applyTaskAutomations(
   }
 
   return {
-    changed,
+    changed: plan.changed,
     task: updated ?? task,
-    assigneeIds: [...assignees],
+    assigneeIds: plan.assigneeIds,
   };
 }
