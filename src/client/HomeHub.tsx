@@ -293,6 +293,39 @@ function HomeDashboard({
         ))}
       </Box>
 
+      <Box
+        component="button"
+        type="button"
+        onClick={() => navigate("/docs")}
+        sx={{
+          all: "unset",
+          display: "flex",
+          alignItems: "center",
+          gap: 1.5,
+          width: "100%",
+          boxSizing: "border-box",
+          px: 2,
+          py: 1.75,
+          mb: 4,
+          border: "1px solid",
+          borderColor: "divider",
+          bgcolor: "background.paper",
+          cursor: "pointer",
+          "&:hover": { bgcolor: "action.hover" },
+          "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+        }}
+      >
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+          <Typography sx={{ fontSize: 14.5, fontWeight: 700 }}>
+            使い方 — 最新機能ガイド
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            カレンダー、繰り返し、テンプレート、自動化、保存ビュー、ダイジェスト、横断検索
+          </Typography>
+        </Box>
+        <ChevronRightIcon fontSize="small" sx={{ color: "text.secondary" }} />
+      </Box>
+
       <SectionHeader
         title="グループ"
         count={groupsLoading ? "—" : `${groups.length} 件`}

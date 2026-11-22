@@ -9,12 +9,14 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  MenuItem,
   Stack,
   Switch,
   TextField,
   Typography,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import { DIGEST_FREQUENCIES, DIGEST_LABELS, type DigestFrequency } from "../shared/digest";
 import type { SessionUser } from "../shared/tasks";
 import { api } from "./api";
 import { authClient } from "./auth-client";
@@ -38,6 +40,8 @@ export function PersonalSettingsPage({
 }) {
   const [name, setName] = useState(user.name);
   const [aiEnabled, setAiEnabled] = useState(user.aiEnabled ?? true);
+  const [digestFrequency, setDigestFrequency] = useState<DigestFrequency>(user.digestFrequency ?? "off");
+  const [digestBusy, setDigestBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Google 連携のコールバック (?google=...) で戻ってきたときの通知
@@ -73,7 +77,11 @@ export function PersonalSettingsPage({
     setNotice(null);
   }
 
-  async function patchMe(body: { aiEnabled?: boolean; name?: string }) {
+  async function patchMe(body: {
+    aiEnabled?: boolean;
+    name?: string;
+    digestFrequency?: DigestFrequency;
+  }) {
     setBusy(true);
     resetFeedback();
     try {
@@ -82,6 +90,7 @@ export function PersonalSettingsPage({
         body: JSON.stringify(body),
       });
       setAiEnabled(data.user.aiEnabled ?? true);
+      setDigestFrequency(data.user.digestFrequency ?? "off");
       onUserChanged(data.user);
       setNotice("保存しました");
     } catch (err) {
@@ -98,6 +107,23 @@ export function PersonalSettingsPage({
 
   async function saveName() {
     await patchMe({ name });
+  }
+
+  async function sendTestDigest() {
+    setDigestBusy(true);
+    resetFeedback();
+    try {
+      const data = await api<{ logged: boolean }>("/digest/test", { method: "POST" });
+      setNotice(
+        data.logged
+          ? "テスト送信しました (RESEND_API_KEY 未設定のため開発ログに出力)"
+          : "テスト送信しました",
+      );
+    } catch (err) {
+      setError(describeError(err, "メールを送信できませんでした"));
+    } finally {
+      setDigestBusy(false);
+    }
   }
 
   /** メールアドレス変更の反映。セッション cookie は better-auth が更新済み。 */
@@ -215,6 +241,41 @@ export function PersonalSettingsPage({
               </Stack>
             }
           />
+        </Card>
+
+        <Card sx={{ p: 2 }}>
+          <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>メールダイジェスト</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            期限が近いタスク、7日以内のイベント (出欠未回答)、新しい決定事項をまとめてメールします。
+          </Typography>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
+            <TextField
+              select
+              size="small"
+              label="配信頻度"
+              value={digestFrequency}
+              disabled={busy}
+              onChange={(event) => {
+                const next = event.target.value as DigestFrequency;
+                setDigestFrequency(next);
+                void patchMe({ digestFrequency: next });
+              }}
+              sx={{ minWidth: 200 }}
+            >
+              {DIGEST_FREQUENCIES.map((frequency) => (
+                <MenuItem key={frequency} value={frequency}>
+                  {DIGEST_LABELS[frequency]}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Button
+              variant="outlined"
+              disabled={digestBusy || digestFrequency === "off"}
+              onClick={() => void sendTestDigest()}
+            >
+              テスト送信
+            </Button>
+          </Stack>
         </Card>
 
         <Card sx={{ p: 2, borderColor: "error.main" }}>

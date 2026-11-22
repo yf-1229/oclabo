@@ -14,6 +14,7 @@ import LinkOutlinedIcon from "@mui/icons-material/LinkOutlined";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import PersonOutlinedIcon from "@mui/icons-material/PersonOutlined";
+import RepeatIcon from "@mui/icons-material/Repeat";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import TableChartOutlinedIcon from "@mui/icons-material/TableChartOutlined";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
@@ -27,6 +28,7 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
+  DialogTitle,
   Divider,
   FormControlLabel,
   FormGroup,
@@ -47,16 +49,20 @@ import {
   ASSIGNEE_SELECTOR_LABELS,
   PRIORITIES,
   PRIORITY_LABELS,
+  RECURRENCE_LABELS,
+  RECURRENCE_RULES,
   TASK_STATUSES,
   TASK_STATUS_LABELS,
   compareDuePriority,
   type AssigneeSelector,
   type Priority,
+  type RecurrenceRule,
   type Task,
   type TaskChecklistItem,
   type TaskStatus,
 } from "../shared/tasks";
-import { formatDueWithWeekday, isOverdue, toDateTimeInput } from "../shared/time";
+import { EMPTY_BOARD_FILTER, filterTasks, isFilterActive, type BoardFilter, type SavedView } from "../shared/views";
+import { formatDueWithWeekday, isOverdue, nowJst, toDateTimeInput } from "../shared/time";
 import { api, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { CommentThread } from "./Comments";
@@ -68,6 +74,8 @@ import { PageHeader } from "./PageHeader";
 import { boxedInput as sharedBoxedInput, PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
 import { useConfirm } from "./confirm";
+import { TemplateBar } from "./Templates";
+import type { TaskTemplatePayload } from "../shared/templates";
 
 const priorityColor: Record<Priority, string> = {
   high: "#B3453A",
@@ -143,6 +151,10 @@ export function Board({
   const [surveyLoading, setSurveyLoading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState(() => window.location.search);
+  const [filter, setFilter] = useState<BoardFilter>(EMPTY_BOARD_FILTER);
+  const [views, setViews] = useState<SavedView[]>([]);
+  const [saveViewOpen, setSaveViewOpen] = useState(false);
+  const [viewName, setViewName] = useState("");
   const { can } = usePermissions();
 
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
@@ -179,6 +191,50 @@ export function Board({
   useEffect(() => {
     void load();
   }, [load, version]);
+
+  // 保存ビューは個人用。グループが無いボード (ホーム) では使わない。
+  useEffect(() => {
+    if (!groupId) {
+      setViews([]);
+      return;
+    }
+    let cancelled = false;
+    api<{ views: SavedView[] }>(`/views?groupId=${encodeURIComponent(groupId)}`)
+      .then((data) => {
+        if (!cancelled) setViews(data.views);
+      })
+      .catch(() => {
+        if (!cancelled) setViews([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [groupId]);
+
+  async function saveCurrentView() {
+    if (!groupId || !viewName.trim()) return;
+    try {
+      await api("/views", {
+        method: "POST",
+        body: JSON.stringify({ groupId, name: viewName.trim(), config: filter }),
+      });
+      setSaveViewOpen(false);
+      setViewName("");
+      const data = await api<{ views: SavedView[] }>(`/views?groupId=${encodeURIComponent(groupId)}`);
+      setViews(data.views);
+    } catch {
+      setError("ビューを保存できませんでした");
+    }
+  }
+
+  async function deleteView(view: SavedView) {
+    try {
+      await api(`/views/${view.id}`, { method: "DELETE" });
+      setViews((current) => current.filter((item) => item.id !== view.id));
+    } catch {
+      setError("ビューを削除できませんでした");
+    }
+  }
 
   // 通知から /groups/:id?task=:taskId で来たとき、そのタスクの詳細を開く。
   useEffect(() => {
@@ -461,6 +517,110 @@ export function Board({
           {error}
         </Alert>
       )}
+
+      <Box sx={{ mb: 2 }}>
+        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1, alignItems: "center" }}>
+          <TextField
+            size="small"
+            placeholder="検索"
+            value={filter.text}
+            onChange={(event) => setFilter({ ...filter, text: event.target.value })}
+            sx={{ width: 160 }}
+            slotProps={{ htmlInput: { "aria-label": "タスクを検索" } }}
+          />
+          <TextField
+            select
+            size="small"
+            label="担当"
+            value={filter.assigneeId}
+            onChange={(event) => setFilter({ ...filter, assigneeId: event.target.value })}
+            sx={{ minWidth: 130 }}
+          >
+            <MenuItem value="">全員</MenuItem>
+            {members.map((member) => (
+              <MenuItem key={member.id} value={member.id}>
+                {member.name}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            size="small"
+            label="優先度"
+            value={filter.priority}
+            onChange={(event) =>
+              setFilter({ ...filter, priority: event.target.value as Priority | "all" })
+            }
+            sx={{ minWidth: 110 }}
+          >
+            <MenuItem value="all">すべて</MenuItem>
+            {PRIORITIES.map((value) => (
+              <MenuItem key={value} value={value}>
+                {PRIORITY_LABELS[value]}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            size="small"
+            placeholder="ラベル"
+            value={filter.label}
+            onChange={(event) => setFilter({ ...filter, label: event.target.value })}
+            sx={{ width: 120 }}
+            slotProps={{ htmlInput: { "aria-label": "ラベルで絞り込む" } }}
+          />
+          <FormControlLabel
+            control={
+              <Checkbox
+                size="small"
+                checked={filter.overdueOnly}
+                onChange={(event) => setFilter({ ...filter, overdueOnly: event.target.checked })}
+              />
+            }
+            label="期限切れのみ"
+          />
+          {isFilterActive(filter) && (
+            <Button size="small" onClick={() => setFilter(EMPTY_BOARD_FILTER)}>
+              クリア
+            </Button>
+          )}
+          {groupId && (
+            <Button
+              size="small"
+              startIcon={<SaveOutlinedIcon />}
+              onClick={() => setSaveViewOpen(true)}
+              disabled={!isFilterActive(filter)}
+            >
+              ビュー保存
+            </Button>
+          )}
+        </Stack>
+        {groupId && (
+          <Stack
+            direction="row"
+            spacing={0.75}
+            sx={{ mt: 1, flexWrap: "wrap", rowGap: 0.75, alignItems: "center" }}
+          >
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+              保存ビュー
+            </Typography>
+            {views.map((view) => (
+              <Chip
+                key={view.id}
+                size="small"
+                label={view.name}
+                onClick={() => setFilter(view.config)}
+                onDelete={() => void deleteView(view)}
+              />
+            ))}
+            {views.length === 0 && (
+              <Typography variant="caption" color="text.secondary">
+                絞り込んで保存できます
+              </Typography>
+            )}
+          </Stack>
+        )}
+      </Box>
+
       {loading ? (
         <Typography color="text.secondary">読み込み中...</Typography>
       ) : (
@@ -479,7 +639,7 @@ export function Board({
             <Column
               key={status}
               status={status}
-              tasks={tasks.filter((task) => task.status === status)}
+              tasks={filterTasks(tasks, filter).filter((task) => task.status === status)}
               currentUserId={currentUserId}
               files={files.filter((file) => file.status === status)}
               names={names}
@@ -519,6 +679,32 @@ export function Board({
           await load();
         }}
       />
+
+      <Dialog open={saveViewOpen} onClose={() => setSaveViewOpen(false)} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 600 }}>ビューを保存</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            label="ビュー名"
+            value={viewName}
+            onChange={(event) => setViewName(event.target.value)}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setSaveViewOpen(false)} sx={{ color: "text.secondary" }}>
+            キャンセル
+          </Button>
+          <Button
+            variant="contained"
+            disabled={!viewName.trim()}
+            onClick={() => void saveCurrentView()}
+          >
+            保存
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <LinkDialog
         state={linkDialog}
@@ -1277,6 +1463,14 @@ function TaskCard({
                 {PRIORITY_LABELS[task.priority]}
               </Typography>
             </Box>
+            {task.recurrence !== "none" && (
+              <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+                <RepeatIcon sx={{ fontSize: 14, color: "text.secondary" }} />
+                <Typography variant="caption" color="text.secondary">
+                  {RECURRENCE_LABELS[task.recurrence]}
+                </Typography>
+              </Box>
+            )}
           </Stack>
           {(task.checklist?.total ?? 0) > 0 && (
             <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, mt: 0.75 }}>
@@ -1626,6 +1820,15 @@ function TaskDetailDialog({
             {task?.dueDate && (
               <Chip size="small" icon={<CalendarTodayIcon />} label={formatDueWithWeekday(task.dueDate)} />
             )}
+            {task && task.recurrence !== "none" && (
+              <Chip
+                size="small"
+                icon={<RepeatIcon />}
+                label={`${RECURRENCE_LABELS[task.recurrence]}${
+                  task.recurrenceUntil ? ` (${task.recurrenceUntil.slice(0, 10).replaceAll("-", "/")} まで)` : ""
+                }`}
+              />
+            )}
             <Chip
               size="small"
               icon={<PersonOutlinedIcon />}
@@ -1691,6 +1894,8 @@ function TaskDialog({
   const [loadingCandidates, setLoadingCandidates] = useState(true);
   const [fallbackCandidates, setFallbackCandidates] = useState(false);
   const [labels, setLabels] = useState<string[]>([]);
+  const [recurrence, setRecurrence] = useState<RecurrenceRule>("none");
+  const [recurrenceUntil, setRecurrenceUntil] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1705,6 +1910,8 @@ function TaskDialog({
     setAssigneeIds(task?.assigneeIds ?? []);
     setAssigneeSelectors(task?.assigneeSelectors ?? []);
     setLabels(task?.labels ?? []);
+    setRecurrence(task?.recurrence ?? "none");
+    setRecurrenceUntil(task?.recurrenceUntil ?? "");
     setError(null);
   }, [state]);
 
@@ -1768,6 +1975,8 @@ function TaskDialog({
       assigneeIds,
       assigneeSelectors,
       labels,
+      recurrence,
+      recurrenceUntil: recurrence === "none" ? null : recurrenceUntil || null,
       ...(state.mode === "create" ? { groupId } : {}),
     });
     try {
@@ -1809,6 +2018,33 @@ function TaskDialog({
         <DialogContent sx={{ px: 2.5, pt: 1 }}>
           <Stack spacing={1.5}>
             {error && <Alert severity="error">{error}</Alert>}
+            <TemplateBar
+              groupId={groupId}
+              kind="task"
+              buildPayload={() =>
+                ({
+                  title,
+                  description: description || null,
+                  priority,
+                  status,
+                  labels,
+                  assigneeIds,
+                  assigneeSelectors,
+                  dueTime: dueDate.includes("T") ? dueDate.slice(11, 16) : null,
+                }) satisfies TaskTemplatePayload
+              }
+              onApply={(payload) => {
+                const task = payload as TaskTemplatePayload;
+                setTitle(task.title);
+                setDescription(task.description ?? "");
+                setPriority(task.priority);
+                setStatus(task.status);
+                setLabels(task.labels);
+                setAssigneeIds(task.assigneeIds);
+                setAssigneeSelectors(task.assigneeSelectors);
+                if (task.dueTime) setDueDate(`${nowJst().slice(0, 10)}T${task.dueTime}`);
+              }}
+            />
             <TextField
               value={title}
               onChange={(event) => setTitle(event.target.value)}
@@ -1909,8 +2145,53 @@ function TaskDialog({
                     </Stack>
                   ),
                 },
+                {
+                  span: 2,
+                  content: (
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <TextField
+                        select
+                        value={recurrence}
+                        onChange={(event) => setRecurrence(event.target.value as RecurrenceRule)}
+                        sx={{ ...boxedInput, flex: 1 }}
+                        slotProps={{
+                          select: {
+                            renderValue: (value) =>
+                              `繰り返し: ${RECURRENCE_LABELS[value as RecurrenceRule]}`,
+                            inputProps: { "aria-label": "繰り返し" },
+                          },
+                          input: {
+                            startAdornment: (
+                              <RepeatIcon sx={{ fontSize: 18, mr: 1, color: "text.secondary" }} />
+                            ),
+                          },
+                        }}
+                      >
+                        {RECURRENCE_RULES.map((value) => (
+                          <MenuItem key={value} value={value}>
+                            {RECURRENCE_LABELS[value]}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                      {recurrence !== "none" && (
+                        <DateTimeField
+                          value={recurrenceUntil}
+                          onChange={setRecurrenceUntil}
+                          label="繰り返し終了"
+                          dateOnly
+                          clearable
+                        />
+                      )}
+                    </Stack>
+                  ),
+                },
               ]}
             />
+            {recurrence !== "none" && (
+              <Typography variant="caption" color="text.secondary">
+                完了にすると、期限を基準に次のタスクを自動で作成します (期限の設定が必要です)。
+              </Typography>
+            )}
 
             <Box>
               <Stack

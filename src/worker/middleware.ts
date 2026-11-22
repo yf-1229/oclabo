@@ -80,6 +80,7 @@ export const requireApiToken = createMiddleware<App>(async (c, next) => {
     status: account.status,
     emailVerified: account.emailVerified,
     aiEnabled: account.aiEnabled,
+    digestFrequency: account.digestFrequency,
   });
   await next();
 });

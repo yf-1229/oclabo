@@ -24,6 +24,9 @@ import { apiTokenRoutes } from "./routes/api-tokens";
 import { extRoutes } from "./routes/ext";
 import { adminRoutes } from "./routes/admin";
 import { calendarRoutes } from "./routes/calendar";
+import { agendaRoutes } from "./routes/agenda";
+import { automationRoutes } from "./routes/automations";
+import { digestRoutes } from "./routes/digest";
 import { commentRoutes } from "./routes/comments";
 import { decisionRoutes } from "./routes/decisions";
 import { eventRoutes } from "./routes/events";
@@ -43,7 +46,10 @@ import { pushRoutes } from "./routes/push";
 import { surveyRoutes } from "./routes/surveys";
 import { tallyRoutes } from "./routes/tally";
 import { taskRoutes } from "./routes/tasks";
-import type { App } from "./types";
+import { templateRoutes } from "./routes/templates";
+import { viewRoutes } from "./routes/views";
+import type { App, Bindings } from "./types";
+import { runDigests } from "./digest";
 import { meDeleteInput, meSettingsInput } from "./validation";
 import { deletedUserEmail, isDeletedUserEmail } from "../shared/domain";
 
@@ -101,12 +107,13 @@ app.get("/api/me/accounts", requireUser, async (c) => {
 app.patch("/api/me", requireUser, async (c) => {
   const parsed = meSettingsInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
-  const { aiEnabled, name } = parsed.data;
+  const { aiEnabled, name, digestFrequency } = parsed.data;
   const [updated] = await getDb(c.env.DB)
     .update(user)
     .set({
       ...(aiEnabled !== undefined ? { aiEnabled } : {}),
       ...(name !== undefined ? { name } : {}),
+      ...(digestFrequency !== undefined ? { digestFrequency } : {}),
       updatedAt: new Date(),
     })
     .where(eq(user.id, c.get("user").id))
@@ -211,6 +218,11 @@ app.get("/api/ws", requireUser, async (c) => {
 });
 
 app.route("/api/tasks", taskRoutes);
+app.route("/api/agenda", agendaRoutes);
+app.route("/api/templates", templateRoutes);
+app.route("/api/automations", automationRoutes);
+app.route("/api/views", viewRoutes);
+app.route("/api/digest", digestRoutes);
 
 // 外部 LLM 操作 API。OpenAPI スキーマは認証なしで配布する (LLM_EXT_ENABLED が無効なら封鎖)。
 app.get("/api/ext/openapi.json", (c) => {
@@ -249,4 +261,10 @@ app.onError((err, c) => {
   return c.json({ error: "internal" }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  /** 毎朝 9 時 (JST) のメールダイジェスト。 */
+  async scheduled(_event: ScheduledController, env: Bindings, ctx: ExecutionContext) {
+    ctx.waitUntil(runDigests(env).then((result) => console.log(JSON.stringify({ event: "digest_run", ...result }))));
+  },
+} satisfies ExportedHandler<Bindings>;

@@ -35,6 +35,8 @@ describe("parseTaskInput", () => {
       assigneeIds: [],
       assigneeSelectors: [],
       labels: [],
+      recurrence: "none",
+      recurrenceUntil: null,
       groupId: "g1",
     });
   });

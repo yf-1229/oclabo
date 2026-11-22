@@ -36,9 +36,11 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 API の確認は `npm run dev` を起動して `curl localhost:5173/api/health`。
 
 ## 現状
-M0〜M7 実装済み。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
+M0〜M8 実装済み。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
 リアルタイム同期、出欠、LINE 履歴・議事録、R2 ファイル、Tally、通知、LLM ラベル候補、
-markdown エクスポート、go-with-me、ロール別 + グループ段階の権限。セキュリティ確認は `SECURITY.md`。
+markdown エクスポート、go-with-me、ロール別 + グループ段階の権限。
+M8 でカレンダー / タイムライン、繰り返しタスク、テンプレート、自動化、保存ビュー、
+メールダイジェスト、アプリ内 `/docs` を追加。セキュリティ確認は `SECURITY.md`。
 
 - `TEAM_ROOM` (DO) と `FILES` (R2) は `wrangler.jsonc` で定義。ローカルでも動く。
 - mutation 後は `recordAudit` + `broadcast` を呼ぶ。新規 entity を追加するときは
@@ -50,4 +52,10 @@ markdown エクスポート、go-with-me、ロール別 + グループ段階の�
   投稿は `comment.create`、他人の削除は `comment.delete`。`@表示名` はサーバーでメンバーに解決する。
 - タスクのチェックリストは `task_checklist_items`。一覧の `Task.checklist` は `{total, done}`。
 - 横断検索は `GET /api/search?q=` と `⌘K` パレット。対象は閲覧できるグループに限る。
+- 繰り返しタスクは `tasks.recurrence` / `recurrence_until`。完了時に `spawnNextOccurrence` が次回を作り、
+  `(recurrence_series_id, due_date)` の一意制約で二重生成を防ぐ。
+- テンプレート (`templates`)・自動化 (`automation_rules`)・保存ビュー (`saved_views`) は
+  `/api/templates`・`/api/automations`・`/api/views`。自動化の適用は `src/worker/automation.ts`。
+- メールダイジェストは `src/worker/digest.ts` と Cron Trigger (`0 0 * * *`)。`/api/digest/test` で確認できる。
+- 機能ガイドは `src/shared/docs.ts` が正。`/docs` はログイン前後どちらからも開ける (公開ナビ + アプリのヘッダー)。
 - 競合調査と優先度は `docs/competitor-analysis.md`。

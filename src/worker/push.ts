@@ -19,6 +19,7 @@ const PUSH_TITLES: Record<string, string> = {
   task_due: "期限が今日です",
   task_due_changed: "期限が変更されました",
   task_overdue: "期限を過ぎています",
+  task_recurred: "繰り返しタスクの次回が追加されました",
   news_posted: "お知らせが投稿されました",
   comment_mention: "メンションされました",
   comment_posted: "コメントが投稿されました",

@@ -2,7 +2,7 @@ import { Box, Button, Container, Stack, Typography } from "@mui/material";
 import { navigate } from "./router";
 
 /** ログアウト状態で表示する上部ナビ。浮いたピルバー。 */
-export function PublicNav({ current }: { current: "overview" | "preview" }) {
+export function PublicNav({ current }: { current: "overview" | "preview" | "docs" }) {
   return (
     <Box
       component="header"
@@ -63,6 +63,16 @@ export function PublicNav({ current }: { current: "overview" | "preview" }) {
             }}
           >
             プレビュー
+          </Button>
+          <Button
+            size="small"
+            onClick={() => navigate("/docs")}
+            sx={{
+              color: current === "docs" ? "text.primary" : "text.secondary",
+              borderColor: current === "docs" ? "text.primary" : "divider",
+            }}
+          >
+            使い方
           </Button>
           <Button size="small" variant="contained" onClick={() => navigate("/login")}>
             ログイン

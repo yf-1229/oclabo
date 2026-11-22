@@ -3,7 +3,10 @@ import { COMMENT_TARGET_TYPES, REACTION_EMOJIS } from "../shared/comments";
 import { ATTENDANCE_STATUSES, EXPORT_TYPES } from "../shared/domain";
 import { TEXT_LIMITS } from "../shared/limits";
 import { LEVELS, PERMISSION_KEYS } from "../shared/permissions";
-import { ASSIGNEE_SELECTORS, PRIORITIES, TASK_STATUSES } from "../shared/tasks";
+import { ASSIGNEE_SELECTORS, PRIORITIES, RECURRENCE_RULES, TASK_STATUSES } from "../shared/tasks";
+import { AUTOMATION_TRIGGER_TYPES, AUTOMATION_ACTION_TYPES } from "../shared/automation";
+import { DIGEST_FREQUENCIES } from "../shared/digest";
+import { TEMPLATE_KINDS } from "../shared/templates";
 import { checkUrl } from "../shared/url";
 
 const title = z.string().trim().min(1).max(TEXT_LIMITS.title);
@@ -65,6 +68,10 @@ export const taskInput = z
     assigneeIds: assigneeIds.default([]),
     assigneeSelectors: assigneeSelectors.default([]),
     labels: labels.default([]),
+    recurrence: z.enum(RECURRENCE_RULES).default("none"),
+    recurrenceUntil: isoDate
+      .nullish()
+      .transform((v) => v ?? null),
     groupId: z.string().trim().min(1).max(100),
   })
   .strict();
@@ -82,6 +89,11 @@ export const taskPatch = z
     assigneeIds: assigneeIds.optional(),
     assigneeSelectors: assigneeSelectors.optional(),
     labels: labels.optional(),
+    recurrence: z.enum(RECURRENCE_RULES).optional(),
+    recurrenceUntil: isoDate
+      .nullish()
+      .transform((v) => v ?? null)
+      .optional(),
     groupId: z.string().trim().min(1).max(100).optional(),
   })
   .strict()
@@ -257,11 +269,16 @@ export const meSettingsInput = z
       .min(1)
       .max(50)
       .optional(),
+    digestFrequency: z.enum(DIGEST_FREQUENCIES).optional(),
   })
   .strict()
-  .refine((value) => value.aiEnabled !== undefined || value.name !== undefined, {
-    message: "no fields to update",
-  });
+  .refine(
+    (value) =>
+      value.aiEnabled !== undefined ||
+      value.name !== undefined ||
+      value.digestFrequency !== undefined,
+    { message: "no fields to update" },
+  );
 
 export const meDeleteInput = z
   .object({ email: z.string().trim().min(1).max(255) })
@@ -374,3 +391,137 @@ export const checklistPatch = z
   .refine((value) => value.text !== undefined || value.done !== undefined, {
     message: "no fields to update",
   });
+
+
+// --- テンプレート ---
+
+const templateName = z.string().trim().min(1).max(80);
+const dueTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+  .nullish()
+  .transform((v) => v ?? null);
+const optionalHttpUrl = z
+  .union([httpUrl, z.literal("")])
+  .nullish()
+  .transform((value) => (value ? value : null));
+
+export const taskTemplatePayload = z
+  .object({
+    title,
+    description: nullableText(TEXT_LIMITS.taskDescription),
+    priority: z.enum(PRIORITIES).default("medium"),
+    status: z.enum(TASK_STATUSES).default("todo"),
+    labels: labels.default([]),
+    assigneeIds: assigneeIds.default([]),
+    assigneeSelectors: assigneeSelectors.default([]),
+    dueTime,
+  })
+  .strict();
+
+export const decisionTemplatePayload = z
+  .object({
+    title,
+    body: z.string().max(TEXT_LIMITS.decisionBody).default(""),
+    pinned: z.boolean().default(false),
+    labels: labels.default([]),
+  })
+  .strict();
+
+export const minuteTemplatePayload = z
+  .object({
+    title,
+    bodyMarkdown: z.string().max(TEXT_LIMITS.minuteBody).default(""),
+    url: optionalHttpUrl,
+  })
+  .strict();
+
+export const templatePayloadSchemas = {
+  task: taskTemplatePayload,
+  decision: decisionTemplatePayload,
+  minute: minuteTemplatePayload,
+} as const;
+
+export const templateInput = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("task"),
+    groupId: z.string().trim().min(1).max(100),
+    name: templateName,
+    payload: taskTemplatePayload,
+  }).strict(),
+  z.object({
+    kind: z.literal("decision"),
+    groupId: z.string().trim().min(1).max(100),
+    name: templateName,
+    payload: decisionTemplatePayload,
+  }).strict(),
+  z.object({
+    kind: z.literal("minute"),
+    groupId: z.string().trim().min(1).max(100),
+    name: templateName,
+    payload: minuteTemplatePayload,
+  }).strict(),
+]);
+
+export const templatePatch = z
+  .object({
+    name: templateName.optional(),
+    payload: z.unknown().optional(),
+  })
+  .strict()
+  .refine((value) => value.name !== undefined || value.payload !== undefined, {
+    message: "no fields to update",
+  });
+
+// --- 自動化 ---
+
+export const automationTrigger = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("task.created") }).strict(),
+  z.object({ type: z.literal("task.status_changed"), to: z.enum(TASK_STATUSES) }).strict(),
+]);
+
+export const automationAction = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("set_priority"), value: z.enum(PRIORITIES) }).strict(),
+  z.object({ type: z.literal("add_label"), value: z.string().trim().min(1).max(TEXT_LIMITS.label) }).strict(),
+  z.object({ type: z.literal("assign_user"), userId: z.string().trim().min(1).max(100) }).strict(),
+]);
+
+export const automationInput = z
+  .object({
+    groupId: z.string().trim().min(1).max(100),
+    name: z.string().trim().min(1).max(80),
+    enabled: z.boolean().default(true),
+    trigger: automationTrigger,
+    actions: z.array(automationAction).min(1).max(10),
+  })
+  .strict();
+
+export const automationPatch = z
+  .object({
+    name: z.string().trim().min(1).max(80).optional(),
+    enabled: z.boolean().optional(),
+    trigger: automationTrigger.optional(),
+    actions: z.array(automationAction).min(1).max(10).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: "no fields to update" });
+
+// --- 保存ビュー ---
+
+export const boardFilterInput = z
+  .object({
+    text: z.string().max(200).default(""),
+    assigneeId: z.string().max(100).default(""),
+    priority: z.union([z.enum(PRIORITIES), z.literal("all")]).default("all"),
+    label: z.string().max(TEXT_LIMITS.label).default(""),
+    overdueOnly: z.boolean().default(false),
+  })
+  .strict();
+
+export const savedViewInput = z
+  .object({
+    groupId: z.string().trim().min(1).max(100),
+    name: z.string().trim().min(1).max(60),
+    config: boardFilterInput,
+  })
+  .strict();

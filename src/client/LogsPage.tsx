@@ -30,6 +30,8 @@ import { Empty, PageHeader } from "./PageHeader";
 import { boxedInput, PropertyGrid } from "./PropertyGrid";
 import { usePermissions } from "./permissions";
 import { useConfirm } from "./confirm";
+import { TemplateBar } from "./Templates";
+import type { MinuteTemplatePayload } from "../shared/templates";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -266,6 +268,23 @@ function MinuteDialog({
         <DialogContent>
           <Stack spacing={2}>
             {error && <Alert severity="error">{error}</Alert>}
+            <TemplateBar
+              groupId={groupId}
+              kind="minute"
+              buildPayload={() =>
+                ({
+                  title,
+                  bodyMarkdown: summary,
+                  url: url || null,
+                }) satisfies MinuteTemplatePayload
+              }
+              onApply={(payload) => {
+                const minute = payload as MinuteTemplatePayload;
+                setTitle(minute.title);
+                setSummary(minute.bodyMarkdown);
+                if (minute.url) setUrl(minute.url);
+              }}
+            />
             <TextField
               label="タイトル"
               value={title}

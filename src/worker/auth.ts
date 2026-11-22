@@ -139,6 +139,12 @@ function build(env: Bindings) {
         role: { type: "string", required: false, defaultValue: "member", input: false },
         status: { type: "string", required: false, defaultValue: "pending", input: false },
         aiEnabled: { type: "boolean", required: false, defaultValue: true, input: false },
+        digestFrequency: {
+          type: "string",
+          required: false,
+          defaultValue: "off",
+          input: false,
+        },
       },
     },
     databaseHooks: {

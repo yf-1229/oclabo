@@ -23,6 +23,11 @@ export const user = sqliteTable("user", {
     .notNull()
     .default("pending"),
   aiEnabled: integer("ai_enabled", { mode: "boolean" }).notNull().default(true),
+  /** メールダイジェスト: off / daily / weekly。 */
+  digestFrequency: text("digest_frequency", { enum: ["off", "daily", "weekly"] })
+    .notNull()
+    .default("off"),
+  digestLastSentAt: integer("digest_last_sent_at", { mode: "timestamp" }),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
@@ -364,6 +369,13 @@ export const tasks = sqliteTable("tasks", {
   labels: text("labels").notNull().default("[]"),
   /** 担当者のワイルドカード (JSON 配列: "all"|"owner"|"facilitator"|"member")。読み出し時に展開する。 */
   assigneeSelectors: text("assignee_selectors").notNull().default("[]"),
+  /** 繰り返し: none / daily / weekly / monthly。完了時に次回を作る。 */
+  recurrence: text("recurrence", { enum: ["none", "daily", "weekly", "monthly"] })
+    .notNull()
+    .default("none"),
+  recurrenceUntil: text("recurrence_until"),
+  /** 生成された回のシリーズ ID (元タスクの ID)。(series_id, due_date) で一意。 */
+  recurrenceSeriesId: text("recurrence_series_id"),
   groupId: text("group_id"),
   createdBy: text("created_by")
     .notNull()
@@ -371,7 +383,9 @@ export const tasks = sqliteTable("tasks", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   deletedAt: integer("deleted_at", { mode: "timestamp" }),
-});
+}, (table) => [
+  uniqueIndex("tasks_recurrence_unique").on(table.recurrenceSeriesId, table.dueDate),
+]);
 
 export const taskAssignees = sqliteTable(
   "task_assignees",
@@ -505,4 +519,64 @@ export const taskChecklistItems = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   },
   (table) => [index("task_checklist_task_idx").on(table.taskId, table.position)],
+);
+
+
+/** グループのテンプレート (タスク・決定事項・議事録)。payload は kind ごとの JSON。 */
+export const templates = sqliteTable(
+  "templates",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id").notNull(),
+    kind: text("kind", { enum: ["task", "decision", "minute"] }).notNull(),
+    name: text("name").notNull(),
+    payload: text("payload").notNull().default("{}"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  },
+  (table) => [index("templates_group_idx").on(table.groupId, table.kind)],
+);
+
+/** タスクの自動化ルール。trigger/actions は JSON。 */
+export const automationRules = sqliteTable(
+  "automation_rules",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id").notNull(),
+    name: text("name").notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    triggerType: text("trigger_type", {
+      enum: ["task.created", "task.status_changed"],
+    }).notNull(),
+    triggerConfig: text("trigger_config").notNull().default("{}"),
+    actions: text("actions").notNull().default("[]"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  },
+  (table) => [index("automation_rules_group_idx").on(table.groupId, table.enabled)],
+);
+
+/** ボードの個人用保存ビュー。 */
+export const savedViews = sqliteTable(
+  "saved_views",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    groupId: text("group_id").notNull(),
+    name: text("name").notNull(),
+    config: text("config").notNull().default("{}"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [uniqueIndex("saved_views_unique").on(table.userId, table.groupId, table.name)],
 );

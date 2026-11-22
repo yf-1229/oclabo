@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { currentRow, recordAudit } from "../audit";
+import { applyTaskAutomations } from "../automation";
 import { scheduleCalendarSync } from "../calendar";
 import { getDb } from "../db/client";
 import { groupMembers, taskAssignees, taskChecklistItems, tasks, user } from "../db/schema";
@@ -22,6 +23,8 @@ import { parseTaskInput, parseTaskPatch } from "../tasks/validation";
 import { checklistInput, checklistPatch } from "../validation";
 import {
   ASSIGNEE_SELECTORS,
+  nextOccurrence,
+  recurrenceEnded,
   type AssigneeSelector,
   type SessionUser,
   type TaskChecklistSummary,
@@ -271,6 +274,106 @@ export async function listTasksResponse(
   });
 }
 
+/**
+ * 繰り返しタスクが完了したときに次回分を作る。
+ * (series_id, due_date) の一意制約で二重生成を防ぐ。失敗しても完了自体は成立させる。
+ */
+async function spawnNextOccurrence(
+  c: Context<App>,
+  current: SessionUser,
+  done: Row,
+): Promise<void> {
+  if (!done.dueDate || done.recurrence === "none") return;
+  const nextDue = nextOccurrence(done.dueDate, done.recurrence);
+  if (!nextDue || recurrenceEnded(nextDue, done.recurrenceUntil)) return;
+
+  const db = getDb(c.env.DB);
+  const seriesId = done.recurrenceSeriesId ?? done.id;
+  const [existing] = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(eq(tasks.recurrenceSeriesId, seriesId), eq(tasks.dueDate, nextDue)))
+    .limit(1);
+  if (existing) return;
+
+  const id = crypto.randomUUID();
+  const now = new Date();
+  const [clone] = await db
+    .insert(tasks)
+    .values({
+      id,
+      title: done.title,
+      description: done.description,
+      status: "todo",
+      priority: done.priority,
+      dueDate: nextDue,
+      labels: done.labels,
+      assigneeSelectors: done.assigneeSelectors,
+      recurrence: done.recurrence,
+      recurrenceUntil: done.recurrenceUntil,
+      recurrenceSeriesId: seriesId,
+      position: Date.now(),
+      groupId: done.groupId,
+      createdBy: current.id,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+    .returning();
+  if (!clone) return;
+
+  const assigneeRows = await db
+    .select({ userId: taskAssignees.userId })
+    .from(taskAssignees)
+    .where(eq(taskAssignees.taskId, done.id));
+  const assigneeIds = assigneeRows.map((row) => row.userId);
+  if (assigneeIds.length > 0) {
+    await db
+      .insert(taskAssignees)
+      .values(assigneeIds.map((userId) => ({ taskId: id, userId })))
+      .onConflictDoNothing();
+  }
+
+  const checklist = await db
+    .select()
+    .from(taskChecklistItems)
+    .where(eq(taskChecklistItems.taskId, done.id))
+    .orderBy(asc(taskChecklistItems.position));
+  if (checklist.length > 0) {
+    await db.insert(taskChecklistItems).values(
+      checklist.map((item, index) => ({
+        id: crypto.randomUUID(),
+        taskId: id,
+        text: item.text,
+        done: false,
+        position: index + 1,
+        createdAt: now,
+      })),
+    );
+  }
+
+  await recordAudit(db, current.id, "create", "task", id, null, {
+    ...clone,
+    assigneeIds,
+    recurrenceOf: done.id,
+  });
+  await broadcast(c.env, { entity: "task", id, action: "create" });
+  try {
+    for (const userId of assigneeIds) {
+      if (userId === current.id) continue;
+      await notify(db, c.env, userId, "task_recurred", {
+        taskId: id,
+        title: clone.title,
+        dueDate: clone.dueDate,
+        groupId: clone.groupId,
+      });
+    }
+  } catch {
+    // 通知失敗で次回作成を失敗させない
+  }
+  scheduleCalendarSync(c, null);
+}
+
 /** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う作成処理。 */
 export async function createTaskResponse(
   c: Context<App>,
@@ -338,7 +441,14 @@ export async function createTaskResponse(
   }
   if (created.dueDate) scheduleCalendarSync(c, null);
 
-  return Response.json({ task: toTask(created, null, assigneeIds) }, { status: 201 });
+  // 作成直後の自動化 (優先度・ラベル・担当の付与)。
+  const automated = await applyTaskAutomations(db, c.env, current.id, created.id, {
+    type: "task.created",
+  });
+  const finalRow = automated?.task ?? created;
+  const finalAssigneeIds = automated?.assigneeIds ?? assigneeIds;
+
+  return Response.json({ task: toTask(finalRow, null, finalAssigneeIds) }, { status: 201 });
 }
 
 /** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う更新処理。 */
@@ -442,9 +552,30 @@ export async function updateTaskResponse(
   );
   if (calendarRelevant) scheduleCalendarSync(c, null);
 
+  // 状態変更をトリガーにした自動化。優先度・ラベル・担当だけを変える。
+  let finalRow = updated;
+  let finalAssigneeIds = nextAssigneeIds;
+  if (before.status !== updated.status) {
+    const automated = await applyTaskAutomations(db, c.env, current.id, id, {
+      type: "task.status_changed",
+      to: updated.status,
+    });
+    if (automated?.changed) {
+      finalRow = automated.task;
+      finalAssigneeIds = automated.assigneeIds;
+    }
+  }
+
+  // 繰り返しタスクは完了時に次回分を作る (自動化適用後の内容を引き継ぐ)。
+  if (before.status !== "done" && finalRow.status === "done") {
+    await spawnNextOccurrence(c, current, finalRow);
+  }
+
   const visible = await visibleUserIdSet(db, current);
   const checklist = (await loadChecklistSummaries(db, [id])).get(id) ?? { total: 0, done: 0 };
-  return Response.json({ task: toTask(updated, visible, nextAssigneeIds, [], checklist) });
+  return Response.json({
+    task: toTask(finalRow, visible, finalAssigneeIds, [], checklist),
+  });
 }
 
 taskRoutes.get("/", async (c) =>

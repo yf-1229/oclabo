@@ -111,6 +111,8 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 13. **チェックリスト**: タスクに項目を追加し、完了/未完了を切り替える。一覧 API は `{total, done}` を返し、ボードのカードに進捗を表示する。編集は `task.edit`。
 14. **横断検索**: `GET /api/search?q=` でタスク・決定事項・イベント・議事録・ファイル・アンケート・お知らせ・コメントを検索する。owner/facilitator は全グループ、member は所属 + 公開グループに限定する。`⌘K` / `Ctrl+K` のコマンドパレットから開き、`?tab=` / `?file=` / `?task=` / `?survey=` のディープリンクで遷移する。
 
+15. **カレンダー / 繰り返し / テンプレート / 自動化 / 保存ビュー / ダイジェスト**: `GET /api/agenda` でイベントと期限タスクを月範囲で返す。タスクの完了時に次回を作り、テンプレート・自動化ルール・個人保存ビューを CRUD する。毎日 9 時 (JST) の Cron Trigger で `runDigests` を実行し、`POST /api/digest/test` でテスト送信できる。機能ガイドは `/docs` (内容は `src/shared/docs.ts`)。
+
 ## マイルストーン
 - **M0 足場** (実装済み): Workers + React + D1、better-auth、Resend メール認証、オーナー承認、Kanban の CRUD。完了条件: 登録 → メール確認 → 承認 → タスク操作が通る。
 - **M1 中核** (実装済み): Kanban + 決定事項 + audit_logs + リアルタイム同期。完了条件: 2ブラウザ間で1秒以内に反映、履歴から1操作を戻せる。
@@ -120,6 +122,7 @@ migration は既存行を `g1` に埋める (`file_chunks` は親 attachment の
 - **M5 go-with-me** (実装済み): ファイル本文の検索 + Clef-flash + D1 LIKE + 24h キャッシュ + ユーザーごとの AI オフ + 手動ラベルの尊重。カスタムラベルモデルは Phase 2 で未実装。
 - **M6 権限** (実装済み): `role_permissions` + `group_member_levels` + `src/shared/permissions.ts` の解決器、API / 画面の `can()` 判定、グループ必須化と `g1` への移行。
 - **M7 コラボレーション** (実装済み): コメント (@メンション・リアクション)、タスクのチェックリスト、横断検索と `⌘K` コマンドパレット。競合調査と優先度は `docs/competitor-analysis.md`。
+- **M8 時間軸と自動化** (実装済み): カレンダー / タイムライン、繰り返しタスク、テンプレート、自動化ルール、保存ビュー、メールダイジェスト、アプリ内 `/docs`。
 
 ## 非目標 (初期)
 - ネイティブアプリ、多言語、チーム外への公開

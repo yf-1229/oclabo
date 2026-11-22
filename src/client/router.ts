@@ -27,6 +27,7 @@ export type Route =
   | { name: "group"; id: string }
   | { name: "members" }
   | { name: "preview" }
+  | { name: "docs" }
   | { name: "terms" }
   | { name: "privacy" }
   | { name: "licenses" }
@@ -38,6 +39,7 @@ export function parseRoute(pathname: string): Route {
   if (pathname === "/home") return { name: "announcements" };
   if (pathname === "/members") return { name: "members" };
   if (pathname === "/preview") return { name: "preview" };
+  if (pathname === "/docs") return { name: "docs" };
   if (pathname === "/terms") return { name: "terms" };
   if (pathname === "/privacy") return { name: "privacy" };
   if (pathname === "/licenses") return { name: "licenses" };

@@ -1,0 +1,374 @@
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
+import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
+import {
+  Alert,
+  Box,
+  Button,
+  IconButton,
+  Stack,
+  Typography,
+} from "@mui/material";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  currentMonth,
+  formatTime,
+  monthGrid,
+  monthLabel,
+  monthRange,
+  shiftMonth,
+  type AgendaEvent,
+  type AgendaResponse,
+  type AgendaTask,
+} from "../shared/calendar";
+import { PRIORITY_LABELS, TASK_STATUS_LABELS } from "../shared/tasks";
+import { weekdayJst } from "../shared/time";
+import { api } from "./api";
+import { Loading } from "./Loading";
+import { Empty } from "./PageHeader";
+import { Segmented } from "./Segmented";
+
+type ViewMode = "month" | "timeline";
+
+type Item =
+  | { kind: "event"; id: string; title: string; time: string; event: AgendaEvent }
+  | { kind: "task"; id: string; title: string; time: string; task: AgendaTask };
+
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+/** グループの予定と期限タスクを月グリッド / タイムラインで見る。 */
+export function CalendarPage({
+  groupId,
+  version,
+  onOpenTask,
+  onOpenEvent,
+}: {
+  groupId: string;
+  version: number;
+  onOpenTask: (id: string) => void;
+  onOpenEvent: () => void;
+}) {
+  const [cursor, setCursor] = useState(() => currentMonth());
+  const [view, setView] = useState<ViewMode>("month");
+  const [data, setData] = useState<AgendaResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const weeks = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor]);
+  const { from, to } = monthRange(cursor.year, cursor.month);
+  const gridFrom = weeks[0]?.[0]?.date ?? from;
+  const gridTo = weeks[5]?.[6]?.date ?? to;
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await api<AgendaResponse>(
+        `/agenda?groupId=${encodeURIComponent(groupId)}&from=${gridFrom}&to=${gridTo}`,
+      );
+      setData(result);
+      setError(null);
+    } catch {
+      setError("予定を取得できませんでした");
+    } finally {
+      setLoading(false);
+    }
+  }, [groupId, gridFrom, gridTo]);
+
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  const byDate = useMemo(() => {
+    const map = new Map<string, Item[]>();
+    const push = (date: string, item: Item) => {
+      const list = map.get(date) ?? [];
+      list.push(item);
+      map.set(date, list);
+    };
+    for (const event of data?.events ?? []) {
+      push(event.startsAt.slice(0, 10), {
+        kind: "event",
+        id: event.id,
+        title: event.title,
+        time: formatTime(event.startsAt),
+        event,
+      });
+    }
+    for (const task of data?.tasks ?? []) {
+      push(task.dueDate.slice(0, 10), {
+        kind: "task",
+        id: task.id,
+        title: task.title,
+        time: formatTime(task.dueDate) === "23:59" ? "期限" : formatTime(task.dueDate),
+        task,
+      });
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.time.localeCompare(b.time));
+    }
+    return map;
+  }, [data]);
+
+  const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const [selected, setSelected] = useState(() => today);
+  const selectedDate = selected.slice(0, 10) >= gridFrom && selected.slice(0, 10) <= gridTo
+    ? selected.slice(0, 10)
+    : (weeks.find((week) => week.some((day) => day.date === today))?.find((day) => day.date === today)?.date ?? gridFrom);
+
+  const open = (item: Item) => {
+    if (item.kind === "task") onOpenTask(item.id);
+    else onOpenEvent();
+  };
+
+  /** 月を移動したら、その月の 1 日を選択状態にする。 */
+  const moveMonth = (delta: number) => {
+    const next = shiftMonth(cursor.year, cursor.month, delta);
+    setCursor(next);
+    setSelected(`${next.year}-${String(next.month).padStart(2, "0")}-01`);
+  };
+
+  return (
+    <Box>
+      <Stack
+        direction="row"
+        sx={{ alignItems: "center", flexWrap: "wrap", gap: 1, mb: 2 }}
+      >
+        <Typography sx={{ fontSize: 18, fontWeight: 700, flexGrow: 1 }}>
+          {monthLabel(cursor.year, cursor.month)}
+        </Typography>
+        <Segmented
+          value={view}
+          onChange={setView}
+          items={[
+            { value: "month", label: "月" },
+            { value: "timeline", label: "タイムライン" },
+          ]}
+        />
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+          <IconButton
+            size="small"
+            aria-label="前の月"
+            onClick={() => moveMonth(-1)}
+          >
+            <ChevronLeftIcon />
+          </IconButton>
+          <Button
+            size="small"
+            onClick={() => {
+              setCursor(currentMonth());
+              setSelected(today);
+            }}
+            sx={{ minWidth: 0 }}
+          >
+            今日
+          </Button>
+          <IconButton
+            size="small"
+            aria-label="次の月"
+            onClick={() => moveMonth(1)}
+          >
+            <ChevronRightIcon />
+          </IconButton>
+        </Stack>
+      </Stack>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+      {loading && !data ? (
+        <Loading label="予定を読み込み中..." />
+      ) : view === "month" ? (
+        <>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+              borderTop: "1px solid",
+              borderLeft: "1px solid",
+              borderColor: "divider",
+            }}
+          >
+            {WEEKDAYS.map((label, index) => (
+              <Box
+                key={label}
+                sx={{
+                  px: 1,
+                  py: 0.75,
+                  borderRight: "1px solid",
+                  borderBottom: "1px solid",
+                  borderColor: "divider",
+                  bgcolor: "action.hover",
+                  textAlign: "center",
+                }}
+              >
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 700,
+                    color: index === 0 ? "error.main" : index === 6 ? "info.main" : "text.secondary",
+                  }}
+                >
+                  {label}
+                </Typography>
+              </Box>
+            ))}
+            {weeks.flat().map((day) => {
+              const items = byDate.get(day.date) ?? [];
+              const isToday = day.date === today;
+              const isSelected = day.date === selectedDate;
+              return (
+                <Box
+                  key={day.date}
+                  onClick={() => setSelected(day.date)}
+                  sx={{
+                    minHeight: 92,
+                    px: 0.75,
+                    py: 0.5,
+                    borderRight: "1px solid",
+                    borderBottom: "1px solid",
+                    borderColor: "divider",
+                    cursor: "pointer",
+                    opacity: day.inMonth ? 1 : 0.45,
+                    bgcolor: isSelected ? "action.selected" : "background.paper",
+                    outline: isToday ? "2px solid" : "none",
+                    outlineColor: "primary.main",
+                    outlineOffset: "-2px",
+                    "&:hover": { bgcolor: isSelected ? "action.selected" : "action.hover" },
+                  }}
+                >
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: isToday ? 800 : 600,
+                      color: day.weekday === 0 ? "error.main" : day.weekday === 6 ? "info.main" : "text.primary",
+                    }}
+                  >
+                    {day.day}
+                  </Typography>
+                  <Stack spacing={0.25} sx={{ mt: 0.25 }}>
+                    {items.slice(0, 2).map((item) => (
+                      <Box
+                        key={`${item.kind}-${item.id}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          open(item);
+                        }}
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 0.4,
+                          px: 0.4,
+                          py: 0.15,
+                          bgcolor: item.kind === "event" ? "action.hover" : "transparent",
+                          borderLeft: "2px solid",
+                          borderColor: item.kind === "event" ? "info.main" : "primary.main",
+                        }}
+                      >
+                        <Typography variant="caption" noWrap sx={{ fontSize: 10.5, lineHeight: 1.35 }}>
+                          {item.time !== "期限" && item.time ? `${item.time} ` : ""}
+                          {item.title}
+                        </Typography>
+                      </Box>
+                    ))}
+                    {items.length > 2 && (
+                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
+                        +{items.length - 2}
+                      </Typography>
+                    )}
+                  </Stack>
+                </Box>
+              );
+            })}
+          </Box>
+
+          <Box sx={{ mt: 3 }}>
+            <Typography sx={{ fontSize: 15, fontWeight: 700, mb: 1 }}>
+              {selectedDate.replaceAll("-", "/")} ({weekdayJst(selectedDate)}) の予定
+            </Typography>
+            <DayList items={byDate.get(selectedDate) ?? []} onOpen={open} />
+          </Box>
+        </>
+      ) : (
+        <Timeline byDate={byDate} from={gridFrom} to={gridTo} onOpen={open} />
+      )}
+    </Box>
+  );
+}
+
+function DayList({ items, onOpen }: { items: Item[]; onOpen: (item: Item) => void }) {
+  if (items.length === 0) return <Empty>この日の予定はありません</Empty>;
+  return (
+    <Stack spacing={0.5}>
+      {items.map((item) => (
+        <ItemRow key={`${item.kind}-${item.id}`} item={item} onOpen={onOpen} />
+      ))}
+    </Stack>
+  );
+}
+
+function Timeline({
+  byDate,
+  from,
+  to,
+  onOpen,
+}: {
+  byDate: Map<string, Item[]>;
+  from: string;
+  to: string;
+  onOpen: (item: Item) => void;
+}) {
+  const dates = [...byDate.keys()].filter((date) => date >= from && date <= to).sort();
+  if (dates.length === 0) return <Empty>この期間の予定はありません</Empty>;
+  return (
+    <Stack spacing={2.5}>
+      {dates.map((date) => (
+        <Box key={date}>
+          <Typography sx={{ fontSize: 14, fontWeight: 700, mb: 0.75 }}>
+            {date.replaceAll("-", "/")} ({weekdayJst(date)})
+          </Typography>
+          <DayList items={byDate.get(date) ?? []} onOpen={onOpen} />
+        </Box>
+      ))}
+    </Stack>
+  );
+}
+
+function ItemRow({ item, onOpen }: { item: Item; onOpen: (item: Item) => void }) {
+  const event = item.kind === "event";
+  return (
+    <Box
+      onClick={() => onOpen(item)}
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 1,
+        px: 1.25,
+        py: 0.9,
+        border: "1px solid",
+        borderColor: "divider",
+        cursor: "pointer",
+        "&:hover": { bgcolor: "action.hover" },
+      }}
+    >
+      {event ? (
+        <EventOutlinedIcon sx={{ fontSize: 18, color: "info.main" }} />
+      ) : (
+        <TaskAltOutlinedIcon sx={{ fontSize: 18, color: "primary.main" }} />
+      )}
+      <Typography variant="caption" color="text.secondary" sx={{ width: 42, flexShrink: 0 }}>
+        {item.time}
+      </Typography>
+      <Typography sx={{ fontSize: 14, flexGrow: 1, minWidth: 0 }} noWrap>
+        {item.title}
+      </Typography>
+      <Typography variant="caption" color="text.secondary" noWrap>
+        {event
+          ? `${item.event.attending} 名参加${item.event.myStatus ? "" : " / 未回答"}`
+          : `${TASK_STATUS_LABELS[item.task.status]} · ${PRIORITY_LABELS[item.task.priority]}`}
+      </Typography>
+    </Box>
+  );
+}

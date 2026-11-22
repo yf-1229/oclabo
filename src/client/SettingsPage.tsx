@@ -15,6 +15,8 @@ import type { AppRole } from "../shared/tasks";
 import { api } from "./api";
 import { PageHeader } from "./PageHeader";
 import { GroupPermissionsPanel, PermissionsMatrix } from "./PermissionsSettings";
+import { TemplatesPanel } from "./Templates";
+import { AutomationsPanel } from "./AutomationsPanel";
 import { usePermissions } from "./permissions";
 
 export function SettingsPage({
@@ -114,6 +116,18 @@ export function SettingsPage({
           <Card sx={{ p: 2 }}>
             <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 1.5 }}>ロール別の権限</Typography>
             <PermissionsMatrix />
+          </Card>
+        )}
+
+        {groupId && (
+          <Card sx={{ p: 2 }}>
+            <TemplatesPanel groupId={groupId} version={version} />
+          </Card>
+        )}
+
+        {groupId && (canManageGroup || role === "owner") && (
+          <Card sx={{ p: 2 }}>
+            <AutomationsPanel groupId={groupId} version={version} />
           </Card>
         )}
 

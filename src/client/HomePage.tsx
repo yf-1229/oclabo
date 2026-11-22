@@ -23,13 +23,18 @@ const priorityColor: Record<string, string> = {
 
 const SECTIONS = [
   { id: "overview-board", num: "01", title: "ボード", body: "タスクとファイルを 予定 / 進行中 / 完了 の 3 列で整理します。カードはドラッグ&ドロップで移動でき、変更は全員の画面に1秒以内に反映されます。" },
-  { id: "overview-decisions", num: "02", title: "決定事項", body: "決めたことを時系列で残し、ピン留めして全員で共有します。" },
-  { id: "overview-attendance", num: "03", title: "出欠", body: "イベントを作ると、メンバーが yes / no / maybe で回答します。集計は自動です。" },
-  { id: "overview-logs", num: "04", title: "議事録", body: "Notion で作った議事録のリンクを登録して、概要と一緒に共有します。ワンクリックで Notion に飛べます。" },
-  { id: "overview-files", num: "05", title: "ファイル", body: "共有ファイルをアップロードし、ラベルを付けて整理します。ラベル付けは AI の候補から人間が確定できます。" },
-  { id: "overview-gwm", num: "06", title: "go-with-me 検索", body: "グループのファイル本文を横断で検索し、関連する抜粋を markdown でコピーできます。" },
-  { id: "overview-history", num: "07", title: "履歴とロールバック", body: "すべての操作は履歴に残ります。オーナーは誤った操作を、1操作ずつ戻せます。" },
-  { id: "overview-notifications", num: "08", title: "通知", body: "タスクの期限や担当の変更は、アプリ内通知で受け取れます。" },
+  { id: "overview-calendar", num: "02", title: "カレンダー / タイムライン", body: "グループのイベントと期限タスクを月グリッドとタイムラインで確認できます。出欠の回答状況もその場で分かります。" },
+  { id: "overview-recurrence", num: "03", title: "繰り返しタスク", body: "毎日・毎週・毎月の繰り返しを設定すると、完了時に次のタスクが自動で作られます。担当・ラベル・チェックリストも引き継ぎます。" },
+  { id: "overview-collab", num: "04", title: "コメント・チェックリスト・横断検索", body: "タスクや決定事項にコメントとリアクション、手順のチェックリストを付けられます。⌘K でグループをまたいで検索できます。" },
+  { id: "overview-templates", num: "05", title: "テンプレート・自動化・保存ビュー", body: "よく使う入力内容をテンプレート化し、タスク作成や状態変更に合わせて優先度・ラベル・担当を自動設定。絞り込み条件は保存ビューとして残せます。" },
+  { id: "overview-digest", num: "06", title: "メールダイジェスト", body: "期限が近いタスク、7日以内のイベント、新しい決定事項を毎朝まとめてメールで受け取れます。テスト送信もできます。" },
+  { id: "overview-decisions", num: "07", title: "決定事項", body: "決めたことを時系列で残し、ピン留めして全員で共有します。" },
+  { id: "overview-attendance", num: "08", title: "出欠", body: "イベントを作ると、メンバーが yes / no / maybe で回答します。集計は自動です。" },
+  { id: "overview-logs", num: "09", title: "議事録", body: "Notion で作った議事録のリンクを登録して、概要と一緒に共有します。ワンクリックで Notion に飛べます。" },
+  { id: "overview-files", num: "10", title: "ファイル", body: "共有ファイルをアップロードし、ラベルを付けて整理します。ラベル付けは AI の候補から人間が確定できます。" },
+  { id: "overview-gwm", num: "11", title: "go-with-me 検索", body: "グループのファイル本文を横断で検索し、関連する抜粋を markdown でコピーできます。" },
+  { id: "overview-history", num: "12", title: "履歴とロールバック", body: "すべての操作は履歴に残ります。オーナーは誤った操作を、1操作ずつ戻せます。" },
+  { id: "overview-notifications", num: "13", title: "通知", body: "タスクの期限や担当の変更は、アプリ内通知で受け取れます。ブラウザ通知 (Web Push) にも対応しています。" },
 ] as const;
 
 export function HomePage({ authenticated }: { authenticated: boolean }) {
@@ -104,6 +109,41 @@ function PageBody({ authenticated }: { authenticated: boolean }) {
           </Box>
         </Reveal>
       ))}
+      <Reveal>
+        <Box
+          component="section"
+          sx={{
+            mt: { xs: 6, md: 8 },
+            p: { xs: 2.5, md: 3 },
+            border: "1px solid",
+            borderColor: "divider",
+            bgcolor: "background.paper",
+          }}
+        >
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={2}
+            sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+          >
+            <Box>
+              <Typography variant="h6" sx={{ mb: 0.5 }}>
+                最新機能の使い方
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                カレンダー、繰り返し、テンプレート、自動化、保存ビュー、ダイジェスト、横断検索を画面ごとに解説しています。
+              </Typography>
+            </Box>
+            <Button
+              variant="contained"
+              endIcon={<ArrowForwardIcon />}
+              href="/docs"
+              sx={{ flexShrink: 0 }}
+            >
+              使い方を見る
+            </Button>
+          </Stack>
+        </Box>
+      </Reveal>
       <Footer authenticated={authenticated} />
     </Container>
   );
@@ -165,6 +205,9 @@ function Hero({ authenticated }: { authenticated: boolean }) {
         <Button size="large" sx={{ color: "text.secondary" }} href="/preview">
           プレビューを見る
         </Button>
+        <Button size="large" sx={{ color: "text.secondary" }} href="/docs">
+          使い方を見る
+        </Button>
       </Stack>
     </Stack>
   );
@@ -190,6 +233,10 @@ function Footer({ authenticated }: { authenticated: boolean }) {
         <Typography sx={{ color: "text.secondary", alignSelf: "center" }}>/</Typography>
         <Button size="small" href="/licenses" sx={{ color: "text.secondary" }}>
           オープンソースライセンス
+        </Button>
+        <Typography sx={{ color: "text.secondary", alignSelf: "center" }}>/</Typography>
+        <Button size="small" href="/docs" sx={{ color: "text.secondary" }}>
+          使い方
         </Button>
       </Stack>
     </Stack>

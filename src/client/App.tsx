@@ -1,4 +1,5 @@
 import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
+import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import SearchIcon from "@mui/icons-material/Search";
 import {
@@ -24,6 +25,7 @@ import { api, ApiError, clearCache } from "./api";
 import { authClient } from "./auth-client";
 import { AuthPage } from "./AuthPage";
 import { CommandPalette } from "./CommandPalette";
+import { DocsPage } from "./DocsPage";
 import { GroupView } from "./GroupView";
 import { HomeHub } from "./HomeHub";
 import { HomePage } from "./HomePage";
@@ -97,7 +99,7 @@ export function App() {
 
   // 未ログインは概要とプレビュー以外にアクセスできない。/home などは /login へ。
   useEffect(() => {
-    if (state.kind === "anon" && route.name !== "home" && route.name !== "preview" && route.name !== "terms" && route.name !== "privacy" && route.name !== "licenses" && route.name !== "login") {
+    if (state.kind === "anon" && route.name !== "home" && route.name !== "preview" && route.name !== "terms" && route.name !== "privacy" && route.name !== "licenses" && route.name !== "login" && route.name !== "docs") {
       navigate("/login");
     }
   }, [state, route.name]);
@@ -141,6 +143,7 @@ export function App() {
 
   if (state.kind === "anon") {
     if (route.name === "home") return <HomePage authenticated={false} />;
+    if (route.name === "docs") return <DocsPage authenticated={false} />;
     if (route.name === "preview") return <PreviewPage />;
     if (route.name === "terms") return <LegalPage doc="terms" />;
     if (route.name === "privacy") return <LegalPage doc="privacy" />;
@@ -228,6 +231,9 @@ function AppShell({
 
   let content;
   switch (route.name) {
+    case "docs":
+      content = <DocsPage authenticated />;
+      break;
     case "group":
       content = (
         <GroupView
@@ -308,6 +314,15 @@ function AppShell({
                 <SearchIcon fontSize="small" />
               </IconButton>
             </Tooltip>
+            <Tooltip title="使い方">
+              <IconButton
+                aria-label="使い方"
+                onClick={() => navigate("/docs")}
+                sx={{ color: "text.secondary" }}
+              >
+                <MenuBookOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
             <IconButton
               aria-label="通知"
               onClick={onOpenNotifications}
@@ -381,6 +396,17 @@ function AppShell({
                 </MenuItem>
               ))}
               <Divider sx={{ my: 0.5 }} />
+              <MenuItem
+                onClick={() => {
+                  setAccountMenu(null);
+                  navigate("/docs");
+                }}
+              >
+                <ListItemIcon>
+                  <MenuBookOutlinedIcon fontSize="small" />
+                </ListItemIcon>
+                使い方
+              </MenuItem>
               <MenuItem
                 onClick={() => {
                   setAccountMenu(null);

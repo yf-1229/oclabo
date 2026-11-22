@@ -100,6 +100,25 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
   結果は `?tab=` / `?file=` / `?task=` / `?survey=` のディープリンクで各画面へ移動する。
 - コメントとチェックリストの変更も `audit_logs` に記録する (履歴からのロールバック対象外)。
 
+## カレンダー・繰り返し・テンプレート・自動化・保存ビュー・ダイジェスト
+
+- 機能ガイドは `/docs` (ログイン前後どちらからも開ける)。内容の正は `src/shared/docs.ts`。
+- カレンダー: グループタブの「カレンダー」で月グリッド / タイムラインを切り替える。
+  `GET /api/agenda?groupId=&from=&to=` がイベントと期限タスクを返す。
+- 繰り返しタスク: `tasks.recurrence` (`none` / `daily` / `weekly` / `monthly`) と
+  `recurrence_until`。完了にすると次回を自動作成し、`tasks_recurrence_unique`
+  (`recurrence_series_id`, `due_date`) で二重生成を防ぐ。担当とチェックリスト (未完了) を引き継ぐ。
+- テンプレート: `templates` にタスク / 決定事項 / 議事録の payload を保存する。
+  `GET/POST/PATCH/DELETE /api/templates?groupId=`。各追加フォームの「テンプレート」から適用する。
+- 自動化: `automation_rules` の trigger (`task.created` / `task.status_changed`) と
+  actions (優先度・ラベル・担当)。適用は `src/worker/automation.ts`。状態変更は行わない (ループ防止)。
+  設定タブの「自動化」で管理する (グループ管理者のみ)。
+- 保存ビュー: `saved_views` はユーザー個人の絞り込み条件。`GET/POST/DELETE /api/views?groupId=`。
+- メールダイジェスト: `user.digest_frequency` / `digest_last_sent_at`。毎日 0:00 UTC (9:00 JST) の
+  Cron Trigger で `runDigests` を実行する。`POST /api/digest/test` で自分宛にテスト送信できる。
+  `RESEND_API_KEY` 未設定時は `digest_dev` ログに内容を出す。
+- テンプレート・自動化・保存ビューの変更も `audit_logs` に記録する (ロールバック対象外)。
+
 ## 権限
 
 操作ごとの権限は 2 段階で決まる。定義の正は `src/shared/permissions.ts`。
@@ -236,7 +255,7 @@ TeamRoom Durable Object の migration は `wrangler deploy` 時に適用され�
 
 ## 実装状況
 
-M0〜M7 を実装済み。セキュリティ確認は [`SECURITY.md`](./SECURITY.md)。
+M0〜M8 を実装済み。セキュリティ確認は [`SECURITY.md`](./SECURITY.md)。機能ガイドは [`/docs`](./src/shared/docs.ts)。
 
 - M0: メール認証、オーナー承認、Kanban
 - M1: 決定事項、audit_logs とロールバック、Durable Object によるリアルタイム同期
@@ -249,6 +268,8 @@ M0〜M7 を実装済み。セキュリティ確認は [`SECURITY.md`](./SECURITY
   グループ必須化と `g1` への移行)
 - M7: コメント (@メンション・絵文字リアクション)、タスクのチェックリスト、横断検索と
   `⌘K` コマンドパレット。競合調査は [`docs/competitor-analysis.md`](./docs/competitor-analysis.md)。
+- M8: カレンダー / タイムライン、繰り返しタスク、テンプレート、自動化ルール、保存ビュー、
+  メールダイジェスト、アプリ内の機能ガイド (`/docs`) とログイン前後のリンク。
 
 リアルタイム同期は `GET /api/ws` → TeamRoom Durable Object。書き込みは D1 が正で、
 再接続時は各画面が全量を再取得する。

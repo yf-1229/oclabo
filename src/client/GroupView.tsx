@@ -1,5 +1,6 @@
 import ArrowBackOutlinedIcon from "@mui/icons-material/ArrowBackOutlined";
 import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
+import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import CategoryOutlinedIcon from "@mui/icons-material/CategoryOutlined";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
@@ -30,6 +31,7 @@ import type { Group, GroupMember } from "../shared/domain";
 import type { AppRole } from "../shared/tasks";
 import { api, cacheGet } from "./api";
 import { Board } from "./Board";
+import { CalendarPage } from "./CalendarPage";
 import { DecisionsPage } from "./DecisionsPage";
 import { EventsPage } from "./EventsPage";
 import { FileDetailPage } from "./FileDetailPage";
@@ -49,6 +51,7 @@ import { useConfirm } from "./confirm";
 
 type TabKey =
   | "board"
+  | "calendar"
   | "decisions"
   | "events"
   | "logs"
@@ -64,6 +67,7 @@ type SettingsView = "basic" | "members" | "history";
 
 const TAB_LABELS: Record<TabKey, string> = {
   board: "ボード",
+  calendar: "カレンダー",
   decisions: "決定事項",
   events: "出欠",
   logs: "議事録",
@@ -76,6 +80,7 @@ const TAB_LABELS: Record<TabKey, string> = {
 
 const TAB_ICONS: Record<TabKey, typeof DashboardOutlinedIcon> = {
   board: DashboardOutlinedIcon,
+  calendar: CalendarMonthOutlinedIcon,
   decisions: PushPinOutlinedIcon,
   events: EventAvailableOutlinedIcon,
   logs: ForumOutlinedIcon,
@@ -150,6 +155,7 @@ export function GroupView({
   // 履歴・メンバーは個別タブではなく「設定」タブ配下に置き、グループ内の行き先を絞る。
   const tabs: TabKey[] = [
     "board",
+    "calendar",
     "decisions",
     "events",
     "logs",
@@ -230,6 +236,16 @@ export function GroupView({
         ? `/groups/${encodeURIComponent(groupId)}`
         : `/groups/${encodeURIComponent(groupId)}?tab=${encodeURIComponent(next)}`,
     );
+  };
+
+  /** カレンダーから開いたタスクは、ボードの ?task= 詳細に引き継ぐ。 */
+  const openTaskFromCalendar = (id: string) => {
+    window.history.replaceState(
+      null,
+      "",
+      `/groups/${encodeURIComponent(groupId)}?task=${encodeURIComponent(id)}`,
+    );
+    setTab("board");
   };
 
   const openFile = (id: string) => {
@@ -330,6 +346,14 @@ export function GroupView({
             <>
               {tab === "board" && (
                 <Board version={version} groupId={groupId} groupName={group?.name} currentUserId={userId} onOpenFile={openFile} />
+              )}
+              {tab === "calendar" && (
+                <CalendarPage
+                  groupId={groupId}
+                  version={version}
+                  onOpenTask={openTaskFromCalendar}
+                  onOpenEvent={() => void switchTab("events")}
+                />
               )}
               {tab === "decisions" && <DecisionsPage version={version} groupId={groupId} />}
               {tab === "events" && <EventsPage version={version} userId={userId} groupId={groupId} />}

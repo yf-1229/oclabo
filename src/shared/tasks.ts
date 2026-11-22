@@ -10,6 +10,45 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   done: "✅ 完了",
 };
 
+export const RECURRENCE_RULES = ["none", "daily", "weekly", "monthly"] as const;
+export type RecurrenceRule = (typeof RECURRENCE_RULES)[number];
+
+export const RECURRENCE_LABELS: Record<RecurrenceRule, string> = {
+  none: "繰り返さない",
+  daily: "毎日",
+  weekly: "毎週",
+  monthly: "毎月",
+};
+
+/** 次回の期限を JST の "YYYY-MM-DDTHH:mm" で返す。月末はその月の末日に丸める。 */
+export function nextOccurrence(dueDate: string, rule: RecurrenceRule): string | null {
+  if (rule === "none") return null;
+  const [date = "", time = "23:59"] = dueDate.split("T");
+  const [year = 0, month = 0, day = 0] = date.split("-").map(Number);
+  if (!year || !month || !day) return null;
+
+  let next: Date;
+  if (rule === "daily" || rule === "weekly") {
+    next = new Date(Date.UTC(year, month - 1, day + (rule === "daily" ? 1 : 7)));
+  } else {
+    const firstOfNext = new Date(Date.UTC(year, month, 1));
+    const lastDay = new Date(
+      Date.UTC(firstOfNext.getUTCFullYear(), firstOfNext.getUTCMonth() + 1, 0),
+    ).getUTCDate();
+    next = new Date(
+      Date.UTC(firstOfNext.getUTCFullYear(), firstOfNext.getUTCMonth(), Math.min(day, lastDay)),
+    );
+  }
+
+  return `${next.toISOString().slice(0, 10)}T${time || "23:59"}`;
+}
+
+/** 次回が繰り返し終了日を過ぎているか。日付部分だけを比較する。 */
+export function recurrenceEnded(nextDue: string, until: string | null): boolean {
+  if (!until) return false;
+  return nextDue.slice(0, 10) > until.slice(0, 10);
+}
+
 export const PRIORITY_LABELS: Record<Priority, string> = {
   high: "高",
   medium: "中",
@@ -61,6 +100,11 @@ export type Task = {
   assigneeIds: string[];
   /** ワイルドカード選択 (後に参加したメンバーにも適用される)。 */
   assigneeSelectors: AssigneeSelector[];
+  /** 繰り返し設定。完了時に次回を作る。 */
+  recurrence: RecurrenceRule;
+  recurrenceUntil: string | null;
+  /** 生成された回のシリーズ ID (元タスクの ID)。 */
+  recurrenceSeriesId: string | null;
   position: number;
   labels: string[];
   groupId: string | null;
@@ -91,4 +135,5 @@ export type SessionUser = {
   status: "pending" | "active" | "suspended";
   emailVerified: boolean;
   aiEnabled: boolean;
+  digestFrequency?: "off" | "daily" | "weekly";
 };
