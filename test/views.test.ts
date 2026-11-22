@@ -41,7 +41,7 @@ function seed(db: ReturnType<typeof newDatabase>) {
   `);
 }
 
-/** 0032 以降の組織。carol だけ Admin 役職にする。 */
+/** 0033 以降の組織。carol だけ Admin 役職にする。 */
 function seedOrg(db: ReturnType<typeof newDatabase>) {
   db.exec(`
     INSERT INTO "organizations" ("id", "name", "invite_code", "created_by", "created_at", "updated_at")

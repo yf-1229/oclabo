@@ -142,7 +142,7 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
 - エクスポートは初期値で Admin / オーナーのみ (カスタム役職に許可できる)。
 - 組織は `organizations` / `organization_members` / `organization_roles`。v1 は 1 ユーザー 1 組織で、
   コンテンツ側に `org_id` は持たない (アクセス制御のみ組織に寄せる)。
-  `migrations/0032_organizations.sql` が既存データを既定組織へ移す。facilitator は Admin 役職、
+  `migrations/0033_organizations.sql` が既存データを既定組織へ移す。facilitator は Admin 役職、
   member は「一般」役職に変換し、`role_permissions` の差分は「一般」へ畳み込む。
 - グループなしのコンテンツは廃止した。`npm run db:migrate` (本番は `npm run db:migrate:remote`) で
   `migrations/0011_permissions.sql` を適用し、既存の行は `g1` に移行する

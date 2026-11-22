@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 
 /**
- * 0032 の移行テスト。導入前の最小スキーマを作り、migration を 1 回適用して
+ * 0033 の移行テスト。導入前の最小スキーマを作り、migration を 1 回適用して
  * 既存ユーザーが従来と同じ操作を維持できることを確認する。
  */
 function legacyDatabase() {
@@ -62,7 +62,7 @@ function legacyDatabase() {
       ('t1', '["all","facilitator"]'),
       ('t2', '["member"]');
   `);
-  db.exec(readFileSync(join(process.cwd(), "migrations", "0032_organizations.sql"), "utf8"));
+  db.exec(readFileSync(join(process.cwd(), "migrations", "0033_organizations.sql"), "utf8"));
   return db;
 }
 
