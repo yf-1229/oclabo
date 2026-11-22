@@ -1,10 +1,19 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { recordAudit } from "../audit";
 import { getDb } from "../db/client";
-import { groupMemberLevels, groupMembers, groups, taskAssignees, tasks, user } from "../db/schema";
+import {
+  groupMemberLevels,
+  groupMembers,
+  groups,
+  organizationMembers,
+  organizationRoles,
+  taskAssignees,
+  tasks,
+  user,
+} from "../db/schema";
 import { assignedGroupIds, seesAllGroups } from "../groups";
-import { requireOwner, requireUser } from "../middleware";
+import { requireOrgAdmin, requireUser } from "../middleware";
 import { canManageGroup } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -60,29 +69,42 @@ groupRoutes.get("/:id", async (c) => {
   const members = await db
     .select({
       userId: groupMembers.userId,
-      role: groupMembers.role,
       name: user.name,
       email: user.email,
-      globalRole: user.role,
+      accountRole: user.role,
+      roleName: sql<string>`${organizationRoles.name}`.as("group_role_name"),
+      isAdmin: organizationRoles.isAdmin,
     })
     .from(groupMembers)
-    .leftJoin(user, eq(user.id, groupMembers.userId))
+    .innerJoin(user, eq(user.id, groupMembers.userId))
+    .leftJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.userId, groupMembers.userId),
+        eq(organizationMembers.status, "active"),
+      ),
+    )
+    .leftJoin(organizationRoles, eq(organizationRoles.id, organizationMembers.roleId))
     .where(eq(groupMembers.groupId, id))
     .orderBy(asc(user.name));
 
+  const viewerIsOwner = c.get("user").role === "owner";
   return c.json({
     group: toGroup(group),
-    members: members.map((row) => ({
-      userId: row.userId,
-      role: row.role,
-      name: row.name ?? "不明",
-      email: row.email ?? "",
-      globalRole: row.globalRole ?? "member",
-    })),
+    members: members
+      .filter((row) => viewerIsOwner || row.accountRole !== "owner")
+      .map((row) => ({
+        userId: row.userId,
+        name: row.name,
+        email: row.email,
+        globalRole:
+          row.accountRole === "owner" ? ("owner" as const) : row.isAdmin ? ("admin" as const) : ("member" as const),
+        roleName: row.roleName,
+      })),
   });
 });
 
-groupRoutes.post("/", requireOwner, async (c) => {
+groupRoutes.post("/", requireOrgAdmin, async (c) => {
   const parsed = groupInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
@@ -106,7 +128,7 @@ groupRoutes.post("/", requireOwner, async (c) => {
   return c.json({ group: toGroup(created!) }, 201);
 });
 
-groupRoutes.patch("/:id", requireOwner, async (c) => {
+groupRoutes.patch("/:id", requireOrgAdmin, async (c) => {
   const parsed = groupInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
@@ -134,7 +156,7 @@ groupRoutes.patch("/:id", requireOwner, async (c) => {
   return c.json({ group: toGroup(updated) });
 });
 
-groupRoutes.delete("/:id", requireOwner, async (c) => {
+groupRoutes.delete("/:id", requireOrgAdmin, async (c) => {
   const id = c.req.param("id");
   const db = getDb(c.env.DB);
   const [before] = await db
@@ -150,7 +172,7 @@ groupRoutes.delete("/:id", requireOwner, async (c) => {
   return c.body(null, 204);
 });
 
-groupRoutes.post("/:id/members", requireOwner, async (c) => {
+groupRoutes.post("/:id/members", requireOrgAdmin, async (c) => {
   const parsed = groupMemberInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
@@ -160,38 +182,40 @@ groupRoutes.post("/:id/members", requireOwner, async (c) => {
   const [group] = await db.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).limit(1);
   if (!group) return c.json({ error: "not_found" }, 404);
   const [member] = await db
-    .select({ id: user.id, role: user.role, status: user.status })
+    .select({ id: user.id, status: user.status })
     .from(user)
+    .innerJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.userId, user.id),
+        eq(organizationMembers.orgId, c.get("user").orgId ?? ""),
+        eq(organizationMembers.status, "active"),
+      ),
+    )
     .where(eq(user.id, parsed.data.userId))
     .limit(1);
   if (!member || member.status !== "active") return c.json({ error: "invalid_user" }, 400);
 
-  // グループ内のロールはアカウントのロールに統一する。
-  // owner / facilitator はグループでも facilitator、それ以外は member。
-  const groupRole = member.role === "owner" || member.role === "facilitator" ? "facilitator" : "member";
-
   await db
     .insert(groupMembers)
-    .values({ groupId, userId: parsed.data.userId, role: groupRole })
-    .onConflictDoUpdate({
+    .values({ groupId, userId: parsed.data.userId })
+    .onConflictDoNothing({
       target: [groupMembers.groupId, groupMembers.userId],
-      set: { role: groupRole },
     });
   await recordAudit(db, c.get("user").id, "create", "groupMember", `${groupId}:${parsed.data.userId}`, null, {
     groupId,
     userId: parsed.data.userId,
-    role: groupRole,
   });
   await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
   return c.json({ ok: true });
 });
 
-groupRoutes.delete("/:id/members/:userId", requireOwner, async (c) => {
+groupRoutes.delete("/:id/members/:userId", requireOrgAdmin, async (c) => {
   const db = getDb(c.env.DB);
   const groupId = c.req.param("id");
   const userId = c.req.param("userId");
   const [before] = await db
-    .select({ role: groupMembers.role, level: groupMemberLevels.level })
+    .select({ level: groupMemberLevels.level })
     .from(groupMembers)
     .leftJoin(
       groupMemberLevels,
@@ -218,7 +242,6 @@ groupRoutes.delete("/:id/members/:userId", requireOwner, async (c) => {
   await recordAudit(db, c.get("user").id, "delete", "groupMember", `${groupId}:${userId}`, {
     groupId,
     userId,
-    role: before.role,
     level: before.level,
   }, null);
   await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
@@ -232,31 +255,39 @@ groupRoutes.get("/:id/permissions", async (c) => {
   const rows = await db
     .select({
       userId: groupMembers.userId,
-      groupRole: groupMembers.role,
       name: user.name,
       email: user.email,
-      globalRole: user.role,
+      accountRole: user.role,
+      roleName: sql<string>`${organizationRoles.name}`.as("permission_role_name"),
+      isAdmin: organizationRoles.isAdmin,
     })
     .from(groupMembers)
-    .leftJoin(user, eq(user.id, groupMembers.userId))
+    .innerJoin(user, eq(user.id, groupMembers.userId))
+    .leftJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.userId, groupMembers.userId),
+        eq(organizationMembers.status, "active"),
+      ),
+    )
+    .leftJoin(organizationRoles, eq(organizationRoles.id, organizationMembers.roleId))
     .where(eq(groupMembers.groupId, groupId))
     .orderBy(asc(user.name));
   const levels = await db.select().from(groupMemberLevels).where(eq(groupMemberLevels.groupId, groupId));
   const levelByUser = new Map(levels.map((row) => [row.userId, row.level]));
   const actor = c.get("user");
   return c.json({
-    members: rows.map((row) => ({
-      userId: row.userId,
-      name: row.name ?? "不明",
-      email: row.email ?? "",
-      globalRole: row.globalRole ?? "member",
-      groupRole: row.groupRole,
-      level: row.groupRole === "facilitator" ? "manage" : (levelByUser.get(row.userId) ?? "edit"),
-      editable:
-        row.userId !== actor.id &&
-        row.groupRole !== "facilitator" &&
-        (actor.role === "owner" || row.globalRole === "member"),
-    })),
+    members: rows
+      .filter((row) => actor.role === "owner" || row.accountRole !== "owner")
+      .map((row) => ({
+        userId: row.userId,
+        name: row.name,
+        email: row.email,
+        roleName: row.roleName,
+        isAdmin: !!row.isAdmin,
+        level: levelByUser.get(row.userId) ?? "manage",
+        editable: row.userId !== actor.id,
+      })),
   });
 });
 
@@ -270,16 +301,11 @@ groupRoutes.put("/:id/members/:userId/level", async (c) => {
   if (!(await canManageGroup(db, actor, groupId))) return c.json({ error: "forbidden" }, 403);
   if (userId === actor.id) return c.json({ error: "cannot_change_self" }, 400);
   const [target] = await db
-    .select({ groupRole: groupMembers.role, globalRole: user.role })
+    .select({ userId: groupMembers.userId })
     .from(groupMembers)
-    .leftJoin(user, eq(user.id, groupMembers.userId))
     .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
     .limit(1);
   if (!target) return c.json({ error: "not_found" }, 404);
-  if (target.groupRole === "facilitator") return c.json({ error: "forbidden" }, 403);
-  if (actor.role !== "owner" && target.globalRole !== "member") {
-    return c.json({ error: "forbidden" }, 403);
-  }
   const [before] = await db
     .select({ level: groupMemberLevels.level })
     .from(groupMemberLevels)
@@ -295,7 +321,7 @@ groupRoutes.put("/:id/members/:userId/level", async (c) => {
   await recordAudit(db, actor.id, "update", "groupMember", `${groupId}:${userId}`, {
     groupId,
     userId,
-    level: before?.level ?? "edit",
+    level: before?.level ?? "manage",
   }, { groupId, userId, level: parsed.data.level });
   await broadcast(c.env, { entity: "permission", id: groupId, action: "update" });
   return c.json({ ok: true });

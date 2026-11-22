@@ -4,10 +4,9 @@ import { base64ToBytes, bytesToBase64 } from "../shared/base64";
 import { markdownFromYdoc, ydocFromMarkdown } from "./collab";
 import { recordAudit } from "./audit";
 import { getDb } from "./db/client";
-import { attachments, user as users } from "./db/schema";
+import { attachments } from "./db/schema";
 import { can } from "./permissions";
 import { broadcast } from "./realtime";
-import type { AppRole } from "../shared/tasks";
 import type { Bindings } from "./types";
 
 type RealtimeEvent = {
@@ -53,7 +52,6 @@ export class TeamRoom {
   private readonly docs = new Map<string, DocState>();
   private readonly sessions = new Map<WebSocket, Session>();
   private readonly presence = new Map<string, Map<string, Peer>>();
-  private readonly roles = new Map<string, string>();
 
   constructor(
     private readonly state: DurableObjectState,
@@ -244,8 +242,7 @@ export class TeamRoom {
       return;
     }
     const db = getDb(this.env.DB);
-    const role = (await this.roleOf(db, userId)) as AppRole;
-    const editable = await can(db, { id: userId, role }, meta.groupId, "file.edit");
+    const editable = await can(db, { id: userId }, meta.groupId, "file.edit");
     const next: Session = { userId, name, docId, canEdit: editable };
     this.sessions.set(socket, next);
     this.setPresence(docId, { userId, name, block: null, pos: null });
@@ -268,19 +265,6 @@ export class TeamRoom {
     }
     this.send(socket, { t: "peers", doc: docId, peers: this.peersOf(docId) });
     this.sendToDoc(docId, { t: "peers", doc: docId, peers: this.peersOf(docId) }, socket);
-  }
-
-  private async roleOf(db: ReturnType<typeof getDb>, userId: string) {
-    const cached = this.roles.get(userId);
-    if (cached) return cached;
-    const [row] = await db
-      .select({ role: users.role })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-    const role = row?.role ?? "member";
-    if (row) this.roles.set(userId, role);
-    return role;
   }
 
   private async loadDocMeta(docId: string) {

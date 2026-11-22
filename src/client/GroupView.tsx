@@ -91,19 +91,19 @@ const TAB_ICONS: Record<TabKey, typeof DashboardOutlinedIcon> = {
   settings: SettingsOutlinedIcon,
 };
 
-type AdminUser = { id: string; name: string; email: string; role: string; status: string };
+type Candidate = { id: string; name: string };
 
-/** グループ内のロール表示はアカウントのロールに統一する。 */
+/** グループ内のロール表示は組織内の立場に統一する。 */
 const ROLE_LABELS: Record<string, string> = {
   owner: "オーナー",
-  facilitator: "ファシリテーター",
+  admin: "Admin",
   member: "メンバー",
-  guest: "ゲスト",
 };
 
 export function GroupView({
   groupId,
   role,
+  isAdmin,
   userId,
   aiEnabled,
   version,
@@ -111,6 +111,7 @@ export function GroupView({
 }: {
   groupId: string;
   role: AppRole;
+  isAdmin: boolean;
   userId: string;
   aiEnabled: boolean;
   version: number;
@@ -131,7 +132,7 @@ export function GroupView({
   const isOwner = role === "owner";
   const { can, canManageGroup } = usePermissions();
   const confirmDialog = useConfirm();
-  const showSettings = isOwner || canManageGroup || can("export.run");
+  const showSettings = isOwner || isAdmin || canManageGroup || can("export.run");
 
   const load = useCallback(async () => {
     const cached = cacheGet<{ group: Group }>(`/groups/${groupId}`);
@@ -167,11 +168,11 @@ export function GroupView({
   const settingsItems: Array<{ value: SettingsView; label: string }> = [
     { value: "basic", label: "グループ設定" },
   ];
+  if (isOwner || isAdmin) {
+    settingsItems.push({ value: "members", label: "メンバー" });
+  }
   if (isOwner) {
-    settingsItems.push(
-      { value: "members", label: "メンバー" },
-      { value: "history", label: "履歴" },
-    );
+    settingsItems.push({ value: "history", label: "履歴" });
   }
 
   const tabsKey = tabs.join(",");
@@ -401,9 +402,9 @@ export function GroupView({
                     />
                   </Box>
                   {settingsView === "basic" && (
-                    <SettingsPage version={version} groupId={groupId} role={role} />
+                    <SettingsPage version={version} groupId={groupId} />
                   )}
-                  {settingsView === "members" && isOwner && (
+                  {settingsView === "members" && (isOwner || isAdmin) && (
                     <GroupMembersPanel
                       group={group}
                       onGroupChanged={load}
@@ -432,19 +433,19 @@ function GroupMembersPanel({
   onGroupChanged: () => Promise<void>;
 }) {
   const [members, setMembers] = useState<GroupMember[]>([]);
-  const [candidates, setCandidates] = useState<AdminUser[]>([]);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [addUserId, setAddUserId] = useState("");
   const [publicBusy, setPublicBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [groupData, userData] = await Promise.all([
+      const [groupData, memberData] = await Promise.all([
         api<{ members: GroupMember[] }>(`/groups/${groupId}`),
-        api<{ users: AdminUser[] }>("/admin/users"),
+        api<{ members: Candidate[] }>("/members"),
       ]);
       setMembers(groupData.members);
-      setCandidates(userData.users.filter((user) => user.status === "active" && user.role !== "guest"));
+      setCandidates(memberData.members);
       setError(null);
     } catch {
       setError("メンバーを取得できませんでした");
@@ -535,7 +536,7 @@ function GroupMembersPanel({
           <MenuItem value="">選択してください</MenuItem>
           {available.map((user) => (
             <MenuItem key={user.id} value={user.id}>
-              {user.name} ({user.email})
+              {user.name}
             </MenuItem>
           ))}
         </TextField>
@@ -570,7 +571,7 @@ function GroupMembersPanel({
             <Chip
               size="small"
               variant="outlined"
-              label={ROLE_LABELS[member.globalRole] ?? ROLE_LABELS[member.role]}
+              label={ROLE_LABELS[member.globalRole]}
             />
             <IconButton aria-label="削除" onClick={() => void remove(member.userId)}>
               <DeleteOutlinedIcon fontSize="small" />

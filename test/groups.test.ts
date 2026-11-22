@@ -10,7 +10,7 @@ describe("scrubUserId", () => {
     expect(scrubUserId("u2", new Set(["u1"]))).toBeNull();
   });
 
-  test("owner/facilitator (null) は全員そのまま", () => {
+  test("全員可視 (null) はそのまま返す", () => {
     expect(scrubUserId("u2", null)).toBe("u2");
   });
 });

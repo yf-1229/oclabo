@@ -16,20 +16,20 @@ Cloudflare Workers + React (Vite) + D1 の単一アプリ。仕様は `plan.md`�
 - `compatibility_date` を上げると workerd が未対応で dev が起動しない。現在は `2026-11-03`。
 - ローカル D1 の実体は `.wrangler/state/v3/d1`。リセットは `.wrangler` 削除後に `npm run db:migrate`。
 - better-auth のテーブル名は単数 (`user` / `session` / `account` / `verification`)。スキーマ変更時は `src/worker/db/schema.ts` と `migrations/` を同時に更新する。
-- 認証は Google またはメール OTP (ワンタイムコード)。パスワードは廃止。取得はメールのみ（名前はメールのローカル部）。`emailVerified` と `status=active` の両方が揃うまで API は 403。承認は owner のみ。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` が両方あるときだけ Google が有効。
+- 認証は Google またはメール OTP (ワンタイムコード)。パスワードは廃止。取得はメールのみ（名前はメールのローカル部）。`emailVerified` の後にオンボーディング (組織作成 / 招待コード参加) を行う。組織の `organization_members.status=active` が揃うまでアプリ API は 403。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` が両方あるときだけ Google が有効。
 - セッションは 30 日保持（利用で延長）。パスワードログインは廃止済み。`migrations/0014_remove_credential_accounts.sql` で credential アカウント行を削除。
 - `RESEND_API_KEY` は OTP 送信用。未設定時はコードが dev サーバーのログに出る (`verification_otp_dev`)。
-- 新規登録は `guest`/`pending`。owner の承認で `member`/`active` になる。
+- 新規登録は `guest`/`pending`。初回ログイン後のオンボーディングで組織を作成 (Admin/active) するか、招待コードで参加 (pending) する。Admin の承認で `active` になる。
 - `OWNER_EMAIL` のアカウントだけ作成時に `owner`/`active`。未設定だとオーナーが作れない。
 - `.dev.vars` は gitignore。`BETTER_AUTH_URL` は `.dev.vars` が `wrangler.jsonc` の `vars` を上書きする。
-- 権限は `src/shared/permissions.ts` が正。mutation を追加したら `can()` を呼ぶ。`group_id` はアプリ層で必須。グループ内のロール表記はアカウントのロールに統一 (owner/facilitator → グループでも facilitator)。
+- 権限は `src/shared/permissions.ts` が正。mutation を追加したら `can()` を呼ぶ。`group_id` はアプリ層で必須。`user.role` は owner/guest の 2 値で、実効権限は `organization_roles` の役職 × `group_member_levels`。Admin は `is_admin=1` の役職で全権限、カスタム役職に Admin 固定キー (`member.approve` / `member.suspend` / `role.manage` / `org.manage` / `group.permission`) は入れられない。
 - タスクの担当者は `task_assignees`。`tasks.assignee_id` は旧列。期限は JST の `YYYY-MM-DDTHH:mm`。
 
 ## 構造
 - `src/worker/` — Hono の入口 (`index.ts`)、better-auth、middleware、routes、Drizzle スキーマ
 - `src/client/` — React + MUI (SPA)。Apple HIG + Trello 風。API は `/api/*` のみ
 - `src/shared/` — クライアントと Worker で共有する型・定数
-- `test/` — Vitest。DB を使わない純粋関数のみ (route の結合テストは未整備)
+- `test/` — Vitest。node:sqlite で migrations を適用する結合テスト (`test/d1.ts`) と純粋関数。
 
 ## 検証
 `npm run typecheck && npm test && npm run build`。
@@ -38,7 +38,8 @@ API の確認は `npm run dev` を起動して `curl localhost:5173/api/health`�
 ## 現状
 M0〜M8 実装済み。決定事項、audit_logs/ロールバック、TeamRoom Durable Object による
 リアルタイム同期、出欠、LINE 履歴・議事録、R2 ファイル、Tally、通知、LLM ラベル候補、
-markdown エクスポート、go-with-me、ロール別 + グループ段階の権限。
+markdown エクスポート、go-with-me、組織の役職 + グループ段階の権限、マルチテナント化
+(`organizations` / `organization_members` / `organization_roles`、Admin + カスタム役職・招待コード)。
 M8 でカレンダー / タイムライン、繰り返しタスク、テンプレート、自動化、保存ビュー、
 メールダイジェスト、アプリ内 `/docs` を追加。セキュリティ確認は `SECURITY.md`。
 

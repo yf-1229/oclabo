@@ -1,49 +1,48 @@
 import { and, eq } from "drizzle-orm";
 import {
-  applyOverrides,
-  DEFAULT_ROLE_PERMISSIONS,
+  isAdminOnlyPermission,
   isGlobalPermission,
   resolvePermissions,
   type PermissionKey,
   type PermissionLevel,
 } from "../shared/permissions";
-import type { AppRole } from "../shared/tasks";
-import type { getDb } from "./db/client";
-import { groupMemberLevels, groupMembers, rolePermissions } from "./db/schema";
-import { canAccessGroup, seesAllGroups } from "./groups";
+import type { AppRole, MembershipStatus } from "../shared/tasks";
+import type { AppDb } from "./db/client";
+import { groupMemberLevels } from "./db/schema";
+import { canAccessGroup } from "./groups";
+import { resolveMembership, type Membership } from "./orgs";
 
-type Db = ReturnType<typeof getDb>;
-type User = { id: string; role: AppRole };
-type Role = "facilitator" | "member";
+type User = {
+  id: string;
+  role?: AppRole;
+  orgId?: string | null;
+  roleId?: string | null;
+  roleName?: string | null;
+  isAdmin?: boolean;
+  membershipStatus?: MembershipStatus | null;
+  rolePermissions?: PermissionKey[];
+};
 
-export async function roleOverrides(
-  db: Db,
-): Promise<Partial<Record<Role, PermissionKey[]>>> {
-  const rows = await db
-    .select({
-      role: rolePermissions.role,
-      permission: rolePermissions.permission,
-      allowed: rolePermissions.allowed,
-    })
-    .from(rolePermissions);
-
-  const result: Partial<Record<Role, PermissionKey[]>> = {};
-  for (const role of ["facilitator", "member"] as const) {
-    const roleRows = rows.filter((row) => row.role === role);
-    if (roleRows.length === 0) continue;
-    result[role] = applyOverrides(
-      DEFAULT_ROLE_PERMISSIONS[role],
-      roleRows.map((row) => ({
-        permission: row.permission as PermissionKey,
-        allowed: row.allowed,
-      })),
-    );
+/** ミドルウェアが解決済みならそれを、部分ユーザー (DO など) なら DB から引く。 */
+async function membershipOf(db: AppDb, user: User): Promise<Membership | null> {
+  if (user.orgId !== undefined) {
+    if (!user.orgId || !user.membershipStatus) return null;
+    return {
+      orgId: user.orgId,
+      orgName: "",
+      inviteCode: "",
+      roleId: user.roleId ?? null,
+      roleName: user.roleName ?? null,
+      isAdmin: !!user.isAdmin,
+      status: user.membershipStatus,
+      permissions: user.rolePermissions ?? [],
+    };
   }
-  return result;
+  return resolveMembership(db, user.id);
 }
 
 export async function groupLevel(
-  db: Db,
+  db: AppDb,
   groupId: string,
   userId: string,
 ): Promise<PermissionLevel> {
@@ -57,55 +56,42 @@ export async function groupLevel(
   return row?.level ?? "manage";
 }
 
-export async function groupRoleOf(
-  db: Db,
-  groupId: string,
-  userId: string,
-): Promise<Role | null> {
-  const [row] = await db
-    .select({ role: groupMembers.role })
-    .from(groupMembers)
-    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
-    .limit(1);
-  return row?.role ?? null;
-}
-
+/** owner と Admin 役職は全グループを管理できる。それ以外は不可。 */
 export async function canManageGroup(
-  db: Db,
+  db: AppDb,
   user: User,
   groupId: string | null,
 ): Promise<boolean> {
-  if (seesAllGroups(user)) return true;
-  if (!groupId) return false;
-  return (await groupRoleOf(db, groupId, user.id)) === "facilitator";
+  const membership = await membershipOf(db, user);
+  if (user.role === "owner" || membership?.isAdmin) return true;
+  return false;
 }
 
 export async function can(
-  db: Db,
+  db: AppDb,
   user: User,
   groupId: string | null,
   key: PermissionKey,
 ): Promise<boolean> {
   if (user.role === "owner") return true;
-  if (key === "group.permission") return canManageGroup(db, user, groupId);
 
-  const overrides = await roleOverrides(db);
-  if (isGlobalPermission(key)) {
-    return resolvePermissions({ role: user.role, overrides }).includes(key);
-  }
+  const membership = await membershipOf(db, user);
+  if (!membership || membership.status !== "active") return false;
+  if (membership.isAdmin) return true;
+  if (isAdminOnlyPermission(key)) return false;
 
-  if (!groupId) return false;
-  if (!(await canAccessGroup(db, user, groupId))) return false;
-  // 全体 facilitator は group_members 行が無くても manage 相当として扱う。
-  const groupRole = seesAllGroups(user)
-    ? "facilitator"
-    : await groupRoleOf(db, groupId, user.id);
-  const level = groupRole === "facilitator" ? "manage" : await groupLevel(db, groupId, user.id);
-  return resolvePermissions({ role: user.role, groupRole, level, overrides }).includes(key);
+  const effective = resolvePermissions({
+    role: "guest",
+    rolePermissions: membership.permissions,
+    level: groupId ? await groupLevel(db, groupId, user.id) : null,
+  });
+  if (!effective.includes(key)) return false;
+  if (isGlobalPermission(key) || !groupId) return isGlobalPermission(key);
+  return canAccessGroup(db, { ...user, isAdmin: false }, groupId);
 }
 
 export async function effectivePermissions(
-  db: Db,
+  db: AppDb,
   user: User,
   groupId: string | null,
 ): Promise<{
@@ -113,22 +99,22 @@ export async function effectivePermissions(
   canManageGroup: boolean;
   level: PermissionLevel | null;
 }> {
-  const overrides = await roleOverrides(db);
-  const canManage = await canManageGroup(db, user, groupId);
-  if (!groupId) {
-    return {
-      permissions: resolvePermissions({ role: user.role, overrides }),
-      canManageGroup: canManage,
-      level: null,
-    };
+  const membership = await membershipOf(db, user);
+  const canManage = user.role === "owner" || !!membership?.isAdmin;
+  if (user.role === "owner") {
+    return { permissions: [...resolvePermissions({ role: "owner" })], canManageGroup: true, level: null };
   }
-  // 全体 facilitator は group_members 行が無くても manage 相当として扱う。
-  const groupRole = seesAllGroups(user)
-    ? "facilitator"
-    : await groupRoleOf(db, groupId, user.id);
-  const level = groupRole === "facilitator" ? "manage" : await groupLevel(db, groupId, user.id);
+  const level = groupId ? await groupLevel(db, groupId, user.id) : null;
+  if (!membership || membership.status !== "active") {
+    return { permissions: [], canManageGroup: canManage, level };
+  }
   return {
-    permissions: resolvePermissions({ role: user.role, groupRole, level, overrides }),
+    permissions: resolvePermissions({
+      role: "guest",
+      isAdmin: membership.isAdmin,
+      rolePermissions: membership.permissions,
+      level,
+    }),
     canManageGroup: canManage,
     level,
   };

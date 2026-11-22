@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { ASSIGNEE_SELECTORS, PRIORITY_LABELS, type AssigneeSelector, type Priority } from "../shared/tasks";
 import { getDb } from "./db/client";
 import { attendance, calendarConnections, events, groupMembers, tasks, taskAssignees, user } from "./db/schema";
+import { resolveMembership } from "./orgs";
 import type { Bindings } from "./types";
 
 /** Google OAuth と Calendar API v3 のエンドポイント。 */
@@ -353,12 +354,21 @@ export async function desiredCalendarItems(
     .where(eq(taskAssignees.userId, userId));
   const explicit = new Set(explicitRows.map((row) => row.taskId));
 
+  const membershipRow = await resolveMembership(db, userId);
+  if (!membershipRow || membershipRow.status !== "active") return [];
+
+  const [account] = await db
+    .select({ role: user.role })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+  const selectorRole: AssigneeSelector =
+    account?.role === "owner" ? "owner" : membershipRow.isAdmin ? "admin" : "member";
   const memberRows = await db
-    .select({ groupId: groupMembers.groupId, role: user.role })
+    .select({ groupId: groupMembers.groupId })
     .from(groupMembers)
-    .innerJoin(user, eq(user.id, groupMembers.userId))
-    .where(and(eq(groupMembers.userId, userId), eq(user.status, "active"), ne(user.role, "guest")));
-  const membership = new Map(memberRows.map((row) => [row.groupId, row.role as string]));
+    .where(eq(groupMembers.userId, userId));
+  const membership = new Map(memberRows.map((row) => [row.groupId, selectorRole]));
 
   const taskRows = await db
     .select()

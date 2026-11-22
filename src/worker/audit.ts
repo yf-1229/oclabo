@@ -6,6 +6,9 @@ import {
   auditLogs,
   decisions,
   events,
+  organizationMembers,
+  organizationRoles,
+  organizations,
   surveyAnalyses,
   surveys,
   taskAssignees,
@@ -49,6 +52,22 @@ async function removeLogic(db: Db, entityType: AuditEntityType, id: string) {
     await db.update(attachments).set({ deletedAt: now }).where(eq(attachments.id, id));
   } else if (entityType === "survey") {
     await db.update(surveys).set({ deletedAt: now }).where(eq(surveys.id, id));
+  } else if (entityType === "organization") {
+    await db.delete(organizations).where(eq(organizations.id, id));
+  } else if (entityType === "organizationRole") {
+    await db.delete(organizationRoles).where(eq(organizationRoles.id, id));
+  } else if (entityType === "organizationMember") {
+    const [orgId, userId] = id.split(":");
+    if (orgId && userId) {
+      await db
+        .delete(organizationMembers)
+        .where(
+          and(
+            eq(organizationMembers.orgId, orgId),
+            eq(organizationMembers.userId, userId),
+          ),
+        );
+    }
   }
 }
 
@@ -158,6 +177,41 @@ async function restore(db: Db, entityType: AuditEntityType, row: Row) {
         deletedAt: null,
       })
       .where(eq(surveys.id, id));
+  } else if (entityType === "organization") {
+    await db
+      .update(organizations)
+      .set({
+        name: String(row.name),
+        description: (row.description as string | null) ?? null,
+        inviteCode: String(row.inviteCode),
+        updatedAt: now,
+      })
+      .where(eq(organizations.id, id));
+  } else if (entityType === "organizationRole") {
+    await db
+      .update(organizationRoles)
+      .set({
+        name: String(row.name),
+        permissions: typeof row.permissions === "string" ? row.permissions : "[]",
+        position: Number(row.position ?? 0),
+        updatedAt: now,
+      })
+      .where(eq(organizationRoles.id, id));
+  } else if (entityType === "organizationMember") {
+    const orgId = String(row.orgId ?? id.split(":")[0]);
+    const userId = String(row.userId ?? id.split(":")[1]);
+    const values = {
+      roleId: (row.roleId as string | null) ?? null,
+      status: (row.status as "pending" | "active" | "suspended") ?? "pending",
+      updatedAt: now,
+    };
+    await db
+      .insert(organizationMembers)
+      .values({ orgId, userId, createdAt: now, ...values })
+      .onConflictDoUpdate({
+        target: [organizationMembers.orgId, organizationMembers.userId],
+        set: values,
+      });
   }
 }
 
@@ -268,6 +322,28 @@ export async function currentRow(db: Db, entityType: AuditEntityType, id: string
         .select()
         .from(surveys)
         .where(and(eq(surveys.id, id), isNull(surveys.deletedAt)))
+        .limit(1)
+    )[0];
+  }
+  if (entityType === "organization") {
+    return (await db.select().from(organizations).where(eq(organizations.id, id)).limit(1))[0];
+  }
+  if (entityType === "organizationRole") {
+    return (await db.select().from(organizationRoles).where(eq(organizationRoles.id, id)).limit(1))[0];
+  }
+  if (entityType === "organizationMember") {
+    const [orgId, userId] = id.split(":");
+    if (!orgId || !userId) return undefined;
+    return (
+      await db
+        .select()
+        .from(organizationMembers)
+        .where(
+          and(
+            eq(organizationMembers.orgId, orgId),
+            eq(organizationMembers.userId, userId),
+          ),
+        )
         .limit(1)
     )[0];
   }

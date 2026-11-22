@@ -19,6 +19,9 @@ export const AUDIT_ENTITY_TYPES = [
   "survey",
   "surveyAnalysis",
   "user",
+  "organization",
+  "organizationMember",
+  "organizationRole",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -161,7 +164,7 @@ export type AuditLog = {
 export type MemberSummary = {
   id: string;
   name: string;
-  role: "owner" | "facilitator" | "member";
+  role: "owner" | "admin" | "member";
 };
 
 export type Group = {
@@ -177,9 +180,9 @@ export type GroupMember = {
   userId: string;
   name: string;
   email: string;
-  role: "member" | "facilitator";
-  /** アカウントのロール。グループ内の表示名はこれに統一する。 */
-  globalRole: "owner" | "facilitator" | "member" | "guest";
+  /** 組織内の立場。Admin は organization_roles.is_admin で判定する。 */
+  globalRole: "owner" | "admin" | "member";
+  roleName: string | null;
 };
 
 export type News = {

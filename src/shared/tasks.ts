@@ -1,3 +1,5 @@
+import type { PermissionKey } from "./permissions";
+
 export const TASK_STATUSES = ["todo", "doing", "done"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
@@ -57,13 +59,13 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
 
 /** 担当者のワイルドカード選択。保存された時点のメンバーではなく、
  *  参照時点の該当者 (グループメンバー) に展開される。 */
-export const ASSIGNEE_SELECTORS = ["all", "owner", "facilitator", "member"] as const;
+export const ASSIGNEE_SELECTORS = ["all", "owner", "admin", "member"] as const;
 export type AssigneeSelector = (typeof ASSIGNEE_SELECTORS)[number];
 
 export const ASSIGNEE_SELECTOR_LABELS: Record<AssigneeSelector, string> = {
   all: "全員",
   owner: "オーナー",
-  facilitator: "ファシリテーター",
+  admin: "Admin",
   member: "メンバー",
 };
 
@@ -152,7 +154,10 @@ export function compareDuePriority(a: Task, b: Task): number {
   return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
 }
 
-export type AppRole = "owner" | "facilitator" | "member" | "guest";
+export type AppRole = "owner" | "guest";
+
+/** 組織への参加状態。active だけがアプリを使える。 */
+export type MembershipStatus = "pending" | "active" | "suspended";
 
 export type SessionUser = {
   id: string;
@@ -166,4 +171,15 @@ export type SessionUser = {
   /** 配信時刻 (JST 0-23) と曜日 (0=日曜, weekly のみ)。 */
   digestHour?: number;
   digestWeekday?: number;
+  /** 参加中の組織。membershipStatus が null のときは組織未参加。 */
+  orgId?: string | null;
+  roleId?: string | null;
+  roleName?: string | null;
+  /** Admin 役職 (owner は別途 role === "owner" で判定)。 */
+  isAdmin?: boolean;
+  membershipStatus?: MembershipStatus | null;
+  /** 役職の権限。サーバー内の権限解決で使い、クライアントにもそのまま返る。 */
+  rolePermissions?: PermissionKey[];
+  /** GUEST_EMAIL の共有プレビュー用アカウント。オンボーディングさせない。 */
+  preview?: boolean;
 };

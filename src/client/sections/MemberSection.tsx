@@ -1,35 +1,66 @@
-import { Alert, Avatar, Box, Button, Chip, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import {
+  Alert,
+  Avatar,
+  Box,
+  Button,
+  Chip,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import { api, cacheGet } from "../api";
 import { ListSkeleton } from "../Loading";
 
 type Member = {
-  id: string;
-  email: string;
+  userId: string;
   name: string;
-  role: "owner" | "facilitator" | "member" | "guest";
+  email: string;
+  role: "owner" | "guest";
+  roleId: string | null;
+  roleName: string | null;
+  isAdmin: boolean;
   status: "pending" | "active" | "suspended";
-  emailVerified: boolean;
-  createdAt: string;
+  accountStatus: "pending" | "active" | "suspended";
 };
 
-/** メンバーの承認・停止。/home に埋め込んで使う (オーナー専用)。 */
+type Role = { id: string; name: string; isAdmin: boolean };
+
+type OrgMe = {
+  org: { id: string; name: string; inviteCode: string | null } | null;
+  membership: { status: string; roleName: string | null; isAdmin: boolean } | null;
+};
+
+/** 組織メンバーの承認・停止・役職割当。Admin / owner が /home のメンバータブで使う。 */
 export function MemberSection({ currentUserId }: { currentUserId: string }) {
+  const [orgId, setOrgId] = useState<string | null>(null);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [roles, setRoles] = useState<Role[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const cached = cacheGet<{ users: Member[] }>("/admin/users");
-    if (cached) {
-      setMembers(cached.users);
-      setError(null);
-      setLoading(false);
-    }
+    const cached = cacheGet<OrgMe>("/orgs/me");
     try {
-      const data = await api<{ users: Member[] }>("/admin/users");
-      setMembers(data.users);
+      const me = cached ?? (await api<OrgMe>("/orgs/me"));
+      if (!me.org) {
+        setOrgId(null);
+        setMembers([]);
+        setRoles([]);
+        setError(null);
+        return;
+      }
+      setOrgId(me.org.id);
+      setInviteCode(me.org.inviteCode);
+      const [memberData, roleData] = await Promise.all([
+        api<{ members: Member[] }>(`/orgs/${me.org.id}/members`),
+        api<{ roles: Role[] }>(`/orgs/${me.org.id}/roles`),
+      ]);
+      setMembers(memberData.members);
+      setRoles(roleData.roles);
       setError(null);
     } catch {
       setError("メンバーを取得できませんでした");
@@ -42,42 +73,53 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
     void load();
   }, [load]);
 
-  async function setRole(id: string, role: "member" | "facilitator") {
+  async function act(userId: string, action: "approve" | "suspend") {
+    if (!orgId) return;
     try {
-      await api(`/admin/users/${id}/role`, {
-        method: "PATCH",
-        body: JSON.stringify({ role }),
-      });
+      await api(`/orgs/${orgId}/members/${userId}/${action}`, { method: "POST" });
       await load();
     } catch {
-      setError("ロールを変更できませんでした");
+      setError(action === "approve" ? "承認できませんでした。" : "操作できませんでした");
     }
   }
 
-  async function act(id: string, action: "approve" | "suspend") {
+  async function setRole(userId: string, roleId: string) {
+    if (!orgId) return;
     try {
-      await api(`/admin/users/${id}/${action}`, { method: "POST" });
+      await api(`/orgs/${orgId}/members/${userId}/role`, {
+        method: "PUT",
+        body: JSON.stringify({ roleId }),
+      });
       await load();
     } catch {
-      setError(
-        action === "approve"
-          ? "承認できませんでした。メール確認が済んでいるか確認してください。"
-          : "操作できませんでした",
-      );
+      setError("役職を変更できませんでした");
+    }
+  }
+
+  async function rotate() {
+    if (!orgId) return;
+    try {
+      const data = await api<{ inviteCode: string }>(`/orgs/${orgId}/invite-code/rotate`, {
+        method: "POST",
+      });
+      setInviteCode(data.inviteCode);
+    } catch {
+      setError("招待コードを再発行できませんでした");
     }
   }
 
   const searchTerms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (member: Member) =>
     searchTerms.every((term) =>
-      [member.name, member.email, member.id].some((field) => field.toLowerCase().includes(term)),
+      [member.name, member.email, member.userId].some((field) =>
+        field.toLowerCase().includes(term),
+      ),
     );
 
   const groups = [
-    { title: "承認待ち", members: members.filter((m) => m.emailVerified && m.status === "pending" && matches(m)) },
-    { title: "メール未確認", members: members.filter((m) => !m.emailVerified && matches(m)) },
-    { title: "有効", members: members.filter((m) => m.emailVerified && m.status === "active" && matches(m)) },
-    { title: "停止中", members: members.filter((m) => m.emailVerified && m.status === "suspended" && matches(m)) },
+    { title: "承認待ち", members: members.filter((m) => m.status === "pending" && matches(m)) },
+    { title: "有効", members: members.filter((m) => m.status === "active" && matches(m)) },
+    { title: "停止中", members: members.filter((m) => m.status === "suspended" && matches(m)) },
   ];
 
   return (
@@ -91,6 +133,7 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
           mb: 1.5,
           pb: 1,
           gap: 1,
+          flexWrap: "wrap",
           borderBottom: "1px solid",
           borderColor: "divider",
         }}
@@ -115,8 +158,26 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
           {error}
         </Alert>
       )}
+
+      {inviteCode && (
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 2, flexWrap: "wrap" }}>
+          <Typography variant="body2" color="text.secondary">
+            招待コード
+          </Typography>
+          <Chip
+            label={inviteCode}
+            sx={{ fontFamily: "monospace", letterSpacing: "0.12em" }}
+          />
+          <Button size="small" onClick={() => void rotate()}>
+            再発行
+          </Button>
+        </Stack>
+      )}
+
       {loading ? (
         <ListSkeleton count={5} height={68} />
+      ) : !orgId ? (
+        <Alert severity="info">組織に参加していないため、メンバーを管理できません。</Alert>
       ) : (
         <Stack spacing={3}>
           {groups.map((group) => (
@@ -137,12 +198,13 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
               <Stack spacing={1}>
                 {group.members.map((member) => (
                   <MemberRow
-                    key={member.id}
+                    key={member.userId}
                     member={member}
-                    isSelf={member.id === currentUserId}
-                    onApprove={() => void act(member.id, "approve")}
-                    onSuspend={() => void act(member.id, "suspend")}
-                    onRoleChange={(role) => void setRole(member.id, role)}
+                    roles={roles}
+                    isSelf={member.userId === currentUserId}
+                    onApprove={() => void act(member.userId, "approve")}
+                    onSuspend={() => void act(member.userId, "suspend")}
+                    onRoleChange={(roleId) => void setRole(member.userId, roleId)}
                   />
                 ))}
                 {group.members.length === 0 && (
@@ -161,16 +223,18 @@ export function MemberSection({ currentUserId }: { currentUserId: string }) {
 
 function MemberRow({
   member,
+  roles,
   isSelf,
   onApprove,
   onSuspend,
   onRoleChange,
 }: {
   member: Member;
+  roles: Role[];
   isSelf: boolean;
   onApprove: () => void;
   onSuspend: () => void;
-  onRoleChange: (role: "member" | "facilitator") => void;
+  onRoleChange: (roleId: string) => void;
 }) {
   return (
     <Box
@@ -208,21 +272,14 @@ function MemberRow({
           {member.role === "owner" && (
             <Chip size="small" label="オーナー" sx={{ height: 20, fontSize: 11, bgcolor: "action.hover" }} />
           )}
+          {member.isAdmin && <Chip size="small" label="Admin" sx={{ height: 20, fontSize: 11 }} />}
         </Stack>
         <Typography variant="body2" color="text.secondary" noWrap>
           {member.email}
         </Typography>
-        <Typography
-          variant="caption"
-          sx={{ display: "block", fontFamily: "monospace", fontSize: 11, wordBreak: "break-all", color: "text.secondary" }}
-        >
-          {member.id}
-        </Typography>
       </Box>
 
-      {!member.emailVerified ? (
-        <Chip size="small" label="メール未確認" variant="outlined" />
-      ) : member.status === "pending" ? (
+      {member.status === "pending" ? (
         <Chip size="small" label="承認待ち" sx={{ bgcolor: "rgba(255, 149, 0, 0.12)", color: "warning.main" }} />
       ) : member.status === "suspended" ? (
         <Chip size="small" label="停止中" variant="outlined" />
@@ -230,21 +287,27 @@ function MemberRow({
         <Chip size="small" label="有効" sx={{ bgcolor: "rgba(52, 199, 89, 0.12)", color: "success.main" }} />
       )}
 
-      {member.status === "active" && member.role !== "owner" && member.role !== "guest" && (
+      {member.role !== "owner" && (
         <TextField
           select
           size="small"
-          value={member.role}
-          onChange={(event) => onRoleChange(event.target.value as "member" | "facilitator")}
-          slotProps={{ select: { inputProps: { "aria-label": `${member.name} のロール` } } }}
+          value={member.roleId ?? ""}
+          onChange={(event) => onRoleChange(event.target.value)}
+          slotProps={{ select: { inputProps: { "aria-label": `${member.name} の役職` } } }}
           sx={{ width: 150 }}
         >
-          <MenuItem value="member">メンバー</MenuItem>
-          <MenuItem value="facilitator">ファシリテーター</MenuItem>
+          <MenuItem value="" disabled>
+            未割当
+          </MenuItem>
+          {roles.map((role) => (
+            <MenuItem key={role.id} value={role.id}>
+              {role.name}
+            </MenuItem>
+          ))}
         </TextField>
       )}
 
-      {!isSelf && member.emailVerified && member.status === "pending" && (
+      {!isSelf && member.status === "pending" && (
         <Button variant="contained" size="small" onClick={onApprove} sx={{ height: 32 }}>
           承認
         </Button>

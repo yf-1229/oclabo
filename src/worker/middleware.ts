@@ -1,31 +1,102 @@
 import { eq } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
+import type { SessionUser } from "../shared/tasks";
 import { getAuth } from "./auth";
 import { getDb } from "./db/client";
 import { user, userApiTokens } from "./db/schema";
+import { resolveMembership } from "./orgs";
 import { hashApiToken, isApiTokenFormat } from "./tokens";
 import type { App } from "./types";
 
-export const requireSession = createMiddleware<App>(async (c, next) => {
-  const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
-  if (!session) return c.json({ error: "unauthorized" }, 401);
+type RawUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: "owner" | "guest";
+  status: "pending" | "active" | "suspended";
+  emailVerified: boolean;
+  aiEnabled?: boolean;
+  digestFrequency?: "off" | "daily" | "weekly";
+  digestHour?: number;
+  digestWeekday?: number;
+};
 
-  c.set("user", session.user as unknown as App["Variables"]["user"]);
+/** セッションのユーザーに組織情報を足す。組織未参加でも 200 で返せる形にする。 */
+async function sessionUser(env: App["Bindings"], raw: RawUser): Promise<SessionUser> {
+  const membership = await resolveMembership(getDb(env.DB), raw.id);
+  const guestEmail = (env.GUEST_EMAIL ?? "guest@example.com").trim().toLowerCase();
+  return {
+    id: raw.id,
+    email: raw.email,
+    name: raw.name,
+    role: raw.role === "owner" ? "owner" : "guest",
+    status: raw.status,
+    emailVerified: raw.emailVerified,
+    aiEnabled: raw.aiEnabled ?? true,
+    digestFrequency: raw.digestFrequency,
+    digestHour: raw.digestHour,
+    digestWeekday: raw.digestWeekday,
+    orgId: membership?.orgId ?? null,
+    roleId: membership?.roleId ?? null,
+    roleName: membership?.roleName ?? null,
+    isAdmin: membership?.isAdmin ?? false,
+    membershipStatus: membership?.status ?? null,
+    rolePermissions: membership?.permissions ?? [],
+    preview: raw.email.trim().toLowerCase() === guestEmail,
+  };
+}
+
+async function loadSessionUser(env: App["Bindings"], headers: Headers) {
+  const session = await getAuth(env).api.getSession({ headers });
+  if (!session) return null;
+  return sessionUser(env, session.user as unknown as RawUser);
+}
+
+/** ログイン済みなら誰でも。未確認メールや承認待ちでも /me を返せる。 */
+export const requireSession = createMiddleware<App>(async (c, next) => {
+  const current = await loadSessionUser(c.env, c.req.raw.headers);
+  if (!current) return c.json({ error: "unauthorized" }, 401);
+  c.set("user", current);
   await next();
 });
 
-export const requireUser = createMiddleware<App>(async (c, next) => {
-  const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
-  if (!session) return c.json({ error: "unauthorized" }, 401);
+/**
+ * アカウントとして使える状態 (メール確認済み・停止されていない)。
+ * 組織未参加でもオンボーディング API は通す。
+ */
+export const requireAccount = createMiddleware<App>(async (c, next) => {
+  const current = await loadSessionUser(c.env, c.req.raw.headers);
+  if (!current) return c.json({ error: "unauthorized" }, 401);
+  if (!current.emailVerified) return c.json({ error: "email_unverified" }, 403);
+  if (current.status === "suspended") return c.json({ error: "suspended" }, 403);
+  if (current.preview) return c.json({ error: "forbidden" }, 403);
+  c.set("user", current);
+  await next();
+});
 
-  const user = session.user as unknown as App["Variables"]["user"];
-  if (!user.emailVerified) return c.json({ error: "email_unverified" }, 403);
-  if (user.role === "guest") return c.json({ error: "forbidden" }, 403);
-  if (user.status !== "active") {
-    return c.json({ error: user.status === "suspended" ? "suspended" : "pending" }, 403);
+/** 組織に active で参加している (または owner) ユーザーだけ。 */
+export const requireUser = createMiddleware<App>(async (c, next) => {
+  const current = await loadSessionUser(c.env, c.req.raw.headers);
+  if (!current) return c.json({ error: "unauthorized" }, 401);
+  if (!current.emailVerified) return c.json({ error: "email_unverified" }, 403);
+  if (current.status === "suspended") return c.json({ error: "suspended" }, 403);
+  if (current.preview) return c.json({ error: "forbidden" }, 403);
+  if (current.role !== "owner") {
+    if (current.membershipStatus === "pending") return c.json({ error: "pending" }, 403);
+    if (current.membershipStatus === "suspended") return c.json({ error: "suspended" }, 403);
+    if (current.membershipStatus !== "active") return c.json({ error: "onboarding" }, 403);
   }
 
-  c.set("user", user);
+  c.set("user", current);
+  await next();
+});
+
+/** 組織の Admin 役職または owner。メンバー承認・役職管理・グループ管理に使う。 */
+export const requireOrgAdmin = createMiddleware<App>(async (c, next) => {
+  const current = c.get("user");
+  if (current.role !== "owner" && !current.isAdmin) {
+    return c.json({ error: "forbidden" }, 403);
+  }
   await next();
 });
 
@@ -56,11 +127,13 @@ export const requireApiToken = createMiddleware<App>(async (c, next) => {
   if (!row) return c.json({ error: "unauthorized" }, 401);
 
   const [account] = await db.select().from(user).where(eq(user.id, row.userId)).limit(1);
-  if (!account || !account.emailVerified || account.role === "guest") {
+  if (!account || !account.emailVerified) return c.json({ error: "forbidden" }, 403);
+  if (account.status === "suspended") return c.json({ error: "suspended" }, 403);
+
+  const current = await sessionUser(c.env, account);
+  if (current.preview) return c.json({ error: "forbidden" }, 403);
+  if (current.role !== "owner" && current.membershipStatus !== "active") {
     return c.json({ error: "forbidden" }, 403);
-  }
-  if (account.status !== "active") {
-    return c.json({ error: account.status === "suspended" ? "suspended" : "pending" }, 403);
   }
 
   // last_used_at の更新は頻発させない (1 分以内はスキップ)。
@@ -72,17 +145,6 @@ export const requireApiToken = createMiddleware<App>(async (c, next) => {
       .where(eq(userApiTokens.id, row.id));
   }
 
-  c.set("user", {
-    id: account.id,
-    email: account.email,
-    name: account.name,
-    role: account.role,
-    status: account.status,
-    emailVerified: account.emailVerified,
-    aiEnabled: account.aiEnabled,
-    digestFrequency: account.digestFrequency,
-    digestHour: account.digestHour,
-    digestWeekday: account.digestWeekday,
-  });
+  c.set("user", current);
   await next();
 });

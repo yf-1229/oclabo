@@ -9,27 +9,23 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { EXPORT_LABELS, EXPORT_TYPES, type ExportType } from "../shared/domain";
-import type { AppRole } from "../shared/tasks";
-import { api } from "./api";
 import { PageHeader } from "./PageHeader";
-import { GroupPermissionsPanel, PermissionsMatrix } from "./PermissionsSettings";
+import { GroupPermissionsPanel, OrgRolesPanel } from "./PermissionsSettings";
 import { TemplatesPanel } from "./Templates";
 import { AutomationsPanel } from "./AutomationsPanel";
 import { usePermissions } from "./permissions";
 
 export function SettingsPage({
   version,
-  role,
   showExport = true,
-  showGlobalPermissions = false,
+  showOrgRoles = false,
   groupId,
 }: {
   version: number;
-  role: AppRole;
   showExport?: boolean;
-  showGlobalPermissions?: boolean;
+  showOrgRoles?: boolean;
   groupId?: string | null;
 }) {
   const { can, canManageGroup } = usePermissions();
@@ -112,10 +108,10 @@ export function SettingsPage({
           </Card>
         )}
 
-        {showGlobalPermissions && (
+        {showOrgRoles && (
           <Card sx={{ p: 2 }}>
-            <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 1.5 }}>ロール別の権限</Typography>
-            <PermissionsMatrix />
+            <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 1.5 }}>役職と権限</Typography>
+            <OrgRolesPanel />
           </Card>
         )}
 
@@ -125,13 +121,13 @@ export function SettingsPage({
           </Card>
         )}
 
-        {groupId && (canManageGroup || role === "owner") && (
+        {groupId && canManageGroup && (
           <Card sx={{ p: 2 }}>
             <AutomationsPanel groupId={groupId} version={version} />
           </Card>
         )}
 
-        {groupId && (canManageGroup || role === "owner") && (
+        {groupId && canManageGroup && (
           <Card sx={{ p: 2 }}>
             <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 1.5 }}>メンバーの権限</Typography>
             <GroupPermissionsPanel groupId={groupId} />

@@ -24,7 +24,7 @@ commentRoutes.use("*", requireUser);
 
 type Db = ReturnType<typeof getDb>;
 
-/** グループなしの旧データは owner / facilitator だけが読める。 */
+/** グループ新規データは owner / Admin だけが読める。 */
 async function canReadTarget(db: Db, user: App["Variables"]["user"], groupId: string | null) {
   if (!groupId) return seesAllGroups(user);
   return canAccessGroup(db, user, groupId);

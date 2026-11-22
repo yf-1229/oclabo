@@ -40,6 +40,7 @@ import { logRoutes } from "./routes/logs";
 import { memberRoutes } from "./routes/members";
 import { newsRoutes } from "./routes/news";
 import { notificationRoutes } from "./routes/notifications";
+import { orgRoutes } from "./routes/orgs";
 import { permissionRoutes } from "./routes/permissions";
 import { searchRoutes } from "./routes/search";
 import { pushRoutes } from "./routes/push";
@@ -80,8 +81,8 @@ for (const path of [
   app.on("POST", path, async (c) => {
     const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "unauthorized" }, 401);
-    const user = session.user as unknown as { role: string; emailVerified: boolean; status: string };
-    if (user.role === "guest" || !user.emailVerified || user.status !== "active") {
+    const user = session.user as unknown as { emailVerified: boolean; status: string };
+    if (!user.emailVerified || user.status === "suspended") {
       return c.json({ error: "forbidden" }, 403);
     }
     return getAuth(c.env).handler(c.req.raw);
@@ -248,6 +249,7 @@ app.route("/api/tally", tallyRoutes);
 app.route("/api/calendar", calendarRoutes);
 app.route("/api/export", exportRoutes);
 app.route("/api/members", memberRoutes);
+app.route("/api/orgs", orgRoutes);
 app.route("/api/groups", groupRoutes);
 app.route("/api/permissions", permissionRoutes);
 app.route("/api/search", searchRoutes);

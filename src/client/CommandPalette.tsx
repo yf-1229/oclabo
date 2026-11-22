@@ -73,16 +73,16 @@ function quickLinks(user: SessionUser): QuickLink[] {
       icon: SettingsOutlinedIcon,
     },
   ];
-  if (user.role === "owner") {
+  if (user.role === "owner" || user.isAdmin) {
     links.push({
       label: "メンバー",
-      description: "承認・停止・ロール",
+      description: "承認・停止・役職",
       url: "/home?tab=members",
       icon: GroupsOutlinedIcon,
     });
     links.push({
-      label: "全体設定",
-      description: "権限・エクスポート",
+      label: "組織設定",
+      description: "役職・権限・エクスポート",
       url: "/home?tab=settings",
       icon: SettingsOutlinedIcon,
     });

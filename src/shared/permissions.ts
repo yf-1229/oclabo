@@ -12,6 +12,7 @@ export const PERMISSION_KEYS = [
   "export.run",
   "news.create", "news.edit", "news.delete",
   "group.permission",
+  "member.approve", "member.suspend", "role.manage", "org.manage",
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
@@ -44,6 +45,10 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   "news.edit": "お知らせ編集",
   "news.delete": "お知らせ削除",
   "group.permission": "グループ権限管理",
+  "member.approve": "メンバー承認",
+  "member.suspend": "メンバー停止",
+  "role.manage": "役職管理",
+  "org.manage": "組織管理",
 };
 
 export const PERMISSION_GROUPS: Array<{ label: string; keys: PermissionKey[] }> = [
@@ -58,12 +63,29 @@ export const PERMISSION_GROUPS: Array<{ label: string; keys: PermissionKey[] }> 
   { label: "エクスポート", keys: ["export.run"] },
   { label: "お知らせ", keys: ["news.create", "news.edit", "news.delete"] },
   { label: "グループ", keys: ["group.permission"] },
+  { label: "組織管理", keys: ["member.approve", "member.suspend", "role.manage", "org.manage"] },
 ];
 
 /** グループに紐づかない全体スコープの権限。 */
 export const GLOBAL_PERMISSION_KEYS: PermissionKey[] = ["news.create", "news.edit", "news.delete"];
+
+/** Admin 役職だけが持つ権限。カスタム役職の permissions には入れられない。 */
+export const ADMIN_PERMISSION_KEYS: PermissionKey[] = [
+  "member.approve",
+  "member.suspend",
+  "role.manage",
+  "org.manage",
+];
+
+/** group.permission も含め、カスタム役職に含められないキー。 */
+export const ADMIN_ONLY_PERMISSION_KEYS: PermissionKey[] = [
+  ...ADMIN_PERMISSION_KEYS,
+  "group.permission",
+];
+
+/** カスタム役職に設定できるキー。 */
 export const CONFIGURABLE_PERMISSION_KEYS: PermissionKey[] = PERMISSION_KEYS.filter(
-  (key) => key !== "group.permission",
+  (key) => !ADMIN_ONLY_PERMISSION_KEYS.includes(key),
 );
 export const GROUP_PERMISSION_KEYS: PermissionKey[] = CONFIGURABLE_PERMISSION_KEYS.filter(
   (key) => !GLOBAL_PERMISSION_KEYS.includes(key),
@@ -106,9 +128,13 @@ export const LEVEL_PERMISSIONS: Record<PermissionLevel, PermissionKey[]> = {
   ],
 };
 
-export const DEFAULT_ROLE_PERMISSIONS: Record<"facilitator" | "member", PermissionKey[]> = {
-  facilitator: CONFIGURABLE_PERMISSION_KEYS.filter((key) => key !== "export.run"),
-  member: GROUP_PERMISSION_KEYS.filter(
+/**
+ * 組織作成時に入る既定の役職権限。Admin は全キー、一般は導入前の member と同じ。
+ * Admin の判定は role.is_admin で行い、ここは表示・保存用。
+ */
+export const DEFAULT_ROLE_PERMISSIONS: Record<"admin" | "general", PermissionKey[]> = {
+  admin: [...PERMISSION_KEYS],
+  general: GROUP_PERMISSION_KEYS.filter(
     (key) => !["goWithMe.reindex", "goWithMe.label", "export.run"].includes(key),
   ),
 };
@@ -117,54 +143,35 @@ export function isGlobalPermission(key: PermissionKey): boolean {
   return GLOBAL_PERMISSION_KEYS.includes(key);
 }
 
+export function isAdminOnlyPermission(key: PermissionKey): boolean {
+  return ADMIN_ONLY_PERMISSION_KEYS.includes(key);
+}
+
 export function levelAllows(level: PermissionLevel, key: PermissionKey): boolean {
   return LEVEL_PERMISSIONS[level].includes(key);
 }
 
-export function applyOverrides(
-  defaults: PermissionKey[],
-  rows: Array<{ permission: PermissionKey; allowed: boolean }>,
-): PermissionKey[] {
-  const set = new Set(defaults);
-  for (const row of rows) {
-    if (row.allowed) set.add(row.permission);
-    else set.delete(row.permission);
-  }
-  return PERMISSION_KEYS.filter((key) => set.has(key));
-}
-
-/** 初期値と選択状態の差分だけを返す。PUT は明示的に変えた行だけ保存する。 */
-export function diffPermissions(
-  defaults: PermissionKey[],
-  selected: PermissionKey[],
-): Array<{ permission: PermissionKey; allowed: boolean }> {
-  const defaultSet = new Set(defaults);
-  const selectedSet = new Set(selected);
-  return PERMISSION_KEYS.flatMap((permission) => {
-    const allowed = selectedSet.has(permission);
-    return defaultSet.has(permission) === allowed ? [] : [{ permission, allowed }];
-  });
-}
-
+/**
+ * 実効権限 = 役職の権限 ∩ グループ段階。
+ * owner と Admin 役職は全キー。役職が無い / 未承認は空。
+ */
 export function resolvePermissions(input: {
-  role: "owner" | "facilitator" | "member" | "guest";
-  groupRole?: "member" | "facilitator" | null;
+  role: "owner" | "guest";
+  isAdmin?: boolean;
+  rolePermissions?: readonly PermissionKey[] | null;
   level?: PermissionLevel | null;
-  overrides?: Partial<Record<"facilitator" | "member", PermissionKey[]>>;
 }): PermissionKey[] {
-  const { role, groupRole, level, overrides } = input;
-  if (role === "guest") return [];
-  if (role === "owner") return [...PERMISSION_KEYS];
+  const { role, isAdmin, rolePermissions, level } = input;
+  if (role === "owner" || isAdmin) return [...PERMISSION_KEYS];
+  if (!rolePermissions) return [];
 
-  const global = overrides?.[role] ?? DEFAULT_ROLE_PERMISSIONS[role];
-  if (!groupRole) {
-    return PERMISSION_KEYS.filter((key) => isGlobalPermission(key) && global.includes(key));
-  }
-
-  const effectiveLevel = groupRole === "facilitator" ? "manage" : (level ?? "edit");
+  const allowed = new Set(rolePermissions);
+  const effectiveLevel = level ?? null;
   return PERMISSION_KEYS.filter((key) => {
-    if (key === "group.permission") return groupRole === "facilitator";
-    if (isGlobalPermission(key)) return global.includes(key);
-    return global.includes(key) && LEVEL_PERMISSIONS[effectiveLevel].includes(key);
+    if (isAdminOnlyPermission(key)) return false;
+    if (!allowed.has(key)) return false;
+    if (isGlobalPermission(key)) return true;
+    if (!effectiveLevel) return false;
+    return LEVEL_PERMISSIONS[effectiveLevel].includes(key);
   });
 }

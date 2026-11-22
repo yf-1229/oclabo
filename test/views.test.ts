@@ -1,8 +1,8 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { expect, test, vi } from "vitest";
+import { newDatabase, TestD1 } from "./d1";
 
 /**
  * viewRoutes は requireUser でセッションを解決する。DB を使わないテスト環境なので、
@@ -27,88 +27,45 @@ vi.mock("../src/worker/middleware", () => ({
 
 import { viewRoutes } from "../src/worker/routes/views";
 
-type Row = Record<string, unknown>;
-
-/** drizzle-orm/d1 が使う prepare/bind/all/raw だけを node:sqlite で満たす。 */
-class TestStatement {
-  private params: unknown[] = [];
-
-  constructor(
-    private db: DatabaseSync,
-    private sql: string,
-  ) {}
-
-  bind(...params: unknown[]) {
-    this.params = params;
-    return this;
-  }
-
-  all() {
-    const results = this.db.prepare(this.sql).all(...(this.params as never[])) as Row[];
-    return { success: true, results };
-  }
-
-  raw() {
-    return this.all().results.map((row) => Object.values(row));
-  }
-
-  run() {
-    const result = this.db.prepare(this.sql).run(...(this.params as never[]));
-    return {
-      success: true,
-      meta: { changes: Number(result.changes), last_row_id: Number(result.lastInsertRowid) },
-    };
-  }
-}
-
-class TestD1 {
-  constructor(private db: DatabaseSync) {}
-  prepare(sql: string) {
-    return new TestStatement(this.db, sql);
-  }
-  async batch(statements: TestStatement[]) {
-    return statements.map((statement) => statement.all());
-  }
-}
-
-const MIGRATIONS = join(process.cwd(), "migrations");
-
-/** upTo を指定すると、そのファイルまで適用する (migration の差分テスト用)。 */
-function newDatabase(upTo = "9999") {
-  const db = new DatabaseSync(":memory:");
-  const files = readdirSync(MIGRATIONS)
-    .filter((file) => file.endsWith(".sql"))
-    .sort();
-  for (const file of files) {
-    if (file > upTo) break;
-    db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
-  }
-  return db;
-}
-
 const NOW = 1_700_000_000;
 
-function seed(db: DatabaseSync) {
+function seed(db: ReturnType<typeof newDatabase>) {
   // migration 0008 が既定グループ g1 を作る。ユーザーと所属だけ足す。
   db.exec(`
     INSERT INTO "user" ("id", "name", "email", "email_verified", "role", "status", "created_at", "updated_at")
-    VALUES ('alice', 'Alice', 'alice@example.com', 1, 'member', 'active', ${NOW}, ${NOW}),
-           ('bob', 'Bob', 'bob@example.com', 1, 'member', 'active', ${NOW}, ${NOW}),
-           ('carol', 'Carol', 'carol@example.com', 1, 'member', 'active', ${NOW}, ${NOW});
-    INSERT INTO "group_members" ("group_id", "user_id", "role")
-    VALUES ('g1', 'alice', 'member'), ('g1', 'bob', 'member'), ('g1', 'carol', 'facilitator');
+    VALUES ('alice', 'Alice', 'alice@example.com', 1, 'guest', 'active', ${NOW}, ${NOW}),
+           ('bob', 'Bob', 'bob@example.com', 1, 'guest', 'active', ${NOW}, ${NOW}),
+           ('carol', 'Carol', 'carol@example.com', 1, 'guest', 'active', ${NOW}, ${NOW});
+    INSERT INTO "group_members" ("group_id", "user_id")
+    VALUES ('g1', 'alice'), ('g1', 'bob'), ('g1', 'carol');
+  `);
+}
+
+/** 0032 以降の組織。carol だけ Admin 役職にする。 */
+function seedOrg(db: ReturnType<typeof newDatabase>) {
+  db.exec(`
+    INSERT INTO "organizations" ("id", "name", "invite_code", "created_by", "created_at", "updated_at")
+    VALUES ('org1', 'Org', 'INVITE0001', 'alice', ${NOW}, ${NOW});
+    INSERT INTO "organization_roles" ("id", "org_id", "name", "permissions", "position", "is_admin", "created_at", "updated_at")
+    VALUES ('admin1', 'org1', 'Admin', '[]', 0, 1, ${NOW}, ${NOW}),
+           ('general1', 'org1', '一般', '[]', 1, 0, ${NOW}, ${NOW});
+    INSERT INTO "organization_members" ("org_id", "user_id", "role_id", "status", "created_at", "updated_at")
+    VALUES ('org1', 'alice', 'general1', 'active', ${NOW}, ${NOW}),
+           ('org1', 'bob', 'general1', 'active', ${NOW}, ${NOW}),
+           ('org1', 'carol', 'admin1', 'active', ${NOW}, ${NOW});
   `);
 }
 
 const USERS = {
-  alice: { id: "alice", role: "member" },
-  bob: { id: "bob", role: "member" },
-  carol: { id: "carol", role: "member" },
+  alice: { id: "alice", role: "guest" },
+  bob: { id: "bob", role: "guest" },
+  carol: { id: "carol", role: "guest" },
 } as const;
 
 function setup() {
   const db = newDatabase();
   seed(db);
+  seedOrg(db);
   const app = new Hono();
   app.route("/views", viewRoutes);
   const env = { DB: new TestD1(db) as unknown as D1Database, TEST_USERS: USERS };
@@ -135,7 +92,9 @@ test("0030 は既存の個人ビューを shared = 0 / created_by = user_id で�
     VALUES ('legacy', 'alice', 'g1', '旧ビュー', '{"text":"x"}', ${NOW}, ${NOW});
   `);
 
-  db.exec(readFileSync(join(MIGRATIONS, "0031_saved_view_sharing.sql"), "utf8"));
+  db.exec(
+    readFileSync(join(process.cwd(), "migrations", "0031_saved_view_sharing.sql"), "utf8"),
+  );
 
   const row = db
     .prepare('SELECT "user_id", "shared", "created_by" FROM "saved_views" WHERE "id" = ?')
