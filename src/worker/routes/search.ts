@@ -30,7 +30,7 @@ searchRoutes.use("*", requireUser);
 
 const LIMIT_PER_TYPE = 5;
 
-/** メンバーが見られるグループ (所属 + 公開)。owner/facilitator は null = 全部。 */
+/** メンバーが見られるグループ (所属 + 公開)。owner/Admin は null = 全部。 */
 async function searchableGroupIds(
   db: ReturnType<typeof getDb>,
   user: App["Variables"]["user"],

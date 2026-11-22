@@ -28,16 +28,16 @@ import { VerticalNav } from "./VerticalNav";
 
 type TabKey = "home" | "groups" | "members" | "personal" | "integrations" | "settings";
 
-const TABS: Array<{ key: TabKey; label: string; icon: typeof HomeOutlinedIcon; ownerOnly?: boolean }> = [
+const TABS: Array<{ key: TabKey; label: string; icon: typeof HomeOutlinedIcon; adminOnly?: boolean }> = [
   { key: "home", label: "ホーム", icon: HomeOutlinedIcon },
   { key: "groups", label: "グループ", icon: GroupsOutlinedIcon },
-  { key: "members", label: "メンバー", icon: PeopleOutlinedIcon, ownerOnly: true },
+  { key: "members", label: "メンバー", icon: PeopleOutlinedIcon, adminOnly: true },
   { key: "personal", label: "マイ設定", icon: SettingsOutlinedIcon },
   { key: "integrations", label: "連携", icon: ExtensionOutlinedIcon },
-  { key: "settings", label: "全体設定", icon: SettingsOutlinedIcon, ownerOnly: true },
+  { key: "settings", label: "組織設定", icon: SettingsOutlinedIcon, adminOnly: true },
 ];
 
-/** ログイン後のホーム。サイドバーで ホーム(タスク+お知らせ) / グループ / メンバー / マイ設定 / 全体設定 を切り替える。 */
+/** ログイン後のホーム。サイドバーで ホーム / グループ / メンバー / マイ設定 / 組織設定 を切り替える。 */
 export function HomeHub({
   user,
   version,
@@ -47,18 +47,17 @@ export function HomeHub({
   version: number;
   onUserChanged: (user: SessionUser) => void;
 }) {
+  const isAdmin = user.role === "owner" || !!user.isAdmin;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // 連携コールバックなど URL (?tab=xxx) で特定タブを開けるようにする
   const [tab, setTab] = useState<TabKey>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    const valid = new Set<string>(
-      user.role === "owner"
-        ? ["home", "groups", "members", "personal", "integrations", "settings"]
-        : ["home", "groups", "personal", "integrations"],
+    const valid = new Set(
+      TABS.filter((item) => !item.adminOnly || isAdmin).map((item) => item.key),
     );
-    return valid.has(requested ?? "") ? (requested as TabKey) : "home";
+    return valid.has(requested as TabKey) ? (requested as TabKey) : "home";
   });
 
   // 検索結果や通知の /home?tab=... を、既にホームに居る場合も反映する。
@@ -66,14 +65,14 @@ export function HomeHub({
     const apply = () => {
       const requested = new URLSearchParams(window.location.search).get("tab");
       const valid = new Set(
-        TABS.filter((item) => !item.ownerOnly || user.role === "owner").map((item) => item.key),
+        TABS.filter((item) => !item.adminOnly || isAdmin).map((item) => item.key),
       );
       if (requested && valid.has(requested as TabKey)) setTab(requested as TabKey);
     };
     apply();
     window.addEventListener("popstate", apply);
     return () => window.removeEventListener("popstate", apply);
-  }, [user.role]);
+  }, [isAdmin]);
 
   const selectTab = (value: TabKey) => {
     setTab(value);
@@ -106,7 +105,7 @@ export function HomeHub({
     void load();
   }, [load, version]);
 
-  const tabs = TABS.filter((item) => !item.ownerOnly || user.role === "owner");
+  const tabs = TABS.filter((item) => !item.adminOnly || isAdmin);
 
   return (
     <Box sx={{ display: { xs: "block", md: "flex" }, gap: 4, alignItems: "flex-start" }}>
@@ -165,7 +164,7 @@ export function HomeHub({
         )}
 
         {tab === "home" && <HomeDashboard user={user} tasks={tasks} loading={tasksLoading} onOpenGroups={() => selectTab("groups")} />}
-        {tab === "groups" && <GroupSection role={user.role} />}
+        {tab === "groups" && <GroupSection role={user.role} isAdmin={isAdmin} />}
         {tab === "members" && <MemberSection currentUserId={user.id} />}
         {tab === "personal" && (
           <PersonalSettingsPage user={user} onUserChanged={onUserChanged} />
@@ -174,9 +173,8 @@ export function HomeHub({
         {tab === "settings" && (
           <SettingsPage
             version={version}
-            role={user.role}
             showExport={false}
-            showGlobalPermissions={user.role === "owner"}
+            showOrgRoles={isAdmin}
           />
         )}
         </Box>

@@ -18,7 +18,8 @@ import {
   tasks,
   user,
 } from "./db/schema";
-import { assignedGroupIds, seesAllGroups } from "./groups";
+import { assignedGroupIds } from "./groups";
+import { resolveMembership } from "./orgs";
 import type { Bindings } from "./types";
 
 type Db = ReturnType<typeof getDb>;
@@ -30,7 +31,8 @@ function addDays(date: string, days: number): string {
 }
 
 async function groupScope(db: Db, row: UserRow): Promise<string[] | null> {
-  if (seesAllGroups({ id: row.id, role: row.role })) return null;
+  const membership = await resolveMembership(db, row.id);
+  if (row.role === "owner" || membership?.isAdmin) return null;
   return assignedGroupIds(db, row.id);
 }
 

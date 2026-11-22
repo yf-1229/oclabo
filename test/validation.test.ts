@@ -7,6 +7,9 @@ import {
   commentInput,
   commentPatch,
   goWithMeSearchInput,
+  organizationCreateInput,
+  organizationJoinInput,
+  organizationRoleInput,
   reactionInput,
 } from "../src/worker/validation";
 
@@ -156,12 +159,12 @@ describe("域の入力検証", () => {
     if (parsed.success) expect(parsed.data.labels).toEqual(["資料"]);
   });
 
-  test("グローバルロールは member / facilitator のみ", async () => {
-    const { userRoleInput } = await import("../src/worker/validation");
-    expect(userRoleInput.safeParse({ role: "facilitator" }).success).toBe(true);
-    expect(userRoleInput.safeParse({ role: "member" }).success).toBe(true);
-    expect(userRoleInput.safeParse({ role: "owner" }).success).toBe(false);
-    expect(userRoleInput.safeParse({ role: "facilitator", extra: true }).success).toBe(false);
+  test("組織の作成・参加入力", () => {
+    expect(organizationCreateInput.safeParse({ name: "チーム" }).success).toBe(true);
+    expect(organizationCreateInput.safeParse({ name: "" }).success).toBe(false);
+    expect(organizationCreateInput.safeParse({ name: "x", extra: true }).success).toBe(false);
+    expect(organizationJoinInput.safeParse({ inviteCode: "ABCDE23456" }).success).toBe(true);
+    expect(organizationJoinInput.safeParse({ inviteCode: "" }).success).toBe(false);
   });
 
   test("議事録はグループに紐付けられる", async () => {
@@ -287,16 +290,21 @@ describe("deleted user email", () => {
 });
 
 describe("permission inputs", () => {
-  test("既知の操作キーだけ受け付ける", async () => {
-    const { permissionMatrixInput } = await import("../src/worker/validation");
+  test("カスタム役職は Admin 固定キーを受け付けない", () => {
     expect(
-      permissionMatrixInput.safeParse({
-        facilitator: ["task.create", "news.create"],
-        member: ["task.create"],
+      organizationRoleInput.safeParse({
+        name: "編集者",
+        permissions: ["task.create", "news.create"],
       }).success,
     ).toBe(true);
     expect(
-      permissionMatrixInput.safeParse({ facilitator: ["unknown"], member: [] }).success,
+      organizationRoleInput.safeParse({ name: "x", permissions: ["unknown"] }).success,
+    ).toBe(false);
+    expect(
+      organizationRoleInput.safeParse({ name: "x", permissions: ["member.approve"] }).success,
+    ).toBe(false);
+    expect(
+      organizationRoleInput.safeParse({ name: "x", permissions: ["group.permission"] }).success,
     ).toBe(false);
   });
 

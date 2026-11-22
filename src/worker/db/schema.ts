@@ -17,9 +17,10 @@ export const user = sqliteTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
   image: text("image"),
-  role: text("role", { enum: ["owner", "facilitator", "member", "guest"] })
+  /** グローバルな立場。owner 以外は guest で、実効権限は組織の役職で決まる。 */
+  role: text("role", { enum: ["owner", "guest"] })
     .notNull()
-    .default("member"),
+    .default("guest"),
   status: text("status", { enum: ["pending", "active", "suspended"] })
     .notNull()
     .default("pending"),
@@ -75,6 +76,70 @@ export const verification = sqliteTable("verification", {
   createdAt: integer("created_at", { mode: "timestamp" }),
   updatedAt: integer("updated_at", { mode: "timestamp" }),
 });
+
+/** テナント。v1 ではコンテンツ側に org_id を持たず、アクセス制御だけを組織に寄せる。 */
+export const organizations = sqliteTable("organizations", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  inviteCode: text("invite_code").notNull().unique(),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => user.id),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Admin が自由に作る役職。permissions は PERMISSION_KEYS の JSON 配列。 */
+export const organizationRoles = sqliteTable(
+  "organization_roles",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    permissions: text("permissions").notNull().default("[]"),
+    position: integer("position").notNull().default(0),
+    /** 組織作成時に作る Admin 役職。全権限 + 組織管理を持ち、編集・削除できない。 */
+    isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    index("organization_roles_org_idx").on(table.orgId, table.position),
+    uniqueIndex("organization_roles_admin_unique")
+      .on(table.orgId)
+      .where(sql`${table.isAdmin} = 1`),
+  ],
+);
+
+/**
+ * 組織への参加。status が active のときだけ権限を持つ。
+ * role_id が null の行は Guest 扱い (承認待ちなど)。
+ */
+export const organizationMembers = sqliteTable(
+  "organization_members",
+  {
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    roleId: text("role_id").references(() => organizationRoles.id, { onDelete: "set null" }),
+    status: text("status", { enum: ["pending", "active", "suspended"] })
+      .notNull()
+      .default("pending"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.userId] }),
+    index("organization_members_user_idx").on(table.userId, table.status),
+    index("organization_members_org_idx").on(table.orgId, table.status),
+  ],
+);
 
 export const decisions = sqliteTable("decisions", {
   id: text("id").primaryKey(),
@@ -371,7 +436,7 @@ export const tasks = sqliteTable("tasks", {
   dueDate: text("due_date"),
   position: real("position").notNull(),
   labels: text("labels").notNull().default("[]"),
-  /** 担当者のワイルドカード (JSON 配列: "all"|"owner"|"facilitator"|"member")。読み出し時に展開する。 */
+  /** 担当者のワイルドカード (JSON 配列: "all"|"owner"|"admin"|"member")。読み出し時に展開する。 */
   assigneeSelectors: text("assignee_selectors").notNull().default("[]"),
   /** 繰り返し: none / daily / weekly / monthly。完了時に次回を作る。 */
   recurrence: text("recurrence", { enum: ["none", "daily", "weekly", "monthly"] })
@@ -432,6 +497,7 @@ export const groupMemberLevels = sqliteTable(
   (table) => [primaryKey({ columns: [table.groupId, table.userId] })],
 );
 
+/** グループへの所属だけを持つ。役職は組織の organization_roles に集約した。 */
 export const groupMembers = sqliteTable(
   "group_members",
   {
@@ -441,7 +507,6 @@ export const groupMembers = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["member", "facilitator"] }).notNull().default("member"),
   },
   (table) => [primaryKey({ columns: [table.groupId, table.userId] })],
 );
@@ -457,16 +522,6 @@ export const news = sqliteTable("news", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   deletedAt: integer("deleted_at", { mode: "timestamp" }),
 });
-
-export const rolePermissions = sqliteTable(
-  "role_permissions",
-  {
-    role: text("role").notNull(),
-    permission: text("permission").notNull(),
-    allowed: integer("allowed", { mode: "boolean" }).notNull().default(false),
-  },
-  (table) => [primaryKey({ columns: [table.role, table.permission] })],
-);
 
 /**
  * 汎用コメント。対象 (task / decision / minute / attachment) とグループを

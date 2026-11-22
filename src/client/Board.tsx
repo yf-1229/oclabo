@@ -91,7 +91,7 @@ const priorityColor: Record<Priority, string> = {
 
 const ROLE_LABELS: Record<MemberSummary["role"], string> = {
   owner: "オーナー",
-  facilitator: "ファシリテーター",
+  admin: "Admin",
   member: "メンバー",
 };
 

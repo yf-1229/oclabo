@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { currentRow, recordAudit } from "../audit";
@@ -8,6 +8,8 @@ import { getDb } from "../db/client";
 import type { AppDb } from "../db/client";
 import {
   groupMembers,
+  organizationMembers,
+  organizationRoles,
   taskAssignees,
   taskChecklistItems,
   taskDependencies,
@@ -196,20 +198,29 @@ async function expandSelectors(
   for (let i = 0; i < groupIds.length; i += 100) {
     const chunk = groupIds.slice(i, i + 100);
     const memberRows = await db
-      .select({ groupId: groupMembers.groupId, userId: groupMembers.userId, role: user.role })
+      .select({
+        groupId: groupMembers.groupId,
+        userId: groupMembers.userId,
+        accountRole: user.role,
+        isAdmin: organizationRoles.isAdmin,
+      })
       .from(groupMembers)
       .innerJoin(user, eq(user.id, groupMembers.userId))
-      .where(
+      .leftJoin(
+        organizationMembers,
         and(
-          inArray(groupMembers.groupId, chunk),
-          eq(user.status, "active"),
-          ne(user.role, "guest"),
+          eq(organizationMembers.userId, groupMembers.userId),
+          eq(organizationMembers.status, "active"),
         ),
-      );
+      )
+      .leftJoin(organizationRoles, eq(organizationRoles.id, organizationMembers.roleId))
+      .where(and(inArray(groupMembers.groupId, chunk), eq(user.status, "active")));
     for (const member of memberRows) {
-      const selectors = new Set<AssigneeSelector>(["all", member.role as AssigneeSelector]);
+      const selectors = new Set<AssigneeSelector>([
+        "all",
+        member.accountRole === "owner" ? "owner" : member.isAdmin ? "admin" : "member",
+      ]);
       for (const selector of selectors) {
-        if (!ASSIGNEE_SELECTORS.includes(selector)) continue;
         add(member.groupId, selector, member.userId);
       }
     }
@@ -280,13 +291,15 @@ async function validAssignees(
   const rows = await db
     .select({ id: user.id })
     .from(user)
-    .where(
+    .innerJoin(
+      organizationMembers,
       and(
-        inArray(user.id, unique),
-        eq(user.status, "active"),
-        ne(user.role, "guest"),
+        eq(organizationMembers.userId, user.id),
+        eq(organizationMembers.status, "active"),
+        current.orgId ? eq(organizationMembers.orgId, current.orgId) : undefined,
       ),
-    );
+    )
+    .where(and(inArray(user.id, unique), eq(user.status, "active")));
   const candidates = rows.filter((row) => !visible || visible.has(row.id));
   return candidates.length === unique.length && candidates.every((row) => allowed.has(row.id));
 }

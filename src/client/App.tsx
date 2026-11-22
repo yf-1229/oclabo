@@ -32,6 +32,7 @@ import { HomePage } from "./HomePage";
 import { Loading, LoadingBar } from "./Loading";
 import { LegalPage } from "./LegalPage";
 import { NotificationsDrawer } from "./NotificationsDrawer";
+import { OnboardingPage } from "./OnboardingPage";
 import { PermissionsProvider } from "./permissions";
 import { PreviewPage } from "./PreviewPage";
 import { navigate, parseRoute, usePathname } from "./router";
@@ -76,26 +77,17 @@ export function App() {
   }, []);
 
   const user = state.kind === "user" ? state.user : null;
-  const isGuest = user?.role === "guest";
-  const authenticated = !!user && !isGuest && user.emailVerified && user.status === "active";
+  const authenticated =
+    !!user &&
+    user.emailVerified &&
+    user.status !== "suspended" &&
+    (user.role === "owner" || user.membershipStatus === "active");
 
   useEffect(() => {
     if (authenticated) void refreshUnread();
   }, [authenticated, refreshUnread, version]);
 
   useRealtime(() => setVersion((value) => value + 1), authenticated);
-
-  // 承認済みのゲストは /preview 以外を表示できない。未承認は待機画面のまま。
-  useEffect(() => {
-    if (
-      state.kind === "user" &&
-      state.user.role === "guest" &&
-      state.user.status === "active" &&
-      route.name !== "preview"
-    ) {
-      navigate("/preview");
-    }
-  }, [state, route.name]);
 
   // 未ログインは概要とプレビュー以外にアクセスできない。/home などは /login へ。
   useEffect(() => {
@@ -152,12 +144,21 @@ export function App() {
   }
 
   const currentUser = state.user;
-  if (!currentUser.emailVerified || currentUser.status !== "active") {
+  if (!currentUser.emailVerified || currentUser.status === "suspended") {
     return <StatusPage user={currentUser} onLogout={logout} onRefresh={load} />;
   }
 
-  if (isGuest) {
+  // 共有プレビュー用アカウントはオンボーディングさせない。
+  if (currentUser.preview) {
     return <PreviewPage onLogout={logout} />;
+  }
+
+  // 組織未参加 / 承認待ちはオンボーディングへ。owner は常に通す。
+  if (
+    currentUser.role !== "owner" &&
+    currentUser.membershipStatus !== "active"
+  ) {
+    return <OnboardingPage user={currentUser} onRefresh={load} onLogout={logout} />;
   }
 
   // ログイン状態に関係なく、規約・ポリシー・ライセンスは専用ページで表示する。
@@ -240,6 +241,7 @@ function AppShell({
           key={route.id}
           groupId={route.id}
           role={user.role}
+          isAdmin={user.isAdmin ?? false}
           userId={user.id}
           aiEnabled={user.aiEnabled ?? true}
           version={version}

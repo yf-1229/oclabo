@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
-import { news, notifications, user } from "../db/schema";
+import { news, notifications, organizationMembers, user } from "../db/schema";
 import { scrubUserId, visibleUserIdSet } from "../groups";
 import { requireUser } from "../middleware";
 import { can } from "../permissions";
@@ -54,13 +54,17 @@ newsRoutes.post("/", async (c) => {
     const recipients = await db
       .select({ id: user.id })
       .from(user)
-      .where(
+      .innerJoin(
+        organizationMembers,
         and(
-          eq(user.status, "active"),
-          ne(user.role, "guest"),
-          ne(user.id, c.get("user").id),
+          eq(organizationMembers.userId, user.id),
+          eq(organizationMembers.status, "active"),
+          c.get("user").orgId
+            ? eq(organizationMembers.orgId, c.get("user").orgId!)
+            : undefined,
         ),
-      );
+      )
+      .where(and(eq(user.status, "active"), ne(user.id, c.get("user").id)));
     if (recipients.length > 0) {
       const payload = JSON.stringify({ newsId: created.id, title: created.title });
       const createdAt = new Date();

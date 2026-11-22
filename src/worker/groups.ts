@@ -1,16 +1,15 @@
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
-import type { getDb } from "./db/client";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type { AppDb } from "./db/client";
 import { groupMembers, groups, user } from "./db/schema";
 
-type Db = ReturnType<typeof getDb>;
-type User = { id: string; role: string };
+type User = { id: string; role?: string; isAdmin?: boolean };
 
-/** owner and facilitator see every group; members only their own. */
+/** owner and Admin see every group; other members only their own. */
 export function seesAllGroups(user: User) {
-  return user.role === "owner" || user.role === "facilitator";
+  return user.role === "owner" || user.isAdmin === true;
 }
 
-export async function assignedGroupIds(db: Db, userId: string) {
+export async function assignedGroupIds(db: AppDb, userId: string) {
   const rows = await db
     .select({ groupId: groupMembers.groupId })
     .from(groupMembers)
@@ -18,8 +17,8 @@ export async function assignedGroupIds(db: Db, userId: string) {
   return rows.map((row) => row.groupId);
 }
 
-/** owner/facilitator は null (全員)、member は自分と同じグループの人だけ。 */
-export async function visibleMemberIds(db: Db, user: User): Promise<string[] | null> {
+/** owner/Admin は null (全員)、それ以外は自分と同じグループの人だけ。 */
+export async function visibleMemberIds(db: AppDb, user: User): Promise<string[] | null> {
   if (seesAllGroups(user)) return null;
   const groupIds = await assignedGroupIds(db, user.id);
   if (groupIds.length === 0) return [user.id];
@@ -30,7 +29,7 @@ export async function visibleMemberIds(db: Db, user: User): Promise<string[] | n
   return [...new Set([user.id, ...rows.map((row) => row.userId)])];
 }
 
-export async function visibleUserIdSet(db: Db, user: User): Promise<Set<string> | null> {
+export async function visibleUserIdSet(db: AppDb, user: User): Promise<Set<string> | null> {
   const ids = await visibleMemberIds(db, user);
   return ids ? new Set(ids) : null;
 }
@@ -41,7 +40,7 @@ export function scrubUserId(id: string, visible: Set<string> | null): string | n
 }
 
 /** 全員に公開のグループは、未所属でも閲覧できる。 */
-export async function isPublicGroup(db: Db, groupId: string): Promise<boolean> {
+export async function isPublicGroup(db: AppDb, groupId: string): Promise<boolean> {
   const [row] = await db
     .select({ isPublic: groups.isPublic })
     .from(groups)
@@ -50,7 +49,7 @@ export async function isPublicGroup(db: Db, groupId: string): Promise<boolean> {
   return !!row?.isPublic;
 }
 
-export async function canAccessGroup(db: Db, user: User, groupId: string | null) {
+export async function canAccessGroup(db: AppDb, user: User, groupId: string | null) {
   if (!groupId) return true;
   if (seesAllGroups(user)) return true;
   const [row] = await db
@@ -70,7 +69,7 @@ export function parseGroupId(value: unknown): string | null {
 
 /** グループのメンバー一覧 (ID・名前)。外部 LLM 操作 API の担当者解決にも使う。 */
 export async function groupMemberSummaries(
-  db: Db,
+  db: AppDb,
   current: User,
   groupId: string,
 ): Promise<Array<{ id: string; name: string }> | null> {
@@ -79,13 +78,7 @@ export async function groupMemberSummaries(
     .select({ id: user.id, name: user.name })
     .from(groupMembers)
     .leftJoin(user, eq(user.id, groupMembers.userId))
-    .where(
-      and(
-        eq(groupMembers.groupId, groupId),
-        eq(user.status, "active"),
-        ne(user.role, "guest"),
-      ),
-    )
+    .where(and(eq(groupMembers.groupId, groupId), eq(user.status, "active")))
     .orderBy(asc(user.name));
   // where が user 側の列にもあるため、NULL のまま落ちた行は無いはずだが型上は null 可。
   return rows.map((row) => ({ id: row.id ?? "", name: row.name ?? "不明" })).filter((row) => row.id);

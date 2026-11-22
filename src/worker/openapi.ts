@@ -20,7 +20,7 @@ const taskSchema = {
     assigneeIds: { type: "array", items: { type: "string" }, description: "担当者のユーザー ID。" },
     assigneeSelectors: {
       type: "array",
-      items: { type: "string", enum: ["all", "owner", "facilitator", "member"] },
+      items: { type: "string", enum: ["all", "owner", "admin", "member"] },
       description: "担当のワイルドカード選択。",
     },
     labels: { type: "array", items: { type: "string" } },
@@ -86,7 +86,7 @@ export const taskInputSchema = {
     },
     assigneeSelectors: {
       type: "array",
-      items: { type: "string", enum: ["all", "owner", "facilitator", "member"] },
+      items: { type: "string", enum: ["all", "owner", "admin", "member"] },
     },
     labels: { type: "array", items: { type: "string" } },
   },
@@ -204,7 +204,7 @@ export function extOpenApiSchema(baseUrl: string): OpenApiDocument {
                         properties: {
                           id: { type: "string" },
                           name: { type: "string" },
-                          role: { type: "string", enum: ["owner", "facilitator", "member"] },
+                          role: { type: "string", enum: ["owner", "guest"] },
                         },
                       },
                       groups: {

@@ -27,7 +27,7 @@ import { navigate } from "../router";
 type GroupRow = Group & { memberCount: number };
 
 /** グループ一覧と作成。/home に埋め込んで使う。 */
-export function GroupSection({ role }: { role: AppRole }) {
+export function GroupSection({ role, isAdmin }: { role: AppRole; isAdmin: boolean }) {
   const [groups, setGroups] = useState<GroupRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +55,7 @@ export function GroupSection({ role }: { role: AppRole }) {
     void load();
   }, [load]);
 
-  const staff = role === "owner" || role === "facilitator";
+  const staff = role === "owner" || isAdmin;
 
   return (
     <Box>
@@ -74,7 +74,7 @@ export function GroupSection({ role }: { role: AppRole }) {
       >
         <Typography variant="h6">グループ</Typography>
         <Box sx={{ flexGrow: 1 }} />
-        {role === "owner" && (
+        {staff && (
           <Button
             variant="contained"
             size="small"
@@ -139,7 +139,7 @@ export function GroupSection({ role }: { role: AppRole }) {
         )}
       </Stack>
 
-      {role === "owner" && (
+      {staff && (
         <CreateGroupDialog
           open={creating}
           onClose={() => setCreating(false)}
