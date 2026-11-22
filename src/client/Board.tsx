@@ -13,6 +13,7 @@ import LabelOutlinedIcon from "@mui/icons-material/LabelOutlined";
 import LinkOutlinedIcon from "@mui/icons-material/LinkOutlined";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import PersonOutlinedIcon from "@mui/icons-material/PersonOutlined";
 import RepeatIcon from "@mui/icons-material/Repeat";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
@@ -171,7 +172,8 @@ export function Board({
   const [views, setViews] = useState<SavedView[]>([]);
   const [saveViewOpen, setSaveViewOpen] = useState(false);
   const [viewName, setViewName] = useState("");
-  const { can } = usePermissions();
+  const [viewShared, setViewShared] = useState(false);
+  const { can, canManageGroup } = usePermissions();
 
   const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : "";
 
@@ -217,7 +219,7 @@ export function Board({
     });
   }, [tasks]);
 
-  // 保存ビューは個人用。グループが無いボード (ホーム) では使わない。
+  // 保存ビューは自分の個人ビュー + グループの共有ビュー。グループが無いボード (ホーム) では使わない。
   useEffect(() => {
     if (!groupId) {
       setViews([]);
@@ -234,17 +236,23 @@ export function Board({
     return () => {
       cancelled = true;
     };
-  }, [groupId]);
+  }, [groupId, version]);
 
   async function saveCurrentView() {
     if (!groupId || !viewName.trim()) return;
     try {
       await api("/views", {
         method: "POST",
-        body: JSON.stringify({ groupId, name: viewName.trim(), config: filter }),
+        body: JSON.stringify({
+          groupId,
+          name: viewName.trim(),
+          config: filter,
+          shared: viewShared,
+        }),
       });
       setSaveViewOpen(false);
       setViewName("");
+      setViewShared(false);
       const data = await api<{ views: SavedView[] }>(`/views?groupId=${encodeURIComponent(groupId)}`);
       setViews(data.views);
     } catch {
@@ -643,7 +651,11 @@ export function Board({
             <Button
               size="small"
               startIcon={<SaveOutlinedIcon />}
-              onClick={() => setSaveViewOpen(true)}
+              onClick={() => {
+                setViewName("");
+                setViewShared(false);
+                setSaveViewOpen(true);
+              }}
               disabled={!isFilterActive(filter)}
             >
               ビュー保存
@@ -663,9 +675,16 @@ export function Board({
               <Chip
                 key={view.id}
                 size="small"
+                icon={view.shared ? <PeopleAltOutlinedIcon /> : undefined}
+                color={view.shared ? "primary" : "default"}
+                variant={view.shared ? "outlined" : "filled"}
                 label={view.name}
                 onClick={() => setFilter(view.config)}
-                onDelete={() => void deleteView(view)}
+                onDelete={
+                  view.shared && view.createdBy !== currentUserId && !canManageGroup
+                    ? undefined
+                    : () => void deleteView(view)
+                }
               />
             ))}
             {views.length === 0 && (
@@ -758,6 +777,16 @@ export function Board({
             label="ビュー名"
             value={viewName}
             onChange={(event) => setViewName(event.target.value)}
+            sx={{ mt: 1 }}
+          />
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={viewShared}
+                onChange={(event) => setViewShared(event.target.checked)}
+              />
+            }
+            label="グループに共有"
             sx={{ mt: 1 }}
           />
         </DialogContent>

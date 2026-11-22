@@ -531,5 +531,15 @@ export const savedViewInput = z
     groupId: z.string().trim().min(1).max(100),
     name: z.string().trim().min(1).max(60),
     config: boardFilterInput,
+    shared: z.boolean().default(false),
   })
   .strict();
+
+export const savedViewPatchInput = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    config: boardFilterInput.optional(),
+    shared: z.boolean().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: "no fields to update" });
