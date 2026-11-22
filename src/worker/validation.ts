@@ -382,6 +382,10 @@ export const commentPatch = z
 
 export const reactionInput = z.object({ emoji: z.enum(REACTION_EMOJIS) }).strict();
 
+export const dependencyInput = z
+  .object({ dependsOnTaskId: z.string().trim().min(1).max(100) })
+  .strict();
+
 export const checklistInput = z
   .object({ text: z.string().trim().min(1).max(TEXT_LIMITS.checklistItem) })
   .strict();

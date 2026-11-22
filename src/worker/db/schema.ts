@@ -524,6 +524,27 @@ export const taskChecklistItems = sqliteTable(
   (table) => [index("task_checklist_task_idx").on(table.taskId, table.position)],
 );
 
+/** タスクの依存関係。task_id が depends_on_task_id を待つ (表示・警告のみ)。 */
+export const taskDependencies = sqliteTable(
+  "task_dependencies",
+  {
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    dependsOnTaskId: text("depends_on_task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.dependsOnTaskId] }),
+    index("task_dependencies_depends_on_idx").on(table.dependsOnTaskId),
+  ],
+);
+
 
 /** グループのテンプレート (タスク・決定事項・議事録)。payload は kind ごとの JSON。 */
 export const templates = sqliteTable(
