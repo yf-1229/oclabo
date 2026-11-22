@@ -16,7 +16,12 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState } from "react";
-import { DIGEST_FREQUENCIES, DIGEST_LABELS, type DigestFrequency } from "../shared/digest";
+import {
+  DIGEST_FREQUENCIES,
+  DIGEST_LABELS,
+  DIGEST_WEEKDAY_LABELS,
+  type DigestFrequency,
+} from "../shared/digest";
 import type { SessionUser } from "../shared/tasks";
 import { api } from "./api";
 import { authClient } from "./auth-client";
@@ -41,6 +46,8 @@ export function PersonalSettingsPage({
   const [name, setName] = useState(user.name);
   const [aiEnabled, setAiEnabled] = useState(user.aiEnabled ?? true);
   const [digestFrequency, setDigestFrequency] = useState<DigestFrequency>(user.digestFrequency ?? "off");
+  const [digestHour, setDigestHour] = useState(user.digestHour ?? 9);
+  const [digestWeekday, setDigestWeekday] = useState(user.digestWeekday ?? 1);
   const [digestBusy, setDigestBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +88,8 @@ export function PersonalSettingsPage({
     aiEnabled?: boolean;
     name?: string;
     digestFrequency?: DigestFrequency;
+    digestHour?: number;
+    digestWeekday?: number;
   }) {
     setBusy(true);
     resetFeedback();
@@ -91,6 +100,8 @@ export function PersonalSettingsPage({
       });
       setAiEnabled(data.user.aiEnabled ?? true);
       setDigestFrequency(data.user.digestFrequency ?? "off");
+      setDigestHour(data.user.digestHour ?? 9);
+      setDigestWeekday(data.user.digestWeekday ?? 1);
       onUserChanged(data.user);
       setNotice("保存しました");
     } catch (err) {
@@ -268,6 +279,46 @@ export function PersonalSettingsPage({
                 </MenuItem>
               ))}
             </TextField>
+            <TextField
+              select
+              size="small"
+              label="配信時刻 (JST)"
+              value={digestHour}
+              disabled={busy}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setDigestHour(next);
+                void patchMe({ digestHour: next });
+              }}
+              sx={{ minWidth: 130 }}
+            >
+              {Array.from({ length: 24 }, (_, hour) => hour).map((hour) => (
+                <MenuItem key={hour} value={hour}>
+                  {hour}:00
+                </MenuItem>
+              ))}
+            </TextField>
+            {digestFrequency === "weekly" && (
+              <TextField
+                select
+                size="small"
+                label="曜日"
+                value={digestWeekday}
+                disabled={busy}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  setDigestWeekday(next);
+                  void patchMe({ digestWeekday: next });
+                }}
+                sx={{ minWidth: 110 }}
+              >
+                {DIGEST_WEEKDAY_LABELS.map((label, weekday) => (
+                  <MenuItem key={weekday} value={weekday}>
+                    {label}曜日
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
             <Button
               variant="outlined"
               disabled={digestBusy || digestFrequency === "off"}

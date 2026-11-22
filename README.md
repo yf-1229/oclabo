@@ -114,8 +114,9 @@ Google ログインには OAuth クライアントが必要。Google Cloud Conso
   actions (優先度・ラベル・担当)。適用は `src/worker/automation.ts`。状態変更は行わない (ループ防止)。
   設定タブの「自動化」で管理する (グループ管理者のみ)。
 - 保存ビュー: `saved_views` はユーザー個人の絞り込み条件。`GET/POST/DELETE /api/views?groupId=`。
-- メールダイジェスト: `user.digest_frequency` / `digest_last_sent_at`。毎日 0:00 UTC (9:00 JST) の
-  Cron Trigger で `runDigests` を実行する。`POST /api/digest/test` で自分宛にテスト送信できる。
+- メールダイジェスト: `user.digest_frequency` / `digest_hour` / `digest_weekday` / `digest_last_sent_at`。
+  毎時 (0 * * * *) の Cron Trigger で `runDigests` を実行し、各ユーザーの設定した時刻・曜日 (JST) に送る。
+  `POST /api/digest/test` で自分宛にテスト送信できる。
   `RESEND_API_KEY` 未設定時は `digest_dev` ログに内容を出す。
 - テンプレート・自動化・保存ビューの変更も `audit_logs` に記録する (ロールバック対象外)。
 

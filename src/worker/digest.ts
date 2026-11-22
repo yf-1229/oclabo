@@ -1,5 +1,7 @@
-import { and, eq, gte, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import {
+  digestAlreadySent,
+  digestSchedule,
   renderDigest,
   shouldSendDigest,
   type DigestContent,
@@ -195,13 +197,6 @@ async function deliver(
   }
 }
 
-function alreadySent(frequency: DigestFrequency, lastSentAt: Date | null, now: Date): boolean {
-  if (!lastSentAt) return false;
-  const gap = now.getTime() - lastSentAt.getTime();
-  if (frequency === "weekly") return gap < 6 * 24 * 60 * 60 * 1000;
-  return gap < 20 * 60 * 60 * 1000;
-}
-
 export type DigestResult = {
   sent: boolean;
   reason?: string;
@@ -224,8 +219,10 @@ export async function sendDigestForUser(
   const frequency = row.digestFrequency as DigestFrequency;
   if (!options.force) {
     if (frequency === "off") return { sent: false, reason: "off" };
-    if (!shouldSendDigest(frequency, now)) return { sent: false, reason: "not_scheduled" };
-    if (alreadySent(frequency, row.digestLastSentAt, now)) {
+    if (!shouldSendDigest(frequency, now, row.digestHour, row.digestWeekday)) {
+      return { sent: false, reason: "not_scheduled" };
+    }
+    if (digestAlreadySent(frequency, row.digestLastSentAt, now)) {
       return { sent: false, reason: "already_sent" };
     }
   }
@@ -255,10 +252,23 @@ export async function sendDigestForUser(
 /** cron から呼ぶ。配信対象のユーザーを順に処理し、1 人の失敗で全体を止めない。 */
 export async function runDigests(env: Bindings, now = new Date()): Promise<{ sent: number }> {
   const db = getDb(env.DB);
+  const { hour, weekday } = digestSchedule(now);
+  // 毎時実行なので、対象は D1 のクエリ 1 本で時刻・曜日まで絞る。
   const rows = await db
     .select({ id: user.id })
     .from(user)
-    .where(and(ne(user.digestFrequency, "off"), eq(user.status, "active"), eq(user.emailVerified, true)));
+    .where(
+      and(
+        ne(user.digestFrequency, "off"),
+        eq(user.status, "active"),
+        eq(user.emailVerified, true),
+        eq(user.digestHour, hour),
+        or(
+          eq(user.digestFrequency, "daily"),
+          and(eq(user.digestFrequency, "weekly"), eq(user.digestWeekday, weekday)),
+        ),
+      ),
+    );
   let sent = 0;
   for (const row of rows) {
     try {

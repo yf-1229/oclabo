@@ -145,6 +145,8 @@ function build(env: Bindings) {
           defaultValue: "off",
           input: false,
         },
+        digestHour: { type: "number", required: false, defaultValue: 9, input: false },
+        digestWeekday: { type: "number", required: false, defaultValue: 1, input: false },
       },
     },
     databaseHooks: {

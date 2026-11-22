@@ -27,6 +27,9 @@ export const user = sqliteTable("user", {
   digestFrequency: text("digest_frequency", { enum: ["off", "daily", "weekly"] })
     .notNull()
     .default("off"),
+  /** 配信時刻 (JST 0-23) と曜日 (0=日曜, weekly のみ)。 */
+  digestHour: integer("digest_hour").notNull().default(9),
+  digestWeekday: integer("digest_weekday").notNull().default(1),
   digestLastSentAt: integer("digest_last_sent_at", { mode: "timestamp" }),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),

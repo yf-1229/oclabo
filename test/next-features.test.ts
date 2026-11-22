@@ -16,7 +16,7 @@ import {
   monthRange,
   shiftMonth,
 } from "../src/shared/calendar";
-import { renderDigest, shouldSendDigest } from "../src/shared/digest";
+import { digestAlreadySent, renderDigest, shouldSendDigest } from "../src/shared/digest";
 import {
   describeTemplate,
   templatePermission,
@@ -25,6 +25,7 @@ import {
 import { matchesTrigger, parseActions, parseTrigger } from "../src/worker/automation";
 import {
   automationInput,
+  meSettingsInput,
   savedViewInput,
   taskInput,
   templateInput,
@@ -133,6 +134,40 @@ describe("digest", () => {
     expect(shouldSendDigest("weekly", monday)).toBe(true);
     expect(shouldSendDigest("weekly", tuesday)).toBe(false);
     expect(shouldSendDigest("off", monday)).toBe(false);
+  });
+
+  it("設定した時刻 (JST) にだけ送る", () => {
+    const at21 = new Date("2026-02-03T21:00:00+09:00");
+    const at20 = new Date("2026-02-03T20:00:00+09:00");
+    expect(shouldSendDigest("daily", at21, 21)).toBe(true);
+    expect(shouldSendDigest("daily", at20, 21)).toBe(false);
+    expect(shouldSendDigest("daily", at21, 9)).toBe(false);
+  });
+
+  it("weekly は指定した曜日 (JST) だけ", () => {
+    const monday21 = new Date("2026-02-02T21:00:00+09:00");
+    const tuesday21 = new Date("2026-02-03T21:00:00+09:00");
+    expect(shouldSendDigest("weekly", monday21, 21, 1)).toBe(true);
+    expect(shouldSendDigest("weekly", tuesday21, 21, 1)).toBe(false);
+    expect(shouldSendDigest("weekly", monday21, 21, 2)).toBe(false);
+    expect(shouldSendDigest("weekly", monday21, 20, 1)).toBe(false);
+  });
+
+  it("同じ日に二重送信しない", () => {
+    const sent = new Date("2026-02-02T21:00:00+09:00");
+    expect(digestAlreadySent("daily", sent, new Date("2026-02-02T21:00:05+09:00"))).toBe(true);
+    expect(digestAlreadySent("daily", sent, new Date("2026-02-02T22:00:00+09:00"))).toBe(true);
+    expect(digestAlreadySent("daily", sent, new Date("2026-02-03T21:00:00+09:00"))).toBe(false);
+    expect(digestAlreadySent("weekly", sent, new Date("2026-02-07T21:00:00+09:00"))).toBe(true);
+    expect(digestAlreadySent("weekly", sent, new Date("2026-02-09T21:00:00+09:00"))).toBe(false);
+    expect(digestAlreadySent("daily", null, sent)).toBe(false);
+  });
+
+  it("配信時刻・曜日の範囲を検証する", () => {
+    expect(meSettingsInput.safeParse({ digestHour: 21 }).success).toBe(true);
+    expect(meSettingsInput.safeParse({ digestHour: 24 }).success).toBe(false);
+    expect(meSettingsInput.safeParse({ digestWeekday: 6 }).success).toBe(true);
+    expect(meSettingsInput.safeParse({ digestWeekday: 7 }).success).toBe(false);
   });
 
   it("HTML をエスケープし、空でも本文を返す", () => {

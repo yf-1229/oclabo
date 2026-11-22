@@ -136,4 +136,7 @@ export type SessionUser = {
   emailVerified: boolean;
   aiEnabled: boolean;
   digestFrequency?: "off" | "daily" | "weekly";
+  /** 配信時刻 (JST 0-23) と曜日 (0=日曜, weekly のみ)。 */
+  digestHour?: number;
+  digestWeekday?: number;
 };
