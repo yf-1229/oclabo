@@ -852,6 +852,7 @@ taskRoutes.post("/:id/dependencies", async (c) => {
     return c.json({ error: "forbidden" }, 403);
   }
 
+  // ponytail: 循環判定は毎回すべての辺を読む。依存が数万件になったら再帰 CTE に置き換える。
   const edges = await db
     .select({
       taskId: taskDependencies.taskId,
