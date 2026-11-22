@@ -88,6 +88,29 @@ export function summarizeChecklist(items: Array<{ done: boolean }>): TaskCheckli
   };
 }
 
+/** 依存先・依存元タスクの参照。詳細のリンクとカードのバッジに使う。 */
+export type TaskDependencyRef = {
+  id: string;
+  title: string;
+  status: TaskStatus;
+  groupId: string | null;
+};
+
+/** 依存の追加・削除で返すエラー。表示文言は日本語。 */
+export const DEPENDENCY_ERRORS = {
+  self: { code: "dependency_self", message: "自分自身には依存できません" },
+  cycle: { code: "dependency_cycle", message: "依存関係が循環するため追加できません" },
+  crossGroup: {
+    code: "dependency_cross_group",
+    message: "別のグループのタスクには依存できません",
+  },
+} as const;
+
+/** 未完了 (done 以外) の依存先の件数。0 なら待ちなし。 */
+export function openDependencyCount(blockedBy: readonly TaskDependencyRef[]): number {
+  return blockedBy.filter((ref) => ref.status !== "done").length;
+}
+
 /** API が返す形 (日時は ISO 文字列)。 */
 export type Task = {
   id: string;
@@ -110,6 +133,10 @@ export type Task = {
   groupId: string | null;
   /** チェックリストの件数 (一覧取得時に集計)。 */
   checklist: TaskChecklistSummary;
+  /** このタスクが待っているタスク (依存先)。 */
+  blockedBy: TaskDependencyRef[];
+  /** このタスクを待っているタスク (依存元)。 */
+  blocks: TaskDependencyRef[];
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

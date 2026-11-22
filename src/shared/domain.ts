@@ -35,6 +35,7 @@ export const AUDIT_LOG_ENTITY_TYPES = [
   "apiToken",
   "comment",
   "checklist",
+  "dependency",
   "template",
   "automation",
   "savedView",

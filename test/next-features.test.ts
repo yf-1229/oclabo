@@ -73,6 +73,8 @@ function task(overrides: Partial<Task>): Task {
     labels: [],
     groupId: "g1",
     checklist: { total: 0, done: 0 },
+    blockedBy: [],
+    blocks: [],
     createdBy: "u1",
     createdAt: "2026-02-01T00:00:00.000Z",
     updatedAt: "2026-02-01T00:00:00.000Z",

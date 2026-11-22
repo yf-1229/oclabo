@@ -55,16 +55,18 @@ import {
   TASK_STATUSES,
   TASK_STATUS_LABELS,
   compareDuePriority,
+  openDependencyCount,
   type AssigneeSelector,
   type Priority,
   type RecurrenceRule,
   type Task,
   type TaskChecklistItem,
+  type TaskDependencyRef,
   type TaskStatus,
 } from "../shared/tasks";
 import { EMPTY_BOARD_FILTER, filterTasks, isFilterActive, type BoardFilter, type SavedView } from "../shared/views";
 import { formatDueWithWeekday, isOverdue, nowJst, toDateTimeInput } from "../shared/time";
-import { api, cacheGet } from "./api";
+import { api, ApiError, cacheGet } from "./api";
 import { DateTimeField } from "./DateTimeField";
 import { CommentThread } from "./Comments";
 import { describeError } from "./errors";
@@ -205,6 +207,15 @@ export function Board({
   useEffect(() => {
     void load();
   }, [load, version]);
+
+  // 一覧を取り直したら、開いている詳細の内容も差し替える (依存の追加・解除を反映)。
+  useEffect(() => {
+    setDialog((current) => {
+      if (current?.mode !== "view") return current;
+      const fresh = tasks.find((task) => task.id === current.task.id);
+      return fresh && fresh !== current.task ? { mode: "view", task: fresh } : current;
+    });
+  }, [tasks]);
 
   // 保存ビューは個人用。グループが無いボード (ホーム) では使わない。
   useEffect(() => {
@@ -716,9 +727,14 @@ export function Board({
         assignee={
           dialog?.mode === "view" ? assigneeLabel(dialog.task, names) : "未割当"
         }
+        tasks={tasks}
         version={version}
         onClose={() => setDialog(null)}
         onEdit={(task) => setDialog({ mode: "edit", task })}
+        onOpenTask={(id) => {
+          const target = tasks.find((task) => task.id === id);
+          if (target) setDialog({ mode: "view", task: target });
+        }}
         onChanged={load}
       />
 
@@ -1414,6 +1430,7 @@ function TaskCard({
   const canEdit = can("task.edit");
   const canDelete = can("task.delete");
   const overdue = isOverdue(task.dueDate) && task.status !== "done";
+  const waiting = openDependencyCount(task.blockedBy);
   const openCard = useCardOpen(() => onOpen(task));
   // HTML の draggable は使わない (カードの中の文字を選択できなくなる)。
   const drag = useCardDrag({
@@ -1516,6 +1533,26 @@ function TaskCard({
                 <RepeatIcon sx={{ fontSize: 14, color: "text.secondary" }} />
                 <Typography variant="caption" color="text.secondary">
                   {RECURRENCE_LABELS[task.recurrence]}
+                </Typography>
+              </Box>
+            )}
+            {waiting > 0 && (
+              <Box
+                sx={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 0.4,
+                  px: 0.75,
+                  py: 0.25,
+                  border: "1px solid",
+                  borderColor: "divider",
+                  bgcolor: "action.hover",
+                  borderRadius: "var(--mui-shape-borderRadius)",
+                }}
+              >
+                <LinkOutlinedIcon sx={{ fontSize: 13, color: "text.secondary" }} />
+                <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                  待ち {waiting}
                 </Typography>
               </Box>
             )}
@@ -1796,19 +1833,202 @@ function TaskChecklist({
   );
 }
 
+/** タスクの依存 (待っている / 待たれている)。追加・解除と、依存先タスクへのリンク。 */
+function TaskDependencies({
+  task,
+  tasks,
+  onChanged,
+  onOpenTask,
+}: {
+  task: Task;
+  tasks: Task[];
+  onChanged: () => Promise<void>;
+  onOpenTask: (id: string) => void;
+}) {
+  const { can } = usePermissions();
+  const canEdit = can("task.edit");
+  const [pick, setPick] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const blockedBy = task.blockedBy;
+  const waiting = openDependencyCount(blockedBy);
+  const taken = new Set([task.id, ...blockedBy.map((ref) => ref.id)]);
+  const options = tasks
+    .filter((candidate) => !taken.has(candidate.id) && candidate.groupId === task.groupId)
+    .sort((a, b) => a.title.localeCompare(b.title, "ja"));
+
+  async function add() {
+    if (!pick || busy) return;
+    setBusy(true);
+    try {
+      await api(`/tasks/${task.id}/dependencies`, {
+        method: "POST",
+        body: JSON.stringify({ dependsOnTaskId: pick }),
+      });
+      setPick("");
+      setError(null);
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "依存を追加できませんでした");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(dependsOnTaskId: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api(`/tasks/${task.id}/dependencies/${dependsOnTaskId}`, { method: "DELETE" });
+      setError(null);
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "依存を解除できませんでした");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function row(ref: TaskDependencyRef, removable: boolean) {
+    return (
+      <Stack key={ref.id} direction="row" sx={{ alignItems: "center", gap: 0.5 }}>
+        <Chip size="small" label={TASK_STATUS_LABELS[ref.status]} sx={{ flexShrink: 0 }} />
+        <Button
+          size="small"
+          onClick={() => onOpenTask(ref.id)}
+          sx={{
+            flexGrow: 1,
+            minWidth: 0,
+            justifyContent: "flex-start",
+            textAlign: "left",
+            py: 0.25,
+            color: "text.primary",
+          }}
+        >
+          <Typography
+            variant="body2"
+            sx={{
+              wordBreak: "break-word",
+              ...(ref.status === "done" && {
+                color: "text.secondary",
+                textDecoration: "line-through",
+              }),
+            }}
+          >
+            {ref.title}
+          </Typography>
+        </Button>
+        {removable && (
+          <IconButton
+            size="small"
+            aria-label="依存を解除"
+            disabled={busy}
+            onClick={() => void remove(ref.id)}
+            sx={{ color: "text.secondary" }}
+          >
+            <CloseIcon sx={{ fontSize: 15 }} />
+          </IconButton>
+        )}
+      </Stack>
+    );
+  }
+
+  return (
+    <Box>
+      <Stack direction="row" sx={{ alignItems: "center", gap: 1, mb: 1 }}>
+        <LinkOutlinedIcon sx={{ fontSize: 18, color: "text.secondary" }} />
+        <Typography sx={{ fontSize: 14, fontWeight: 700, flexGrow: 1 }}>依存</Typography>
+        {waiting > 0 && <Chip size="small" label={`待ち ${waiting}`} />}
+      </Stack>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+      {waiting > 0 && (
+        <Alert severity="warning" sx={{ mb: 1 }}>
+          未完了の依存が {waiting} 件あります (移動は制限されません)
+        </Alert>
+      )}
+
+      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+        待っているタスク
+      </Typography>
+      {blockedBy.length === 0 ? (
+        <Typography variant="body2" color="text.secondary">
+          なし
+        </Typography>
+      ) : (
+        <Stack spacing={0.25}>{blockedBy.map((ref) => row(ref, canEdit))}</Stack>
+      )}
+
+      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, mt: 1 }}>
+        このタスクを待っているタスク
+      </Typography>
+      {task.blocks.length === 0 ? (
+        <Typography variant="body2" color="text.secondary">
+          なし
+        </Typography>
+      ) : (
+        <Stack spacing={0.25}>{task.blocks.map((ref) => row(ref, false))}</Stack>
+      )}
+
+      {canEdit && (
+        <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: "flex-start" }}>
+          <TextField
+            select
+            size="small"
+            fullWidth
+            label="依存先のタスク"
+            value={pick}
+            onChange={(event) => setPick(event.target.value)}
+            disabled={busy || options.length === 0}
+            helperText={options.length === 0 ? "追加できるタスクがありません" : undefined}
+          >
+            <MenuItem value="" disabled>
+              選択してください
+            </MenuItem>
+            {options.map((candidate) => (
+              <MenuItem key={candidate.id} value={candidate.id}>
+                {candidate.title}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<AddIcon sx={{ fontSize: 16 }} />}
+            disabled={busy || !pick}
+            onClick={() => void add()}
+            sx={{ flexShrink: 0, mt: 0.25 }}
+          >
+            追加
+          </Button>
+        </Stack>
+      )}
+    </Box>
+  );
+}
+
 function TaskDetailDialog({
   task,
   assignee,
+  tasks,
   version,
   onClose,
   onEdit,
+  onOpenTask,
   onChanged,
 }: {
   task: Task | null;
   assignee: string;
+  tasks: Task[];
   version: number;
   onClose: () => void;
   onEdit: (task: Task) => void;
+  onOpenTask: (id: string) => void;
   onChanged: () => Promise<void>;
 }) {
   const { can } = usePermissions();
@@ -1885,6 +2105,13 @@ function TaskDetailDialog({
           </Stack>
           {task && (
             <>
+              <Divider />
+              <TaskDependencies
+                task={task}
+                tasks={tasks}
+                onChanged={onChanged}
+                onOpenTask={onOpenTask}
+              />
               <Divider />
               <TaskChecklist task={task} version={version} onChanged={onChanged} />
               <Divider />

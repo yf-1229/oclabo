@@ -5,8 +5,9 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly issues: Array<{ path: Array<string | number>; message: string }> = [],
+    message?: string,
   ) {
-    super(code);
+    super(message ?? code);
   }
 }
 
@@ -36,8 +37,14 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       const body = (await res.json().catch(() => null)) as {
         error?: string;
         issues?: Array<{ path: Array<string | number>; message: string }>;
+        message?: string;
       } | null;
-      throw new ApiError(res.status, body?.error ?? "request_failed", body?.issues ?? []);
+      throw new ApiError(
+        res.status,
+        body?.error ?? "request_failed",
+        body?.issues ?? [],
+        typeof body?.message === "string" ? body.message : undefined,
+      );
     }
 
     if (res.status === 204) {

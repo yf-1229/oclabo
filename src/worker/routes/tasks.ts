@@ -5,7 +5,15 @@ import { currentRow, recordAudit } from "../audit";
 import { applyTaskAutomations } from "../automation";
 import { scheduleCalendarSync } from "../calendar";
 import { getDb } from "../db/client";
-import { groupMembers, taskAssignees, taskChecklistItems, tasks, user } from "../db/schema";
+import type { AppDb } from "../db/client";
+import {
+  groupMembers,
+  taskAssignees,
+  taskChecklistItems,
+  taskDependencies,
+  tasks,
+  user,
+} from "../db/schema";
 import {
   assignedGroupIds,
   canAccessGroup,
@@ -20,14 +28,17 @@ import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
 import { parseTaskInput, parseTaskPatch } from "../tasks/validation";
-import { checklistInput, checklistPatch } from "../validation";
+import { checklistInput, checklistPatch, dependencyInput } from "../validation";
+import { createsCycle } from "../tasks/dependencies";
 import {
   ASSIGNEE_SELECTORS,
+  DEPENDENCY_ERRORS,
   nextOccurrence,
   recurrenceEnded,
   type AssigneeSelector,
   type SessionUser,
   type TaskChecklistSummary,
+  type TaskDependencyRef,
 } from "../../shared/tasks";
 
 export const taskRoutes = new Hono<App>();
@@ -40,8 +51,12 @@ type TaskRow = Omit<Row, "labels" | "assigneeSelectors" | "createdBy"> & {
   assigneeSelectors: AssigneeSelector[];
   assigneeIds: string[];
   checklist: TaskChecklistSummary;
+  blockedBy: TaskDependencyRef[];
+  blocks: TaskDependencyRef[];
   createdBy: string | null;
 };
+
+type DependencyRefs = { blockedBy: TaskDependencyRef[]; blocks: TaskDependencyRef[] };
 
 function parseLabels(value: string): string[] {
   try {
@@ -58,6 +73,7 @@ function toTask(
   assigneeIds: string[],
   selectorIds: string[] = [],
   checklist: TaskChecklistSummary = { total: 0, done: 0 },
+  dependencies: DependencyRefs = { blockedBy: [], blocks: [] },
 ): TaskRow {
   // labels / assigneeSelectors は文字列で保持されるので、変換してから詰め直す
   const { labels: rawLabels, assigneeSelectors: rawSelectors, ...rest } = row;
@@ -72,7 +88,64 @@ function toTask(
       .map((id) => scrubUserId(id, visible))
       .filter((id): id is string => !!id),
     checklist,
+    blockedBy: dependencies.blockedBy,
+    blocks: dependencies.blocks,
   };
+}
+
+/** 一覧用に依存先・依存元タスクの参照を 2 クエリでまとめて取得する。 */
+async function loadDependencyRefs(
+  db: AppDb,
+  taskIds: string[],
+): Promise<Map<string, DependencyRefs>> {
+  const map = new Map<string, DependencyRefs>();
+  const refsOf = (id: string) => {
+    const existing = map.get(id) ?? { blockedBy: [], blocks: [] };
+    map.set(id, existing);
+    return existing;
+  };
+  for (let index = 0; index < taskIds.length; index += 100) {
+    const chunk = taskIds.slice(index, index + 100);
+    const blockedBy = await db
+      .select({
+        taskId: taskDependencies.taskId,
+        id: tasks.id,
+        title: tasks.title,
+        status: tasks.status,
+        groupId: tasks.groupId,
+      })
+      .from(taskDependencies)
+      .innerJoin(tasks, eq(tasks.id, taskDependencies.dependsOnTaskId))
+      .where(and(inArray(taskDependencies.taskId, chunk), isNull(tasks.deletedAt)));
+    for (const row of blockedBy) {
+      refsOf(row.taskId).blockedBy.push({
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        groupId: row.groupId,
+      });
+    }
+    const blocks = await db
+      .select({
+        dependsOnTaskId: taskDependencies.dependsOnTaskId,
+        id: tasks.id,
+        title: tasks.title,
+        status: tasks.status,
+        groupId: tasks.groupId,
+      })
+      .from(taskDependencies)
+      .innerJoin(tasks, eq(tasks.id, taskDependencies.taskId))
+      .where(and(inArray(taskDependencies.dependsOnTaskId, chunk), isNull(tasks.deletedAt)));
+    for (const row of blocks) {
+      refsOf(row.dependsOnTaskId).blocks.push({
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        groupId: row.groupId,
+      });
+    }
+  }
+  return map;
 }
 
 /** 一覧用にチェックリストの件数だけを1クエリで集計する。 */
@@ -260,6 +333,10 @@ export async function listTasksResponse(
     db,
     rows.map((row) => row.id),
   );
+  const dependencies = await loadDependencyRefs(
+    db,
+    rows.map((row) => row.id),
+  );
   return Response.json({
     tasks: rows.map(
       (row) =>
@@ -269,6 +346,7 @@ export async function listTasksResponse(
           assignees.get(row.id) ?? [],
           selectorIds.get(row.id) ?? [],
           checklists.get(row.id) ?? { total: 0, done: 0 },
+          dependencies.get(row.id) ?? { blockedBy: [], blocks: [] },
         ),
     ),
   });
@@ -573,8 +651,12 @@ export async function updateTaskResponse(
 
   const visible = await visibleUserIdSet(db, current);
   const checklist = (await loadChecklistSummaries(db, [id])).get(id) ?? { total: 0, done: 0 };
+  const dependencies = (await loadDependencyRefs(db, [id])).get(id) ?? {
+    blockedBy: [],
+    blocks: [],
+  };
   return Response.json({
-    task: toTask(finalRow, visible, finalAssigneeIds, [], checklist),
+    task: toTask(finalRow, visible, finalAssigneeIds, [], checklist, dependencies),
   });
 }
 
@@ -726,4 +808,125 @@ taskRoutes.delete("/:id/checklist/:itemId", async (c) => {
   await recordAudit(db, c.get("user").id, "delete", "checklist", itemId, before, null);
   await broadcast(c.env, { entity: "task", id: task.id, action: "update" });
   return c.body(null, 204);
+});
+
+/** 依存の対象タスク (削除済みを除く)。 */
+async function dependencyTask(db: AppDb, id: string) {
+  const [task] = await db
+    .select({ id: tasks.id, groupId: tasks.groupId })
+    .from(tasks)
+    .where(and(eq(tasks.id, id), isNull(tasks.deletedAt)))
+    .limit(1);
+  return task;
+}
+
+async function dependencyRefs(db: AppDb, taskId: string): Promise<DependencyRefs> {
+  return (await loadDependencyRefs(db, [taskId])).get(taskId) ?? { blockedBy: [], blocks: [] };
+}
+
+/** 依存を追加する。権限は task.edit。循環は深さ優先で検出して 400 で拒否する。 */
+taskRoutes.post("/:id/dependencies", async (c) => {
+  const parsed = dependencyInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
+  }
+  const db = getDb(c.env.DB);
+  const task = await dependencyTask(db, c.req.param("id"));
+  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const dependsOn = await dependencyTask(db, parsed.data.dependsOnTaskId);
+  if (!dependsOn) return c.json({ error: "not_found" }, 404);
+  if (dependsOn.id === task.id) {
+    return c.json({ error: DEPENDENCY_ERRORS.self.code, message: DEPENDENCY_ERRORS.self.message }, 400);
+  }
+  if (dependsOn.groupId !== task.groupId) {
+    return c.json(
+      { error: DEPENDENCY_ERRORS.crossGroup.code, message: DEPENDENCY_ERRORS.crossGroup.message },
+      400,
+    );
+  }
+  if (!(await canAccessGroup(db, c.get("user"), dependsOn.groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+
+  const edges = await db
+    .select({
+      taskId: taskDependencies.taskId,
+      dependsOnTaskId: taskDependencies.dependsOnTaskId,
+    })
+    .from(taskDependencies);
+  if (createsCycle(edges, task.id, dependsOn.id)) {
+    return c.json(
+      { error: DEPENDENCY_ERRORS.cycle.code, message: DEPENDENCY_ERRORS.cycle.message },
+      400,
+    );
+  }
+
+  const [created] = await db
+    .insert(taskDependencies)
+    .values({
+      taskId: task.id,
+      dependsOnTaskId: dependsOn.id,
+      createdAt: new Date(),
+      createdBy: c.get("user").id,
+    })
+    .onConflictDoNothing()
+    .returning({ taskId: taskDependencies.taskId });
+  if (created) {
+    await recordAudit(
+      db,
+      c.get("user").id,
+      "create",
+      "dependency",
+      `${task.id}:${dependsOn.id}`,
+      null,
+      { taskId: task.id, dependsOnTaskId: dependsOn.id },
+    );
+    await broadcast(c.env, { entity: "task", id: task.id, action: "update" });
+  }
+  return c.json(await dependencyRefs(db, task.id), 201);
+});
+
+taskRoutes.delete("/:id/dependencies/:dependsOnTaskId", async (c) => {
+  const db = getDb(c.env.DB);
+  const task = await dependencyTask(db, c.req.param("id"));
+  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const dependsOnTaskId = c.req.param("dependsOnTaskId");
+  const [before] = await db
+    .select()
+    .from(taskDependencies)
+    .where(
+      and(
+        eq(taskDependencies.taskId, task.id),
+        eq(taskDependencies.dependsOnTaskId, dependsOnTaskId),
+      ),
+    )
+    .limit(1);
+  if (!before) return c.json({ error: "not_found" }, 404);
+
+  await db
+    .delete(taskDependencies)
+    .where(
+      and(
+        eq(taskDependencies.taskId, task.id),
+        eq(taskDependencies.dependsOnTaskId, dependsOnTaskId),
+      ),
+    );
+  await recordAudit(
+    db,
+    c.get("user").id,
+    "delete",
+    "dependency",
+    `${task.id}:${dependsOnTaskId}`,
+    before,
+    null,
+  );
+  await broadcast(c.env, { entity: "task", id: task.id, action: "update" });
+  return c.json(await dependencyRefs(db, task.id));
 });

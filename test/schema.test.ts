@@ -6,6 +6,7 @@ import {
   fileChunks,
   searchCache,
   taskChecklistItems,
+  taskDependencies,
   user,
 } from "../src/worker/db/schema";
 
@@ -41,5 +42,11 @@ describe("コメントとチェックリストの schema", () => {
     expect(taskChecklistItems.taskId.name).toBe("task_id");
     expect(taskChecklistItems.done.name).toBe("done");
     expect(taskChecklistItems.position.name).toBe("position");
+  });
+
+  it("task_dependencies は依存元・依存先の組を主キーにする", () => {
+    expect(taskDependencies.taskId.name).toBe("task_id");
+    expect(taskDependencies.dependsOnTaskId.name).toBe("depends_on_task_id");
+    expect(taskDependencies.createdBy.name).toBe("created_by");
   });
 });
