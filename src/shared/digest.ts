@@ -3,17 +3,49 @@ export type DigestFrequency = (typeof DIGEST_FREQUENCIES)[number];
 
 export const DIGEST_LABELS: Record<DigestFrequency, string> = {
   off: "受け取らない",
-  daily: "毎日 (朝9時)",
-  weekly: "毎週月曜 (朝9時)",
+  daily: "毎日",
+  weekly: "毎週",
 };
+
+/** 0=日曜 … 6=土曜 (JST)。 */
+export const DIGEST_WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"] as const;
+
+export const DIGEST_DEFAULT_HOUR = 9;
+export const DIGEST_DEFAULT_WEEKDAY = 1;
 
 export type DigestFrequencyValue = DigestFrequency;
 
-/** daily は毎回、weekly は月曜 (UTC 0:00 = JST 9:00) に送る。 */
-export function shouldSendDigest(frequency: DigestFrequency, at = new Date()): boolean {
-  if (frequency === "daily") return true;
-  if (frequency === "weekly") return at.getUTCDay() === 1;
-  return false;
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/** JST の時刻 (0-23) と曜日 (0=日曜)。サマータイムは考慮しない。 */
+export function digestSchedule(at: Date): { hour: number; weekday: number } {
+  const shifted = new Date(at.getTime() + JST_OFFSET_MS);
+  return { hour: shifted.getUTCHours(), weekday: shifted.getUTCDay() };
+}
+
+/** daily は時刻一致、weekly は時刻と曜日が一致するときだけ送る。 */
+export function shouldSendDigest(
+  frequency: DigestFrequency,
+  at = new Date(),
+  hour = DIGEST_DEFAULT_HOUR,
+  weekday = DIGEST_DEFAULT_WEEKDAY,
+): boolean {
+  if (frequency === "off") return false;
+  const schedule = digestSchedule(at);
+  if (schedule.hour !== hour) return false;
+  return frequency === "daily" || schedule.weekday === weekday;
+}
+
+/** 送信済みなら true。daily は 20 時間、weekly は 6 日を下限にする。 */
+export function digestAlreadySent(
+  frequency: DigestFrequency,
+  lastSentAt: Date | null,
+  now: Date,
+): boolean {
+  if (!lastSentAt) return false;
+  const gap = now.getTime() - lastSentAt.getTime();
+  if (frequency === "weekly") return gap < 6 * 24 * 60 * 60 * 1000;
+  return gap < 20 * 60 * 60 * 1000;
 }
 
 export type DigestTask = {

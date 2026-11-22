@@ -270,13 +270,17 @@ export const meSettingsInput = z
       .max(50)
       .optional(),
     digestFrequency: z.enum(DIGEST_FREQUENCIES).optional(),
+    digestHour: z.number().int().min(0).max(23).optional(),
+    digestWeekday: z.number().int().min(0).max(6).optional(),
   })
   .strict()
   .refine(
     (value) =>
       value.aiEnabled !== undefined ||
       value.name !== undefined ||
-      value.digestFrequency !== undefined,
+      value.digestFrequency !== undefined ||
+      value.digestHour !== undefined ||
+      value.digestWeekday !== undefined,
     { message: "no fields to update" },
   );
 

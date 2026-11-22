@@ -81,6 +81,8 @@ export const requireApiToken = createMiddleware<App>(async (c, next) => {
     emailVerified: account.emailVerified,
     aiEnabled: account.aiEnabled,
     digestFrequency: account.digestFrequency,
+    digestHour: account.digestHour,
+    digestWeekday: account.digestWeekday,
   });
   await next();
 });

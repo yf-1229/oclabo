@@ -107,13 +107,15 @@ app.get("/api/me/accounts", requireUser, async (c) => {
 app.patch("/api/me", requireUser, async (c) => {
   const parsed = meSettingsInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
-  const { aiEnabled, name, digestFrequency } = parsed.data;
+  const { aiEnabled, name, digestFrequency, digestHour, digestWeekday } = parsed.data;
   const [updated] = await getDb(c.env.DB)
     .update(user)
     .set({
       ...(aiEnabled !== undefined ? { aiEnabled } : {}),
       ...(name !== undefined ? { name } : {}),
       ...(digestFrequency !== undefined ? { digestFrequency } : {}),
+      ...(digestHour !== undefined ? { digestHour } : {}),
+      ...(digestWeekday !== undefined ? { digestWeekday } : {}),
       updatedAt: new Date(),
     })
     .where(eq(user.id, c.get("user").id))
@@ -263,7 +265,7 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
-  /** 毎朝 9 時 (JST) のメールダイジェスト。 */
+  /** 毎時起動のメールダイジェスト。各ユーザーの設定した時刻 (JST) に送る。 */
   async scheduled(_event: ScheduledController, env: Bindings, ctx: ExecutionContext) {
     ctx.waitUntil(runDigests(env).then((result) => console.log(JSON.stringify({ event: "digest_run", ...result }))));
   },
