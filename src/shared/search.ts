@@ -35,6 +35,43 @@ export type SearchResult = {
   updatedAt: string | null;
 };
 
+const HIRAGANA = /[\u3041-\u3096]/g;
+const KATAKANA = /[\u30a1-\u30f6]/g;
+
+function toKatakana(text: string): string {
+  return text.replace(HIRAGANA, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+}
+
+function toHiragana(text: string): string {
+  return text.replace(KATAKANA, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+}
+
+function toFullWidthAscii(text: string): string {
+  return text
+    .replace(/[\u0021-\u007e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0xfee0))
+    .replace(/ /g, "\u3000");
+}
+
+/**
+ * 表記ゆれを吸収した検索語のバリアント (最大 6 個)。
+ * NFKC で全角英数→半角・半角カナ→全角カナ (濁点合成込み)、
+ * その上でかな/カナと半角英数→全角を展開する。
+ */
+export function searchVariants(query: string, limit = 6): string[] {
+  const raw = query.trim();
+  const lower = raw.toLowerCase();
+  const normalized = lower.normalize("NFKC");
+  const candidates = [
+    normalized,
+    lower,
+    toKatakana(normalized),
+    toHiragana(normalized),
+    toFullWidthAscii(raw),
+    toFullWidthAscii(lower),
+  ];
+  return [...new Set(candidates.filter((value) => value.length > 0))].slice(0, limit);
+}
+
 /** 検索語の前後を切り出して、結果一覧で読める長さにする。 */
 export function snippetAround(text: string, query: string, max = 100): string {
   const normalized = text.replace(/\s+/g, " ").trim();
