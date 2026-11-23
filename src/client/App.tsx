@@ -35,6 +35,7 @@ import { NotificationsDrawer } from "./NotificationsDrawer";
 import { OnboardingPage } from "./OnboardingPage";
 import { PermissionsProvider } from "./permissions";
 import { PreviewPage } from "./PreviewPage";
+import { PricingPage } from "./PricingPage";
 import { navigate, parseRoute, usePathname } from "./router";
 import { StatusPage } from "./StatusPage";
 import { Sunameri } from "./Sunameri";
@@ -91,7 +92,7 @@ export function App() {
 
   // 未ログインは概要とプレビュー以外にアクセスできない。/home などは /login へ。
   useEffect(() => {
-    if (state.kind === "anon" && route.name !== "home" && route.name !== "preview" && route.name !== "terms" && route.name !== "privacy" && route.name !== "licenses" && route.name !== "login" && route.name !== "docs") {
+    if (state.kind === "anon" && route.name !== "home" && route.name !== "preview" && route.name !== "pricing" && route.name !== "terms" && route.name !== "privacy" && route.name !== "licenses" && route.name !== "login" && route.name !== "docs") {
       navigate("/login");
     }
   }, [state, route.name]);
@@ -131,6 +132,11 @@ export function App() {
         </Button>
       </Box>
     );
+  }
+
+  // 料金ページはログイン状態に関係なく公開する。
+  if (route.name === "pricing") {
+    return <PricingPage />;
   }
 
   if (state.kind === "anon") {
