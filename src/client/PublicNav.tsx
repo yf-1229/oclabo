@@ -84,7 +84,7 @@ export function PublicNav({ current }: { current: "overview" | "preview" | "docs
               borderColor: current === "pricing" ? "text.primary" : "divider",
             }}
           >
-            料金
+            無料β
           </Button>
           <Button size="small" variant="contained" onClick={() => navigate("/login")}>
             ログイン
