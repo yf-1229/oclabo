@@ -3,7 +3,7 @@ import { PublicNav } from "./PublicNav";
 
 /**
  * 公開料金ページ。ログイン不要。/pricing。
- * 価格・提供範囲はアプリの実装に合わせ、決済は未実装であることを明記する。
+ * 価格は税込。販売主体は免税事業者のため、消費税は別建てで請求しない。
  */
 
 type Plan = {
@@ -19,7 +19,7 @@ const PLANS: Plan[] = [
   {
     name: "Free",
     price: "¥0",
-    unit: "",
+    unit: "（税込）",
     summary: "小さなチームが、まずひとつに。",
     features: [
       "5人まで",
@@ -30,7 +30,7 @@ const PLANS: Plan[] = [
   {
     name: "Standard",
     price: "¥9,800",
-    unit: "/月（組織）",
+    unit: "/月（組織・税込）",
     summary: "チームの運営をひとつの場所で。",
     features: [
       "30人まで",
@@ -42,23 +42,24 @@ const PLANS: Plan[] = [
   {
     name: "導入支援",
     price: "¥50,000〜",
-    unit: "（一回）",
+    unit: "（一回・税込）",
     summary: "立ち上げを一緒に進めます。",
     features: ["初期設定", "既存データ移行", "メンバー招待", "研修1回"],
   },
   {
     name: "追加研修",
     price: "¥30,000",
-    unit: "/回",
+    unit: "/回（税込）",
     summary: "操作の定着までサポートします。",
     features: ["研修1回"],
   },
 ];
 
 const NOTES = [
-  "価格はすべて税別です。",
-  "お支払いは請求書（銀行振込）で承ります。",
-  "決済システムは未実装です。お申し込み・ご相談は X の DM からお願いします。",
+  "価格はすべて税込です。",
+  "消費税は別建てで請求しません（インボイス未登録の免税事業者のため）。",
+  "お支払いは請求書（銀行振込）のみで承ります。",
+  "お申し込み・ご相談は X の DM からお願いします。",
   "解約はいつでも可能です。",
 ];
 
@@ -107,10 +108,6 @@ export function PricingPage() {
                     組織向け
                   </Typography>
                 )}
-                <Box sx={{ flexGrow: 1 }} />
-                <Typography variant="caption" color="text.secondary">
-                  税別
-                </Typography>
               </Stack>
               <Stack direction="row" spacing={0.5} sx={{ alignItems: "baseline", mb: 1 }}>
                 <Typography
