@@ -7,7 +7,7 @@ import {
   commentTargetUrl,
   type CommentTargetType,
 } from "../../shared/comments";
-import { searchHref, snippetAround, type SearchResult } from "../../shared/search";
+import { searchHref, searchVariants, snippetAround, type SearchResult } from "../../shared/search";
 import { getDb } from "../db/client";
 import {
   attachments,
@@ -53,6 +53,11 @@ function contains(column: AnyColumn, needle: string) {
   return sql`instr(lower(${column}), ${needle}) > 0`;
 }
 
+/** 各列 × 各バリアント (最大6) の OR。 */
+function matchesAny(columns: AnyColumn[], needles: string[]) {
+  return or(...columns.flatMap((column) => needles.map((needle) => contains(column, needle))));
+}
+
 function iso(value: Date | null | undefined): string | null {
   return value ? value.toISOString() : null;
 }
@@ -64,7 +69,7 @@ searchRoutes.get("/", async (c) => {
 
   const db = getDb(c.env.DB);
   const me = c.get("user");
-  const needle = raw.toLowerCase();
+  const needles = searchVariants(raw);
   const groupIds = await searchableGroupIds(db, me);
 
   const [groupRows, taskRows, decisionRows, eventRows, minuteRows, fileRows, surveyRows, newsRows, commentRows] =
@@ -90,7 +95,7 @@ searchRoutes.get("/", async (c) => {
           and(
             isNull(tasks.deletedAt),
             groupScope(tasks.groupId, groupIds),
-            or(contains(tasks.title, needle), contains(tasks.description, needle)),
+            matchesAny([tasks.title, tasks.description], needles),
           ),
         )
         .orderBy(desc(tasks.updatedAt))
@@ -108,7 +113,7 @@ searchRoutes.get("/", async (c) => {
           and(
             isNull(decisions.deletedAt),
             groupScope(decisions.groupId, groupIds),
-            or(contains(decisions.title, needle), contains(decisions.body, needle)),
+            matchesAny([decisions.title, decisions.body], needles),
           ),
         )
         .orderBy(desc(decisions.decidedAt))
@@ -127,11 +132,7 @@ searchRoutes.get("/", async (c) => {
           and(
             isNull(events.deletedAt),
             groupScope(events.groupId, groupIds),
-            or(
-              contains(events.title, needle),
-              contains(events.location, needle),
-              contains(events.description, needle),
-            ),
+            matchesAny([events.title, events.location, events.description], needles),
           ),
         )
         .orderBy(desc(events.startsAt))
@@ -149,7 +150,7 @@ searchRoutes.get("/", async (c) => {
           and(
             isNull(minutes.deletedAt),
             groupScope(minutes.groupId, groupIds),
-            or(contains(minutes.title, needle), contains(minutes.bodyMarkdown, needle)),
+            matchesAny([minutes.title, minutes.bodyMarkdown], needles),
           ),
         )
         .orderBy(desc(minutes.heldAt))
@@ -168,7 +169,7 @@ searchRoutes.get("/", async (c) => {
           and(
             isNull(attachments.deletedAt),
             groupScope(attachments.groupId, groupIds),
-            or(contains(attachments.filename, needle), contains(attachments.labels, needle)),
+            matchesAny([attachments.filename, attachments.labels], needles),
           ),
         )
         .orderBy(desc(attachments.createdAt))
@@ -186,7 +187,7 @@ searchRoutes.get("/", async (c) => {
           and(
             isNull(surveys.deletedAt),
             groupScope(surveys.groupId, groupIds),
-            or(contains(surveys.title, needle), contains(surveys.fileName, needle)),
+            matchesAny([surveys.title, surveys.fileName], needles),
           ),
         )
         .orderBy(desc(surveys.createdAt))
@@ -202,7 +203,7 @@ searchRoutes.get("/", async (c) => {
         .where(
           and(
             isNull(news.deletedAt),
-            or(contains(news.title, needle), contains(news.body, needle)),
+            matchesAny([news.title, news.body], needles),
           ),
         )
         .orderBy(desc(news.createdAt))
@@ -221,7 +222,7 @@ searchRoutes.get("/", async (c) => {
           and(
             isNull(comments.deletedAt),
             groupScope(comments.groupId, groupIds),
-            contains(comments.body, needle),
+            matchesAny([comments.body], needles),
           ),
         )
         .orderBy(desc(comments.createdAt))
