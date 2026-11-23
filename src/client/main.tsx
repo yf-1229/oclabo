@@ -1,10 +1,30 @@
+import Box from "@mui/material/Box";
 import CssBaseline from "@mui/material/CssBaseline";
 import { ThemeProvider } from "@mui/material/styles";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ConfirmProvider } from "./confirm";
+import { SiteFooter } from "./SiteFooter";
 import { theme } from "./theme";
+
+const root = createRoot(document.getElementById("root")!);
+
+const tree = (
+  <StrictMode>
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <ConfirmProvider>
+        <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
+          <Box sx={{ flexGrow: 1 }}>
+            <App />
+          </Box>
+          <SiteFooter />
+        </Box>
+      </ConfirmProvider>
+    </ThemeProvider>
+  </StrictMode>
+);
 
 const preview = import.meta.env.DEV && new URLSearchParams(window.location.search).has("preview");
 
@@ -23,26 +43,8 @@ if (preview) {
     const el = document.getElementById("root");
     if (el) el.textContent = `REJECT: ${String((event as PromiseRejectionEvent).reason)}`;
   });
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <ThemeProvider theme={theme}>
-        <CssBaseline />
-        <ConfirmProvider>
-          <App />
-        </ConfirmProvider>
-      </ThemeProvider>
-    </StrictMode>,
-  );
+  root.render(tree);
   void runPreviewAutomation();
 } else {
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <ThemeProvider theme={theme}>
-        <CssBaseline />
-        <ConfirmProvider>
-          <App />
-        </ConfirmProvider>
-      </ThemeProvider>
-    </StrictMode>,
-  );
+  root.render(tree);
 }

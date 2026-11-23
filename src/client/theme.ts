@@ -66,7 +66,7 @@ export const fontStacks = {
   display: '"Inter", "Noto Sans JP", ui-sans-serif, system-ui, sans-serif',
 };
 
-/** カードのヘアライン + 微弱な elevation (DESIGN.md の Elevation 定義)。 */
+/** カードのヘアライン + 微弱な elevation (branchead_base_DESIGN.md の Elevation 定義)。 */
 const cardShadow =
   "0 0 0 1px rgba(23, 23, 23, 0.05), 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1)";
 
