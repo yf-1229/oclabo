@@ -2,7 +2,7 @@ import { Box, Button, Container, Stack, Typography } from "@mui/material";
 import { navigate } from "./router";
 
 /** ログアウト状態で表示する上部ナビ。浮いたピルバー。 */
-export function PublicNav({ current }: { current: "overview" | "preview" | "docs" }) {
+export function PublicNav({ current }: { current: "overview" | "preview" | "docs" | "pricing" }) {
   return (
     <Box
       component="header"
@@ -58,6 +58,7 @@ export function PublicNav({ current }: { current: "overview" | "preview" | "docs
             size="small"
             onClick={() => navigate("/preview")}
             sx={{
+              display: { xs: "none", sm: "inline-flex" },
               color: current === "preview" ? "text.primary" : "text.secondary",
               borderColor: current === "preview" ? "text.primary" : "divider",
             }}
@@ -68,11 +69,22 @@ export function PublicNav({ current }: { current: "overview" | "preview" | "docs
             size="small"
             onClick={() => navigate("/docs")}
             sx={{
+              display: { xs: "none", sm: "inline-flex" },
               color: current === "docs" ? "text.primary" : "text.secondary",
               borderColor: current === "docs" ? "text.primary" : "divider",
             }}
           >
             使い方
+          </Button>
+          <Button
+            size="small"
+            onClick={() => navigate("/pricing")}
+            sx={{
+              color: current === "pricing" ? "text.primary" : "text.secondary",
+              borderColor: current === "pricing" ? "text.primary" : "divider",
+            }}
+          >
+            料金
           </Button>
           <Button size="small" variant="contained" onClick={() => navigate("/login")}>
             ログイン

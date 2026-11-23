@@ -199,9 +199,12 @@ function Hero({ authenticated }: { authenticated: boolean }) {
         チームの決定事項・タスク・出欠・共有ファイル・議事録を1か所で管理します。
         すべての変更は履歴に残り、リアルタイムで全員に同期されます。
       </Typography>
-      <Stack direction="row" spacing={1.5} sx={{ mt: 2 }}>
+      <Stack direction="row" spacing={1.5} sx={{ mt: 2, flexWrap: "wrap", rowGap: 1 }}>
         <Button variant="contained" size="large" endIcon={<ArrowForwardIcon />} href={authenticated ? "/home" : "/login"}>
           {authenticated ? "アプリを開く" : "ログイン / 新規登録"}
+        </Button>
+        <Button variant="outlined" size="large" href="/pricing">
+          料金プラン
         </Button>
         <Button size="large" sx={{ color: "text.secondary" }} href="/preview">
           プレビューを見る
