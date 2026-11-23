@@ -204,7 +204,7 @@ function Hero({ authenticated }: { authenticated: boolean }) {
           {authenticated ? "アプリを開く" : "ログイン / 新規登録"}
         </Button>
         <Button variant="outlined" size="large" href="/pricing">
-          料金プラン
+          無料βに参加
         </Button>
         <Button size="large" sx={{ color: "text.secondary" }} href="/preview">
           プレビューを見る
