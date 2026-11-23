@@ -48,7 +48,7 @@ export function HomePage({ authenticated }: { authenticated: boolean }) {
   );
 }
 
-/** DESIGN.md の marquee banner: 黒帯を流れる告知。 */
+/** marquee banner: 黒帯を流れる告知。 */
 function Marquee() {
   const message = "oclabo — チームの決定事項・タスク・出欠・ファイル・議事録をひとつに — ";
   return (
