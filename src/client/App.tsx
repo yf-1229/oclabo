@@ -33,6 +33,7 @@ import { Loading, LoadingBar } from "./Loading";
 import { LegalPage } from "./LegalPage";
 import { NotificationsDrawer } from "./NotificationsDrawer";
 import { OnboardingPage } from "./OnboardingPage";
+import { OrgSwitcher } from "./OrgSwitcher";
 import { PermissionsProvider } from "./permissions";
 import { PreviewPage } from "./PreviewPage";
 import { PricingPage } from "./PricingPage";
@@ -119,6 +120,17 @@ export function App() {
     await load();
   }
 
+  /** 組織を切り替える。サーバー側のセッションに保存してから、表示中データを捨てて取り直す。 */
+  const switchOrg = useCallback(
+    async (orgId: string) => {
+      await api(`/orgs/${orgId}/activate`, { method: "POST" });
+      clearCache();
+      await load();
+      setVersion((value) => value + 1);
+    },
+    [load],
+  );
+
   if (state.kind === "loading") {
     return <Loading />;
   }
@@ -184,6 +196,8 @@ export function App() {
       onChanged={() => setVersion((value) => value + 1)}
       onUnreadChange={() => void refreshUnread()}
       onUserChanged={(next) => setState({ kind: "user", user: next })}
+      onSwitchOrg={switchOrg}
+      onRefreshUser={load}
       onLogout={logout}
     />
   );
@@ -200,6 +214,8 @@ function AppShell({
   onChanged,
   onUnreadChange,
   onUserChanged,
+  onSwitchOrg,
+  onRefreshUser,
   onLogout,
 }: {
   user: SessionUser;
@@ -212,6 +228,8 @@ function AppShell({
   onChanged: () => void;
   onUnreadChange: () => void;
   onUserChanged: (user: SessionUser) => void;
+  onSwitchOrg: (orgId: string) => Promise<void>;
+  onRefreshUser: () => Promise<void>;
   onLogout: () => void;
 }) {
   const [accountMenu, setAccountMenu] = useState<HTMLElement | null>(null);
@@ -312,6 +330,7 @@ function AppShell({
             <Box sx={{ display: "flex", alignItems: "center" }}>
               <Sunameri />
             </Box>
+            <OrgSwitcher user={user} onSwitchOrg={onSwitchOrg} onRefreshUser={onRefreshUser} />
             <Box sx={{ flexGrow: 1 }} />
             <Tooltip title="検索 (⌘K)">
               <IconButton
@@ -438,7 +457,7 @@ function AppShell({
           py: { xs: 3, sm: 3 },
           animation: "ocFadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both",
         }}
-        key={route.name === "group" ? `group-${route.id}` : route.name}
+        key={`${route.name === "group" ? `group-${route.id}` : route.name}-${user.orgId ?? "none"}`}
       >
         <PermissionsProvider groupId={route.name === "group" ? route.id : null} version={version}>
           {content}

@@ -42,11 +42,15 @@ async function groupFilter(
   db: Db,
   user: SessionUser,
   groupId: string | null,
-): Promise<SQL | undefined> {
-  if (groupId) return eq(attachments.groupId, groupId);
-  if (seesAllGroups(user)) return undefined;
-  const ids = await assignedGroupIds(db, user.id);
-  return ids.length ? inArray(attachments.groupId, ids) : eq(attachments.groupId, "");
+): Promise<SQL> {
+  const org = eq(attachments.orgId, user.orgId ?? "");
+  if (groupId) return and(org, eq(attachments.groupId, groupId))!;
+  if (seesAllGroups(user)) return org;
+  const ids = await assignedGroupIds(db, user.id, user.orgId);
+  return and(
+    org,
+    ids.length ? inArray(attachments.groupId, ids) : eq(attachments.groupId, "__none__"),
+  )!;
 }
 
 /** Group labels by frequency; ties are ordered like GET /labels. */

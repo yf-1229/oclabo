@@ -1,10 +1,10 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
-import type { SessionUser } from "../shared/tasks";
+import type { SessionOrg, SessionUser } from "../shared/tasks";
 import { getAuth } from "./auth";
 import { getDb } from "./db/client";
-import { user, userApiTokens } from "./db/schema";
-import { resolveMembership } from "./orgs";
+import { organizations, session as sessionTable, user, userApiTokens } from "./db/schema";
+import { pickActiveMembership, resolveMemberships, type Membership } from "./orgs";
 import { hashApiToken, isApiTokenFormat } from "./tokens";
 import type { App } from "./types";
 
@@ -21,9 +21,72 @@ type RawUser = {
   digestWeekday?: number;
 };
 
-/** セッションのユーザーに組織情報を足す。組織未参加でも 200 で返せる形にする。 */
-async function sessionUser(env: App["Bindings"], raw: RawUser): Promise<SessionUser> {
-  const membership = await resolveMembership(getDb(env.DB), raw.id);
+function toSessionOrg(membership: Membership): SessionOrg {
+  return {
+    id: membership.orgId,
+    name: membership.orgName,
+    roleName: membership.roleName,
+    isAdmin: membership.isAdmin,
+    status: membership.status,
+  };
+}
+
+/**
+ * セッションのユーザーに、アクティブ組織と参加組織一覧を足す。
+ * アクティブ組織は session.active_org_id (サーバー側) だけを信じる。
+ * 未指定・参加していない組織なら active の最古に戻す。owner は全組織に通行できる。
+ */
+export async function buildSessionUser(
+  env: App["Bindings"],
+  raw: RawUser,
+  activeOrgId: string | null = null,
+): Promise<SessionUser> {
+  const db = getDb(env.DB);
+  const memberships = await resolveMemberships(db, raw.id);
+  let membership = pickActiveMembership(memberships, activeOrgId);
+
+  if (raw.role === "owner" && activeOrgId && membership?.orgId !== activeOrgId) {
+    const [org] = await db
+      .select()
+      .from(organizations)
+      .where(eq(organizations.id, activeOrgId))
+      .limit(1);
+    if (org) {
+      membership = {
+        orgId: org.id,
+        orgName: org.name,
+        inviteCode: org.inviteCode,
+        roleId: null,
+        roleName: null,
+        isAdmin: false,
+        status: "active",
+        permissions: [],
+      };
+    }
+  }
+
+  let orgs: SessionOrg[];
+  if (raw.role === "owner") {
+    // owner は参加行の無い組織にも切り替えられるので、全組織を一覧に出す。
+    const all = await db
+      .select({ id: organizations.id, name: organizations.name })
+      .from(organizations)
+      .orderBy(asc(organizations.createdAt));
+    const byId = new Map(memberships.map((item) => [item.orgId, item]));
+    orgs = all.map((org) => {
+      const own = byId.get(org.id);
+      return {
+        id: org.id,
+        name: org.name,
+        roleName: own?.roleName ?? null,
+        isAdmin: !!own?.isAdmin,
+        status: own?.status ?? "active",
+      };
+    });
+  } else {
+    orgs = memberships.map(toSessionOrg);
+  }
+
   const guestEmail = (env.GUEST_EMAIL ?? "guest@example.com").trim().toLowerCase();
   return {
     id: raw.id,
@@ -42,6 +105,7 @@ async function sessionUser(env: App["Bindings"], raw: RawUser): Promise<SessionU
     isAdmin: membership?.isAdmin ?? false,
     membershipStatus: membership?.status ?? null,
     rolePermissions: membership?.permissions ?? [],
+    orgs,
     preview: raw.email.trim().toLowerCase() === guestEmail,
   };
 }
@@ -49,7 +113,13 @@ async function sessionUser(env: App["Bindings"], raw: RawUser): Promise<SessionU
 async function loadSessionUser(env: App["Bindings"], headers: Headers) {
   const session = await getAuth(env).api.getSession({ headers });
   if (!session) return null;
-  return sessionUser(env, session.user as unknown as RawUser);
+  // better-auth のセッションにはアプリ固有の列が載らないため、D1 から直接読む。
+  const [row] = await getDb(env.DB)
+    .select({ activeOrgId: sessionTable.activeOrgId })
+    .from(sessionTable)
+    .where(eq(sessionTable.id, session.session.id))
+    .limit(1);
+  return buildSessionUser(env, session.user as unknown as RawUser, row?.activeOrgId ?? null);
 }
 
 /** ログイン済みなら誰でも。未確認メールや承認待ちでも /me を返せる。 */
@@ -130,7 +200,7 @@ export const requireApiToken = createMiddleware<App>(async (c, next) => {
   if (!account || !account.emailVerified) return c.json({ error: "forbidden" }, 403);
   if (account.status === "suspended") return c.json({ error: "suspended" }, 403);
 
-  const current = await sessionUser(c.env, account);
+  const current = await buildSessionUser(c.env, account);
   if (current.preview) return c.json({ error: "forbidden" }, 403);
   if (current.role !== "owner" && current.membershipStatus !== "active") {
     return c.json({ error: "forbidden" }, 403);

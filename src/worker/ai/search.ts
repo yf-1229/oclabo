@@ -27,7 +27,7 @@ import {
 import type { SessionUser } from "../../shared/tasks";
 import { getDb } from "../db/client";
 import { attachments, fileChunks, searchCache } from "../db/schema";
-import { assignedGroupIds, canAccessGroup, seesAllGroups } from "../groups";
+import { assignedGroupIds, canAccessGroup, orgScope, seesAllGroups } from "../groups";
 import type { Bindings } from "../types";
 import { scoreChunksWithClef, type ClefChunkScore } from "./clef";
 
@@ -162,8 +162,9 @@ async function indexStatus(
   db: ReturnType<typeof getDb>,
   groupId: string | null,
   groupIds: string[] | null,
+  orgId: string | null,
 ): Promise<{ indexed: number; pending: number }> {
-  const filters = [isNull(attachments.deletedAt)];
+  const filters = [isNull(attachments.deletedAt), orgScope(attachments.orgId, orgId)];
   const group = attachmentGroupFilter(groupId, groupIds);
   if (group) filters.push(group);
 
@@ -189,8 +190,8 @@ export async function searchGoWithMe(
     throw new Error("forbidden");
   }
 
-  const groupIds = seesAllGroups(user) ? null : await assignedGroupIds(db, user.id);
-  const scope = input.groupId ?? (groupIds === null ? "all" : [...groupIds].sort().join(","));
+  const groupIds = seesAllGroups(user) ? null : await assignedGroupIds(db, user.id, user.orgId);
+  const scope = input.groupId ?? `${user.orgId ?? ""}:${groupIds === null ? "all" : [...groupIds].sort().join(",")}`;
   const key = await cacheKey(
     input.query,
     input.groupId,
@@ -216,7 +217,7 @@ export async function searchGoWithMe(
 
   const terms = searchTerms(input.query);
   const matches = [...termConditions(terms), ...labelConditions(input.labels)];
-  const conditions = [isNull(attachments.deletedAt)];
+  const conditions = [isNull(attachments.deletedAt), orgScope(attachments.orgId, user.orgId)];
   const chunkGroup = chunkGroupFilter(input.groupId, groupIds);
   if (chunkGroup) conditions.push(chunkGroup);
   const attachmentGroup = attachmentGroupFilter(input.groupId, groupIds);
@@ -249,7 +250,10 @@ export async function searchGoWithMe(
 
   // Natural-language questions often miss every LIKE term; widen to recent chunks.
   if (rows.length < MIN_CANDIDATE_ROWS && input.query.trim().length > 0) {
-    const fallbackConditions = [isNull(attachments.deletedAt)];
+    const fallbackConditions = [
+      isNull(attachments.deletedAt),
+      orgScope(attachments.orgId, user.orgId),
+    ];
     if (chunkGroup) fallbackConditions.push(chunkGroup);
     if (attachmentGroup) fallbackConditions.push(attachmentGroup);
     const fallback = await db
@@ -284,6 +288,7 @@ export async function searchGoWithMe(
   if (manualMatches.length > 0) {
     const manualConditions = [
       isNull(attachments.deletedAt),
+      orgScope(attachments.orgId, user.orgId),
       ne(attachments.labels, "[]"),
       or(...manualMatches)!,
       notExists(
@@ -437,7 +442,7 @@ export async function searchGoWithMe(
     files: [...manualResults, ...unlabeledResults]
       .sort((a, b) => b.score - a.score)
       .slice(0, input.limit),
-    indexStatus: await indexStatus(db, input.groupId, groupIds),
+    indexStatus: await indexStatus(db, input.groupId, groupIds, user.orgId ?? null),
     cached: false,
   };
 

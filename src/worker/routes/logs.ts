@@ -5,6 +5,8 @@ import { minutes, events } from "../db/schema";
 import {
   assignedGroupIds,
   canAccessGroup,
+  inOrg,
+  orgScope,
   parseGroupId,
   scrubUserId,
   seesAllGroups,
@@ -30,8 +32,8 @@ async function minuteGroupCondition(
     return eq(minutes.groupId, groupId);
   }
   if (seesAllGroups(current)) return undefined;
-  const ids = await assignedGroupIds(db, current.id);
-  return ids.length ? inArray(minutes.groupId, ids) : eq(minutes.groupId, "");
+  const ids = await assignedGroupIds(db, current.id, current.orgId);
+  return ids.length ? inArray(minutes.groupId, ids) : eq(minutes.groupId, "__none__");
 }
 
 async function eventExists(
@@ -60,7 +62,7 @@ logRoutes.get("/minutes", async (c) => {
   const from = c.req.query("from");
   const to = c.req.query("to");
 
-  const filters: SQL[] = [isNull(minutes.deletedAt)];
+  const filters: Array<SQL | undefined> = [isNull(minutes.deletedAt), orgScope(minutes.orgId, c.get("user").orgId)];
   if (group) filters.push(group);
   if (eventId) filters.push(eq(minutes.eventId, eventId));
   if (from) filters.push(gte(minutes.heldAt, from));
@@ -103,6 +105,7 @@ logRoutes.post("/minutes", async (c) => {
     .values({
       id: crypto.randomUUID(),
       ...parsed.data,
+      orgId: c.get("user").orgId ?? "org-default",
       createdBy: c.get("user").id,
       createdAt: now,
       updatedAt: now,
@@ -120,11 +123,13 @@ logRoutes.patch("/minutes/:id", async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
   const [existing] = await db
-    .select({ groupId: minutes.groupId })
+    .select({ groupId: minutes.groupId, orgId: minutes.orgId })
     .from(minutes)
     .where(and(eq(minutes.id, id), isNull(minutes.deletedAt)))
     .limit(1);
-  if (!existing) return c.json({ error: "not_found" }, 404);
+  if (!existing || !inOrg(c.get("user"), existing.orgId)) {
+    return c.json({ error: "not_found" }, 404);
+  }
   if (!(await can(db, c.get("user"), existing.groupId, "log.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
@@ -146,11 +151,13 @@ logRoutes.delete("/minutes/:id", async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
   const [existing] = await db
-    .select({ groupId: minutes.groupId })
+    .select({ groupId: minutes.groupId, orgId: minutes.orgId })
     .from(minutes)
     .where(and(eq(minutes.id, id), isNull(minutes.deletedAt)))
     .limit(1);
-  if (!existing) return c.json({ error: "not_found" }, 404);
+  if (!existing || !inOrg(c.get("user"), existing.orgId)) {
+    return c.json({ error: "not_found" }, 404);
+  }
   if (!(await can(db, c.get("user"), existing.groupId, "log.delete"))) {
     return c.json({ error: "forbidden" }, 403);
   }

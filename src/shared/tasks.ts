@@ -159,6 +159,15 @@ export type AppRole = "owner" | "guest";
 /** 組織への参加状態。active だけがアプリを使える。 */
 export type MembershipStatus = "pending" | "active" | "suspended";
 
+/** ヘッダーの組織セレクタに出す参加組織。 */
+export type SessionOrg = {
+  id: string;
+  name: string;
+  roleName: string | null;
+  isAdmin: boolean;
+  status: MembershipStatus;
+};
+
 export type SessionUser = {
   id: string;
   email: string;
@@ -178,6 +187,8 @@ export type SessionUser = {
   /** Admin 役職 (owner は別途 role === "owner" で判定)。 */
   isAdmin?: boolean;
   membershipStatus?: MembershipStatus | null;
+  /** 参加中の組織 (切替 UI 用)。1 組織だけならセレクタは出さない。 */
+  orgs?: SessionOrg[];
   /** 役職の権限。サーバー内の権限解決で使い、クライアントにもそのまま返る。 */
   rolePermissions?: PermissionKey[];
   /** GUEST_EMAIL の共有プレビュー用アカウント。オンボーディングさせない。 */

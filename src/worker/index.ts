@@ -218,7 +218,7 @@ app.get("/api/ws", requireUser, async (c) => {
   const room = c.env.TEAM_ROOM.get(c.env.TEAM_ROOM.idFromName("team"));
   const user = c.get("user");
   const headers = new Headers(c.req.raw.headers);
-  headers.set("x-collab-user", JSON.stringify({ id: user.id, name: user.name, role: user.role }));
+  headers.set("x-collab-user", JSON.stringify({ id: user.id, name: user.name, role: user.role, orgId: user.orgId ?? null }));
   return room.fetch(new Request(c.req.raw, { headers }));
 });
 

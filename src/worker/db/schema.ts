@@ -48,6 +48,8 @@ export const session = sqliteTable("session", {
     .references(() => user.id, { onDelete: "cascade" }),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  /** 複数組織に参加しているユーザーが選んだ組織。未設定は active の最古。 */
+  activeOrgId: text("active_org_id"),
 });
 
 export const account = sqliteTable("account", {
@@ -149,6 +151,8 @@ export const decisions = sqliteTable("decisions", {
   pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
   labels: text("labels").notNull().default("[]"),
   groupId: text("group_id"),
+  /** 所属組織。group_id が NULL の旧行も組織に閉じるために持つ。 */
+  orgId: text("org_id").notNull().default("org-default"),
   createdBy: text("created_by")
     .notNull()
     .references(() => user.id),
@@ -166,6 +170,7 @@ export const events = sqliteTable("events", {
   description: text("description"),
   labels: text("labels").notNull().default("[]"),
   groupId: text("group_id"),
+  orgId: text("org_id").notNull().default("org-default"),
   createdBy: text("created_by")
     .notNull()
     .references(() => user.id),
@@ -199,6 +204,7 @@ export const minutes = sqliteTable("minutes", {
   url: text("url"),
   sourceFileKey: text("source_file_key"),
   groupId: text("group_id"),
+  orgId: text("org_id").notNull().default("org-default"),
   createdBy: text("created_by")
     .notNull()
     .references(() => user.id),
@@ -220,6 +226,7 @@ export const attachments = sqliteTable("attachments", {
   url: text("url"),
   position: integer("position").notNull().default(0),
   groupId: text("group_id"),
+  orgId: text("org_id").notNull().default("org-default"),
   uploadedBy: text("uploaded_by")
     .notNull()
     .references(() => user.id),
@@ -237,6 +244,7 @@ export const fileChunks = sqliteTable(
       .notNull()
       .references(() => attachments.id, { onDelete: "cascade" }),
     groupId: text("group_id"),
+    orgId: text("org_id").notNull().default("org-default"),
     chunkIndex: integer("chunk_index").notNull(),
     text: text("text").notNull(),
     charCount: integer("char_count").notNull(),
@@ -275,6 +283,7 @@ export const surveys = sqliteTable(
     columnLabels: text("column_labels").notNull().default("[]"),
     r2Key: text("r2_key").notNull(),
     groupId: text("group_id"),
+    orgId: text("org_id").notNull().default("org-default"),
     createdBy: text("created_by")
       .notNull()
       .references(() => user.id),
@@ -459,6 +468,7 @@ export const tasks = sqliteTable("tasks", {
   /** 生成された回のシリーズ ID (元タスクの ID)。(series_id, due_date) で一意。 */
   recurrenceSeriesId: text("recurrence_series_id"),
   groupId: text("group_id"),
+  orgId: text("org_id").notNull().default("org-default"),
   createdBy: text("created_by")
     .notNull()
     .references(() => user.id),
@@ -489,6 +499,8 @@ export const groups = sqliteTable("groups", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   description: text("description"),
+  /** 所属組織。グループは 1 組織にのみ属する。 */
+  orgId: text("org_id").notNull().default("org-default"),
   position: integer("position").notNull().default(0),
   /** 全員に公開 (未所属でも一覧に出て閲覧できる) グループかどうか。 */
   isPublic: integer("is_public", { mode: "boolean" }).notNull().default(false),
@@ -528,6 +540,7 @@ export const news = sqliteTable("news", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   body: text("body").notNull().default(""),
+  orgId: text("org_id").notNull().default("org-default"),
   createdBy: text("created_by")
     .notNull()
     .references(() => user.id),
@@ -547,6 +560,7 @@ export const comments = sqliteTable(
     targetType: text("target_type", { enum: COMMENT_TARGET_TYPES }).notNull(),
     targetId: text("target_id").notNull(),
     groupId: text("group_id"),
+    orgId: text("org_id").notNull().default("org-default"),
     body: text("body").notNull(),
     /** メンションされたユーザー ID の JSON 配列。 */
     mentions: text("mentions").notNull().default("[]"),

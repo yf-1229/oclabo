@@ -8,6 +8,8 @@ import { attendance, events } from "../db/schema";
 import {
   assignedGroupIds,
   canAccessGroup,
+  inOrg,
+  orgScope,
   parseGroupId,
   scrubUserId,
   seesAllGroups,
@@ -49,8 +51,8 @@ async function groupCondition(
     return eq(events.groupId, groupId);
   }
   if (seesAllGroups(current)) return undefined;
-  const ids = await assignedGroupIds(db, current.id);
-  return ids.length ? inArray(events.groupId, ids) : eq(events.groupId, "");
+  const ids = await assignedGroupIds(db, current.id, current.orgId);
+  return ids.length ? inArray(events.groupId, ids) : eq(events.groupId, "__none__");
 }
 
 /** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う一覧。 */
@@ -63,7 +65,7 @@ export async function listEventsResponse(
   const group = await groupCondition(db, current, groupId);
   if (group === null) return Response.json({ error: "forbidden" }, { status: 403 });
 
-  const filters = [isNull(events.deletedAt)];
+  const filters = [isNull(events.deletedAt), orgScope(events.orgId, current.orgId)];
   if (group) filters.push(group);
   const rows = await db
     .select()
@@ -113,6 +115,7 @@ export async function createEventResponse(
       id: crypto.randomUUID(),
       ...rest,
       labels: JSON.stringify(labels),
+      orgId: current.orgId ?? "org-default",
       createdBy: current.id,
       createdAt: now,
       updatedAt: now,
@@ -139,7 +142,7 @@ export async function updateEventResponse(
 
   const db = getDb(c.env.DB);
   const before = (await currentRow(db, "event", id)) as Row | undefined;
-  if (!before) return Response.json({ error: "not_found" }, { status: 404 });
+  if (!before || !inOrg(current, before.orgId)) return Response.json({ error: "not_found" }, { status: 404 });
   if (!(await can(db, current, before.groupId, "event.edit"))) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
@@ -178,11 +181,11 @@ export async function attendEventResponse(
   const db = getDb(c.env.DB);
   const userId = current.id;
   const [event] = await db
-    .select({ id: events.id, groupId: events.groupId })
+    .select({ id: events.id, groupId: events.groupId, orgId: events.orgId })
     .from(events)
     .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
     .limit(1);
-  if (!event) return Response.json({ error: "not_found" }, { status: 404 });
+  if (!event || !inOrg(current, event.orgId)) return Response.json({ error: "not_found" }, { status: 404 });
   if (!(await can(db, current, event.groupId, "event.attend"))) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
@@ -234,7 +237,7 @@ eventRoutes.delete("/:id", async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
   const before = (await currentRow(db, "event", id)) as Row | undefined;
-  if (!before) return c.json({ error: "not_found" }, 404);
+  if (!before || !inOrg(c.get("user"), before.orgId)) return c.json({ error: "not_found" }, 404);
   if (!(await can(db, c.get("user"), before.groupId, "event.delete"))) {
     return c.json({ error: "forbidden" }, 403);
   }

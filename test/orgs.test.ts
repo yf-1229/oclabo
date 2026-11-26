@@ -108,10 +108,11 @@ function setup() {
       ('org1', 'member', 'general1', 'active', ${NOW}, ${NOW}),
       ('org1', 'editor', 'general1', 'active', ${NOW}, ${NOW});
 
+    UPDATE "groups" SET "org_id" = 'org1' WHERE "id" = 'g1';
+
     INSERT INTO "group_members" ("group_id", "user_id")
     VALUES ('g1', 'admin'), ('g1', 'member'), ('g1', 'editor');
   `);
-
   function userFor(id: string): SessionUser | null {
     const row = db
       .prepare(
