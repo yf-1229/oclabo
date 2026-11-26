@@ -113,4 +113,4 @@ Guest            → 権限なし（API はオンボーディング/自身の設
 
 - 組織をまたいで 1 ユーザーが参加できる数 → 複数参加に対応 (issue #23)。アクティブ組織は `session.active_org_id` に持つ。
 - コード入力をログイン前（サインアップ画面）でも出すか、ログイン後に出すか → ログイン後のオンボーディングに寄せる。
-- コンテンツ (tasks など) への `org_id` 列 → `0034_org_scope.sql` で groups / tasks / decisions / events / minutes / attachments / file_chunks / news / surveys / comments に追加し、既存行は既定組織へバックフィルした。
+- コンテンツ (tasks など) への `org_id` 列 → `0035_org_scope.sql` で groups / tasks / decisions / events / minutes / attachments / file_chunks / news / surveys / comments に追加し、既存行は既定組織へバックフィルした。
