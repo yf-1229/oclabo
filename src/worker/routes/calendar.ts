@@ -1,19 +1,70 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import {
+  contentHash,
+  desiredCalendarItems,
+  ensureFeedToken,
   exchangeGoogleCode,
+  feedTokenUser,
   googleCalendarConfigured,
   googleConsentUrl,
+  rotateFeedToken,
   syncUserCalendar,
 } from "../calendar";
 import { getDb } from "../db/client";
 import { calendarConnections } from "../db/schema";
+import { renderIcsFeed } from "../ics";
 import { requireUser } from "../middleware";
 import type { App } from "../types";
+
+/**
+ * ICS フィード本体。URL のトークンだけで認証する (Google の定期取得にセッションはない)。
+ * requireUser を付けないので calendarRoutes とは別に mount する。
+ */
+export const calendarFeedRoutes = new Hono<App>();
+
+function etagMatches(header: string, etag: string): boolean {
+  return header
+    .split(",")
+    .some((part) => part.trim().replace(/^W\//, "") === etag);
+}
+
+calendarFeedRoutes.get("/feed.ics", async (c) => {
+  const db = getDb(c.env.DB);
+  const userId = await feedTokenUser(db, c.req.query("token") ?? "");
+  if (!userId) return c.json({ error: "not_found" }, 404);
+
+  const items = await desiredCalendarItems(db, c.env, userId);
+  const body = renderIcsFeed(items, { calendarName: "oclabo (タスクとイベント)" });
+  const etag = `"${contentHash([body])}"`;
+  if (etagMatches(c.req.header("if-none-match") ?? "", etag)) {
+    return c.body(null, 304, { ETag: etag });
+  }
+  return c.body(body, 200, {
+    "content-type": "text/calendar; charset=utf-8",
+    ETag: etag,
+  });
+});
 
 export const calendarRoutes = new Hono<App>();
 
 calendarRoutes.use("*", requireUser);
+
+function feedUrl(env: App["Bindings"], token: string): string {
+  return `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/api/calendar/feed.ics?token=${encodeURIComponent(token)}`;
+}
+
+/** 連携タブが表示するフィード URL。初回はトークンを発行する。 */
+calendarRoutes.get("/feed", async (c) => {
+  const token = await ensureFeedToken(getDb(c.env.DB), c.get("user").id);
+  return c.json({ url: feedUrl(c.env, token) });
+});
+
+/** トークン再生成。旧 URL は即座に 404 になる。 */
+calendarRoutes.post("/feed", async (c) => {
+  const token = await rotateFeedToken(getDb(c.env.DB), c.get("user").id);
+  return c.json({ url: feedUrl(c.env, token) });
+});
 
 function integrationsUrl(env: App["Bindings"], outcome: "connected" | "error") {
   return `${env.BETTER_AUTH_URL}/home?tab=integrations&calendar=${outcome}`;

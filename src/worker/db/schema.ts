@@ -343,6 +343,19 @@ export const calendarConnections = sqliteTable("calendar_connections", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
+/**
+ * ICS フィードの購読トークン。Google OAuth を使わず、カレンダーに URL を追加する。
+ * URL を再表示するため平文で保存する。再生成で旧トークンは失効する。
+ */
+export const calendarFeedTokens = sqliteTable("calendar_feed_tokens", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
 export const surveyFeedback = sqliteTable(
   "survey_feedback",
   {

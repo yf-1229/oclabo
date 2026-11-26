@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { ASSIGNEE_SELECTORS, PRIORITY_LABELS, type AssigneeSelector, type Priority } from "../shared/tasks";
 import { getDb } from "./db/client";
-import { attendance, calendarConnections, events, groupMembers, tasks, taskAssignees, user } from "./db/schema";
+import { attendance, calendarConnections, calendarFeedTokens, events, groupMembers, tasks, taskAssignees, user } from "./db/schema";
 import { resolveMembership } from "./orgs";
 import type { Bindings } from "./types";
 
@@ -84,6 +84,8 @@ export type CalendarItem = {
   start: CalendarTime;
   end: CalendarTime;
   hash: string;
+  /** 最終更新。ICS フィードの DTSTAMP に使う (Google API 側では未使用)。 */
+  updatedAt?: Date;
 };
 
 export type TaskSource = {
@@ -392,7 +394,10 @@ export async function desiredCalendarItems(
       },
       origin,
     );
-    if (item) items.push(item);
+    if (item) {
+      item.updatedAt = row.updatedAt;
+      items.push(item);
+    }
   }
 
   const attending = await db
@@ -407,22 +412,81 @@ export async function desiredCalendarItems(
         .where(and(inArray(events.id, [...byStatus.keys()]), isNull(events.deletedAt)))
     : [];
   for (const row of eventRows) {
-    items.push(
-      eventCalendarItem(
-        {
-          id: row.id,
-          title: row.title,
-          startsAt: row.startsAt,
-          endsAt: row.endsAt,
-          location: row.location,
-          description: row.description,
-        },
-        byStatus.get(row.id) === "maybe" ? "maybe" : "yes",
-        origin,
-      ),
+    const item = eventCalendarItem(
+      {
+        id: row.id,
+        title: row.title,
+        startsAt: row.startsAt,
+        endsAt: row.endsAt,
+        location: row.location,
+        description: row.description,
+      },
+      byStatus.get(row.id) === "maybe" ? "maybe" : "yes",
+      origin,
     );
+    item.updatedAt = row.updatedAt;
+    items.push(item);
   }
   return items;
+}
+
+// ---------------------------------------------------------------------------
+// ICS フィードのトークン (セッションなしで GET /api/calendar/feed.ics を引く)
+
+/** 24 バイトの乱数から base64url のトークンを作る (32 文字)。 */
+export function generateFeedToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+/** トークンからユーザーを解決する。存在しなければ null。 */
+export async function feedTokenUser(db: Db, token: string): Promise<string | null> {
+  if (!token) return null;
+  const [row] = await db
+    .select({ userId: calendarFeedTokens.userId })
+    .from(calendarFeedTokens)
+    .where(eq(calendarFeedTokens.token, token))
+    .limit(1);
+  return row?.userId ?? null;
+}
+
+/** 既存のトークンを返し、無ければ発行する (連携タブを開いただけで URL が出る)。 */
+export async function ensureFeedToken(db: Db, userId: string): Promise<string> {
+  const [existing] = await db
+    .select({ token: calendarFeedTokens.token })
+    .from(calendarFeedTokens)
+    .where(eq(calendarFeedTokens.userId, userId))
+    .limit(1);
+  if (existing) return existing.token;
+  const token = generateFeedToken();
+  const now = new Date();
+  await db
+    .insert(calendarFeedTokens)
+    .values({ userId, token, createdAt: now, updatedAt: now })
+    .onConflictDoNothing();
+  const [stored] = await db
+    .select({ token: calendarFeedTokens.token })
+    .from(calendarFeedTokens)
+    .where(eq(calendarFeedTokens.userId, userId))
+    .limit(1);
+  return stored?.token ?? token;
+}
+
+/** トークンを再生成する。旧トークンは即座に 404 になる。 */
+export async function rotateFeedToken(db: Db, userId: string): Promise<string> {
+  const token = generateFeedToken();
+  const now = new Date();
+  await db
+    .insert(calendarFeedTokens)
+    .values({ userId, token, createdAt: now, updatedAt: now })
+    .onConflictDoUpdate({
+      target: calendarFeedTokens.userId,
+      set: { token, updatedAt: now },
+    });
+  return token;
 }
 
 function eventBody(userId: string, item: CalendarItem) {
