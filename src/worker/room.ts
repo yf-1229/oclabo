@@ -84,17 +84,18 @@ export class TeamRoom {
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    let tag = "u:anonymous";
+    const tags = ["u:anonymous"];
     try {
       const header = request.headers.get("x-collab-user");
       if (header) {
-        const parsed = JSON.parse(header) as { id?: string };
-        if (parsed.id) tag = `u:${parsed.id}`;
+        const parsed = JSON.parse(header) as { id?: string; orgId?: string | null };
+        if (parsed.id) tags[0] = `u:${parsed.id}`;
+        if (parsed.orgId) tags.push(`o:${parsed.orgId}`);
       }
     } catch {
       // fall through with anonymous tag
     }
-    this.state.acceptWebSocket(server, [tag]);
+    this.state.acceptWebSocket(server, tags);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -242,7 +243,10 @@ export class TeamRoom {
       return;
     }
     const db = getDb(this.env.DB);
-    const editable = await can(db, { id: userId }, meta.groupId, "file.edit");
+    // 組織はハンドシェイク時にサーバーが付けたタグから取る (クライアント申告は使わない)。
+    const orgTag = this.state.getTags(socket).find((tag) => tag.startsWith("o:"));
+    const orgId = orgTag ? orgTag.slice(2) : null;
+    const editable = await can(db, { id: userId, orgId }, meta.groupId, "file.edit");
     const next: Session = { userId, name, docId, canEdit: editable };
     this.sessions.set(socket, next);
     this.setPresence(docId, { userId, name, block: null, pos: null });

@@ -2,10 +2,17 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { DEFAULT_ROLE_PERMISSIONS, type PermissionKey } from "../../shared/permissions";
 import { recordAudit } from "../audit";
+import { getAuth } from "../auth";
 import { getDb, type AppDb } from "../db/client";
-import { organizationMembers, organizationRoles, organizations, user } from "../db/schema";
+import {
+  organizationMembers,
+  organizationRoles,
+  organizations,
+  session as sessionTable,
+  user,
+} from "../db/schema";
 import { requireAccount, requireOrgAdmin, requireUser } from "../middleware";
-import { resolveMembership, parseRolePermissions } from "../orgs";
+import { parseRolePermissions } from "../orgs";
 import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -83,17 +90,13 @@ async function generalRoleId(db: AppDb, orgId: string): Promise<string | null> {
 
 orgRoutes.get("/me", requireAccount, async (c) => {
   const me = c.get("user");
-  if (me.role === "owner" && !me.orgId) {
-    return c.json({ org: null, membership: null });
-  }
-  const db = getDb(c.env.DB);
-  const membership = await resolveMembership(db, me.id);
-  if (!membership) return c.json({ org: null, membership: null });
+  if (!me.orgId) return c.json({ org: null, membership: null });
 
+  const db = getDb(c.env.DB);
   const [org] = await db
     .select()
     .from(organizations)
-    .where(eq(organizations.id, membership.orgId))
+    .where(eq(organizations.id, me.orgId))
     .limit(1);
   if (!org) return c.json({ org: null, membership: null });
 
@@ -102,15 +105,55 @@ orgRoutes.get("/me", requireAccount, async (c) => {
       ...orgSummary(org),
       // 招待コードは組織を管理できる人にだけ返す。
       inviteCode:
-        me.role === "owner" || membership.isAdmin ? membership.inviteCode : null,
+        me.role === "owner" || me.isAdmin ? org.inviteCode : null,
     },
     membership: {
-      status: membership.status,
-      roleId: membership.roleId,
-      roleName: membership.roleName,
-      isAdmin: membership.isAdmin,
+      status: me.membershipStatus ?? "active",
+      roleId: me.roleId ?? null,
+      roleName: me.roleName ?? null,
+      isAdmin: !!me.isAdmin,
     },
+    orgs: me.orgs ?? [],
   });
+});
+
+/**
+ * アクティブ組織を切り替える。クライアントが送る Org ヘッダは使わず、
+ * セッション行 (session.active_org_id) に保存する。メンバーでない組織は 403。
+ * owner は全組織に通行できる。
+ */
+orgRoutes.post("/:id/activate", requireAccount, async (c) => {
+  const me = c.get("user");
+  const orgId = c.req.param("id");
+  const db = getDb(c.env.DB);
+  const [org] = await db
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .limit(1);
+  if (!org) return c.json({ error: "not_found" }, 404);
+
+  if (me.role !== "owner") {
+    const [membership] = await db
+      .select({ status: organizationMembers.status })
+      .from(organizationMembers)
+      .where(
+        and(
+          eq(organizationMembers.orgId, orgId),
+          eq(organizationMembers.userId, me.id),
+        ),
+      )
+      .limit(1);
+    if (!membership) return c.json({ error: "forbidden" }, 403);
+  }
+
+  const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  if (!session) return c.json({ error: "unauthorized" }, 401);
+  await db
+    .update(sessionTable)
+    .set({ activeOrgId: orgId })
+    .where(eq(sessionTable.id, session.session.id));
+  return c.json({ ok: true });
 });
 
 orgRoutes.post("/", requireAccount, async (c) => {
@@ -126,7 +169,7 @@ orgRoutes.post("/", requireAccount, async (c) => {
     .from(organizationMembers)
     .where(eq(organizationMembers.userId, me.id))
     .limit(1);
-  // v1 は 1 ユーザー 1 組織。スキーマは複数参加できる形のまま。
+  // 「組織を作る」は 1 アカウント 1 回まで (参加は /join で追加できる)。
   if (existing) return c.json({ error: "already_member" }, 409);
 
   const now = new Date();
@@ -203,12 +246,6 @@ orgRoutes.post("/join", requireAccount, async (c) => {
 
   const db = getDb(c.env.DB);
   const me = c.get("user");
-  const [existing] = await db
-    .select({ orgId: organizationMembers.orgId })
-    .from(organizationMembers)
-    .where(eq(organizationMembers.userId, me.id))
-    .limit(1);
-  if (existing) return c.json({ error: "already_member" }, 409);
 
   const [org] = await db
     .select()
@@ -216,6 +253,19 @@ orgRoutes.post("/join", requireAccount, async (c) => {
     .where(eq(organizations.inviteCode, parsed.data.inviteCode.trim().toUpperCase()))
     .limit(1);
   if (!org) return c.json({ error: "invalid_code" }, 404);
+
+  // 既に参加済みの組織なら追加できない (別組織への参加は追加で持てる)。
+  const [already] = await db
+    .select({ orgId: organizationMembers.orgId })
+    .from(organizationMembers)
+    .where(
+      and(
+        eq(organizationMembers.userId, me.id),
+        eq(organizationMembers.orgId, org.id),
+      ),
+    )
+    .limit(1);
+  if (already) return c.json({ error: "already_member" }, 409);
 
   const now = new Date();
   const membership = {
@@ -245,6 +295,8 @@ orgRoutes.post("/join", requireAccount, async (c) => {
     {
       org: { id: org.id, name: org.name, description: org.description },
       membership: { status: "pending", roleId: null, roleName: null, isAdmin: false },
+      // 既に別の組織で使っている場合、クライアントは切替を提案する。
+      activeOrgId: me.orgId ?? null,
     },
     201,
   );

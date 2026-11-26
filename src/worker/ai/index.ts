@@ -40,6 +40,7 @@ export async function indexFile(env: Bindings, fileId: string): Promise<void> {
           id: `${fileId}:${chunk.index}`,
           fileId,
           groupId: row.groupId,
+          orgId: row.orgId,
           chunkIndex: chunk.index,
           text: chunk.text,
           charCount: chunk.charCount,

@@ -6,6 +6,8 @@ import { attendance, events, tasks } from "../db/schema";
 import {
   assignedGroupIds,
   canAccessGroup,
+  orgGroupIds,
+  orgScope,
   parseGroupId,
   seesAllGroups,
 } from "../groups";
@@ -47,23 +49,24 @@ agendaRoutes.get("/", async (c) => {
   const to = dateOrNull(c.req.query("to")) ?? addDays(from, 41);
   if (to < from) return c.json({ error: "invalid_range" }, 400);
 
-  const visibleGroups = seesAllGroups(current) ? null : await assignedGroupIds(db, current.id);
+  const visibleGroups = seesAllGroups(current)
+    ? await orgGroupIds(db, current.orgId)
+    : await assignedGroupIds(db, current.id, current.orgId);
   const scopeIds = groupId ? [groupId] : visibleGroups;
-  if (scopeIds && scopeIds.length === 0) {
+  if (scopeIds.length === 0) {
     return c.json({ from, to, events: [], tasks: [] } satisfies AgendaResponse);
   }
 
   const scopeEvents = groupId
     ? eq(events.groupId, groupId)
-    : scopeIds
-      ? inArray(events.groupId, scopeIds)
-      : undefined;
+    : inArray(events.groupId, scopeIds);
   const eventRows = await db
     .select()
     .from(events)
     .where(
       and(
         isNull(events.deletedAt),
+        orgScope(events.orgId, current.orgId),
         gte(events.startsAt, `${from}T00:00`),
         lte(events.startsAt, `${to}T23:59`),
         scopeEvents,
@@ -96,9 +99,7 @@ agendaRoutes.get("/", async (c) => {
 
   const scopeTasks = groupId
     ? eq(tasks.groupId, groupId)
-    : scopeIds
-      ? inArray(tasks.groupId, scopeIds)
-      : undefined;
+    : inArray(tasks.groupId, scopeIds);
   const taskRows = await db
     .select({
       id: tasks.id,
@@ -112,6 +113,7 @@ agendaRoutes.get("/", async (c) => {
     .where(
       and(
         isNull(tasks.deletedAt),
+        orgScope(tasks.orgId, current.orgId),
         isNotNull(tasks.dueDate),
         gte(tasks.dueDate, `${from}T00:00`),
         lte(tasks.dueDate, `${to}T23:59`),

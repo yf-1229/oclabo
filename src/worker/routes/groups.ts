@@ -35,11 +35,17 @@ function toGroup(row: Group) {
   };
 }
 
+/** 現在の組織のグループだけ。owner/Admin は同じ組織の全グループ。 */
 export async function visibleGroups(env: App["Bindings"], current: App["Variables"]["user"]) {
+  if (!current.orgId) return [];
   const db = getDb(env.DB);
-  const all = await db.select().from(groups).orderBy(asc(groups.position), asc(groups.createdAt));
+  const all = await db
+    .select()
+    .from(groups)
+    .where(eq(groups.orgId, current.orgId))
+    .orderBy(asc(groups.position), asc(groups.createdAt));
   if (seesAllGroups(current)) return all;
-  const ids = new Set(await assignedGroupIds(db, current.id));
+  const ids = new Set(await assignedGroupIds(db, current.id, current.orgId));
   // 全員に公開のグループは未所属でも見せる
   return all.filter((group) => ids.has(group.id) || group.isPublic);
 }
@@ -58,11 +64,13 @@ groupRoutes.get("/", async (c) => {
 groupRoutes.get("/:id", async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
+  const me = c.get("user");
   const [group] = await db.select().from(groups).where(eq(groups.id, id)).limit(1);
   if (!group) return c.json({ error: "not_found" }, 404);
+  if (group.orgId !== me.orgId) return c.json({ error: "forbidden" }, 403);
 
-  if (!seesAllGroups(c.get("user")) && !group.isPublic) {
-    const ids = await assignedGroupIds(db, c.get("user").id);
+  if (!seesAllGroups(me) && !group.isPublic) {
+    const ids = await assignedGroupIds(db, me.id, me.orgId);
     if (!ids.includes(id)) return c.json({ error: "forbidden" }, 403);
   }
 
@@ -81,6 +89,7 @@ groupRoutes.get("/:id", async (c) => {
       organizationMembers,
       and(
         eq(organizationMembers.userId, groupMembers.userId),
+        eq(organizationMembers.orgId, me.orgId ?? ""),
         eq(organizationMembers.status, "active"),
       ),
     )
@@ -88,7 +97,7 @@ groupRoutes.get("/:id", async (c) => {
     .where(eq(groupMembers.groupId, id))
     .orderBy(asc(user.name));
 
-  const viewerIsOwner = c.get("user").role === "owner";
+  const viewerIsOwner = me.role === "owner";
   return c.json({
     group: toGroup(group),
     members: members
@@ -110,6 +119,8 @@ groupRoutes.post("/", requireOrgAdmin, async (c) => {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const db = getDb(c.env.DB);
+  const me = c.get("user");
+  if (!me.orgId) return c.json({ error: "forbidden" }, 403);
   const now = new Date();
   const [created] = await db
     .insert(groups)
@@ -117,13 +128,14 @@ groupRoutes.post("/", requireOrgAdmin, async (c) => {
       id: crypto.randomUUID(),
       name: parsed.data.name,
       description: parsed.data.description,
+      orgId: me.orgId,
       position: Date.now(),
       isPublic: parsed.data.isPublic ?? false,
       createdAt: now,
       updatedAt: now,
     })
     .returning();
-  await recordAudit(db, c.get("user").id, "create", "group", created!.id, null, toGroup(created!));
+  await recordAudit(db, me.id, "create", "group", created!.id, null, toGroup(created!));
   await broadcast(c.env, { entity: "group", id: created!.id, action: "create" });
   return c.json({ group: toGroup(created!) }, 201);
 });
@@ -140,6 +152,9 @@ groupRoutes.patch("/:id", requireOrgAdmin, async (c) => {
     .where(eq(groups.id, c.req.param("id")))
     .limit(1);
   if (!before) return c.json({ error: "not_found" }, 404);
+  if (!(await canManageGroup(db, c.get("user"), c.req.param("id")))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
   const [updated] = await db
     .update(groups)
     .set({
@@ -165,6 +180,9 @@ groupRoutes.delete("/:id", requireOrgAdmin, async (c) => {
     .where(eq(groups.id, id))
     .limit(1);
   if (!before) return c.json({ error: "not_found" }, 404);
+  if (!(await canManageGroup(db, c.get("user"), id))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
   const [deleted] = await db.delete(groups).where(eq(groups.id, id)).returning({ id: groups.id });
   if (!deleted) return c.json({ error: "not_found" }, 404);
   await recordAudit(db, c.get("user").id, "delete", "group", id, before, null);
@@ -179,8 +197,15 @@ groupRoutes.post("/:id/members", requireOrgAdmin, async (c) => {
   }
   const db = getDb(c.env.DB);
   const groupId = c.req.param("id");
-  const [group] = await db.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).limit(1);
+  const [group] = await db
+    .select({ id: groups.id, orgId: groups.orgId })
+    .from(groups)
+    .where(eq(groups.id, groupId))
+    .limit(1);
   if (!group) return c.json({ error: "not_found" }, 404);
+  if (!(await canManageGroup(db, c.get("user"), groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
   const [member] = await db
     .select({ id: user.id, status: user.status })
     .from(user)
@@ -214,6 +239,9 @@ groupRoutes.delete("/:id/members/:userId", requireOrgAdmin, async (c) => {
   const db = getDb(c.env.DB);
   const groupId = c.req.param("id");
   const userId = c.req.param("userId");
+  if (!(await canManageGroup(db, c.get("user"), groupId))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
   const [before] = await db
     .select({ level: groupMemberLevels.level })
     .from(groupMembers)
@@ -267,6 +295,7 @@ groupRoutes.get("/:id/permissions", async (c) => {
       organizationMembers,
       and(
         eq(organizationMembers.userId, groupMembers.userId),
+        eq(organizationMembers.orgId, c.get("user").orgId ?? ""),
         eq(organizationMembers.status, "active"),
       ),
     )

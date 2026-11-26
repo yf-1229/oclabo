@@ -10,7 +10,7 @@ import type { AppRole, MembershipStatus } from "../shared/tasks";
 import type { AppDb } from "./db/client";
 import { groupMemberLevels } from "./db/schema";
 import { canAccessGroup } from "./groups";
-import { resolveMembership, type Membership } from "./orgs";
+import { resolveMemberships, pickActiveMembership, type Membership } from "./orgs";
 
 type User = {
   id: string;
@@ -38,7 +38,7 @@ async function membershipOf(db: AppDb, user: User): Promise<Membership | null> {
       permissions: user.rolePermissions ?? [],
     };
   }
-  return resolveMembership(db, user.id);
+  return pickActiveMembership(await resolveMemberships(db, user.id), null);
 }
 
 export async function groupLevel(
@@ -56,15 +56,16 @@ export async function groupLevel(
   return row?.level ?? "manage";
 }
 
-/** owner と Admin 役職は全グループを管理できる。それ以外は不可。 */
+/** owner と Admin 役職は、アクティブ組織のグループだけを管理できる。 */
 export async function canManageGroup(
   db: AppDb,
   user: User,
   groupId: string | null,
 ): Promise<boolean> {
   const membership = await membershipOf(db, user);
-  if (user.role === "owner" || membership?.isAdmin) return true;
-  return false;
+  if (user.role !== "owner" && !membership?.isAdmin) return false;
+  if (!groupId) return true;
+  return canAccessGroup(db, user, groupId);
 }
 
 export async function can(

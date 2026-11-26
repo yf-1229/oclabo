@@ -30,10 +30,10 @@ export function parseRolePermissions(value: string | null | undefined): Permissi
 }
 
 /**
- * ユーザーの組織参加を解決する。v1 は 1 ユーザー 1 組織だが、
- * スキーマは複数参加できるため active を優先して 1 件返す。
+ * ユーザーの組織参加をすべて解決する。active → pending → suspended の順、
+ * 同じ状態内は参加が古い順。アクティブ組織が未指定のときは先頭を使う。
  */
-export async function resolveMembership(db: AppDb, userId: string): Promise<Membership | null> {
+export async function resolveMemberships(db: AppDb, userId: string): Promise<Membership[]> {
   const rows = await db
     .select({
       orgId: organizationMembers.orgId,
@@ -52,12 +52,9 @@ export async function resolveMembership(db: AppDb, userId: string): Promise<Memb
     .orderBy(
       sql`CASE ${organizationMembers.status} WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END`,
       asc(organizationMembers.createdAt),
-    )
-    .limit(1);
+    );
 
-  const row = rows[0];
-  if (!row) return null;
-  return {
+  return rows.map((row) => ({
     orgId: row.orgId,
     orgName: row.orgName,
     inviteCode: row.inviteCode,
@@ -66,5 +63,25 @@ export async function resolveMembership(db: AppDb, userId: string): Promise<Memb
     isAdmin: !!row.isAdmin,
     status: row.status,
     permissions: parseRolePermissions(row.permissions),
-  };
+  }));
+}
+
+/** セッションに保存された組織を優先し、無ければ既存どおり active の最古を選ぶ。 */
+export function pickActiveMembership(
+  memberships: Membership[],
+  activeOrgId: string | null | undefined,
+): Membership | null {
+  if (activeOrgId) {
+    const chosen = memberships.find((membership) => membership.orgId === activeOrgId);
+    if (chosen) return chosen;
+  }
+  return memberships[0] ?? null;
+}
+
+/**
+ * 既定の 1 組織だけを解決する旧来の入口。カレンダー同期・ダイジェストなど、
+ * リクエスト外でアクティブ組織が決まらないバックグラウンド処理用。
+ */
+export async function resolveMembership(db: AppDb, userId: string): Promise<Membership | null> {
+  return pickActiveMembership(await resolveMemberships(db, userId), null);
 }

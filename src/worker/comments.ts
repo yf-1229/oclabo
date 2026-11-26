@@ -32,6 +32,7 @@ export type CommentTarget = {
   targetType: CommentTargetType;
   targetId: string;
   groupId: string | null;
+  orgId: string;
   title: string;
   /** コメント時に通知する対象 (作成者・担当者)。メンションは別途解決する。 */
   notifyUserIds: string[];
@@ -45,7 +46,7 @@ export async function resolveCommentTarget(
 ): Promise<CommentTarget | null> {
   if (targetType === "task") {
     const [row] = await db
-      .select({ id: tasks.id, title: tasks.title, groupId: tasks.groupId, createdBy: tasks.createdBy })
+      .select({ id: tasks.id, title: tasks.title, groupId: tasks.groupId, orgId: tasks.orgId, createdBy: tasks.createdBy })
       .from(tasks)
       .where(and(eq(tasks.id, targetId), isNull(tasks.deletedAt)))
       .limit(1);
@@ -58,6 +59,7 @@ export async function resolveCommentTarget(
       targetType,
       targetId,
       groupId: row.groupId,
+      orgId: row.orgId,
       title: row.title,
       notifyUserIds: [...new Set([row.createdBy, ...assignees.map((item) => item.userId)])],
     };
@@ -69,6 +71,7 @@ export async function resolveCommentTarget(
         id: decisions.id,
         title: decisions.title,
         groupId: decisions.groupId,
+        orgId: decisions.orgId,
         createdBy: decisions.createdBy,
       })
       .from(decisions)
@@ -79,6 +82,7 @@ export async function resolveCommentTarget(
       targetType,
       targetId,
       groupId: row.groupId,
+      orgId: row.orgId,
       title: row.title,
       notifyUserIds: [row.createdBy],
     };
@@ -90,6 +94,7 @@ export async function resolveCommentTarget(
         id: minutes.id,
         title: minutes.title,
         groupId: minutes.groupId,
+        orgId: minutes.orgId,
         createdBy: minutes.createdBy,
       })
       .from(minutes)
@@ -100,6 +105,7 @@ export async function resolveCommentTarget(
       targetType,
       targetId,
       groupId: row.groupId,
+      orgId: row.orgId,
       title: row.title,
       notifyUserIds: [row.createdBy],
     };
@@ -110,6 +116,7 @@ export async function resolveCommentTarget(
       id: attachments.id,
       title: attachments.filename,
       groupId: attachments.groupId,
+      orgId: attachments.orgId,
       uploadedBy: attachments.uploadedBy,
     })
     .from(attachments)
@@ -120,6 +127,7 @@ export async function resolveCommentTarget(
     targetType,
     targetId,
     groupId: row.groupId,
+    orgId: row.orgId,
     title: row.title,
     notifyUserIds: [row.uploadedBy],
   };

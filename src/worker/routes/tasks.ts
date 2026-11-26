@@ -19,6 +19,8 @@ import {
 import {
   assignedGroupIds,
   canAccessGroup,
+  inOrg,
+  orgScope,
   parseGroupId,
   scrubUserId,
   seesAllGroups,
@@ -315,8 +317,8 @@ async function groupCondition(
     return eq(tasks.groupId, groupId);
   }
   if (seesAllGroups(current)) return undefined;
-  const ids = await assignedGroupIds(db, current.id);
-  return ids.length ? inArray(tasks.groupId, ids) : eq(tasks.groupId, "");
+  const ids = await assignedGroupIds(db, current.id, current.orgId);
+  return ids.length ? inArray(tasks.groupId, ids) : eq(tasks.groupId, "__none__");
 }
 
 /** セッション API と外部 LLM 操作 API (/api/ext) の両方から使う一覧。 */
@@ -329,7 +331,7 @@ export async function listTasksResponse(
   const group = await groupCondition(db, current, groupId);
   if (group === null) return Response.json({ error: "forbidden" }, { status: 403 });
 
-  const filters = [isNull(tasks.deletedAt)];
+  const filters = [isNull(tasks.deletedAt), orgScope(tasks.orgId, current.orgId)];
   if (group) filters.push(group);
   const rows = await db
     .select()
@@ -405,6 +407,7 @@ async function spawnNextOccurrence(
       recurrenceSeriesId: seriesId,
       position: Date.now(),
       groupId: done.groupId,
+      orgId: done.orgId,
       createdBy: current.id,
       createdAt: now,
       updatedAt: now,
@@ -497,6 +500,7 @@ export async function createTaskResponse(
         labels: JSON.stringify(labels),
         assigneeSelectors: JSON.stringify(assigneeSelectors),
         position: Date.now(),
+        orgId: current.orgId ?? "org-default",
         createdBy: current.id,
         createdAt: now,
         updatedAt: now,
@@ -556,7 +560,7 @@ export async function updateTaskResponse(
 
   const db = getDb(c.env.DB);
   const before = (await currentRow(db, "task", id)) as TaskRow | undefined;
-  if (!before) return Response.json({ error: "not_found" }, { status: 404 });
+  if (!before || !inOrg(current, before.orgId)) return Response.json({ error: "not_found" }, { status: 404 });
   if (!(await can(db, current, before.groupId, "task.edit"))) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
@@ -689,7 +693,7 @@ taskRoutes.delete("/:id", async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
   const before = (await currentRow(db, "task", id)) as TaskRow | undefined;
-  if (!before) return c.json({ error: "not_found" }, 404);
+  if (!before || !inOrg(c.get("user"), before.orgId)) return c.json({ error: "not_found" }, 404);
   if (!(await can(db, c.get("user"), before.groupId, "task.delete"))) {
     return c.json({ error: "forbidden" }, 403);
   }
@@ -709,7 +713,7 @@ taskRoutes.delete("/:id", async (c) => {
 async function checklistTask(c: Context<App>, id: string) {
   const db = getDb(c.env.DB);
   const [task] = await db
-    .select({ id: tasks.id, title: tasks.title, groupId: tasks.groupId })
+    .select({ id: tasks.id, title: tasks.title, groupId: tasks.groupId, orgId: tasks.orgId })
     .from(tasks)
     .where(and(eq(tasks.id, id), isNull(tasks.deletedAt)))
     .limit(1);
@@ -718,7 +722,7 @@ async function checklistTask(c: Context<App>, id: string) {
 
 taskRoutes.get("/:id/checklist", async (c) => {
   const { db, task } = await checklistTask(c, c.req.param("id"));
-  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!task || !inOrg(c.get("user"), task.orgId)) return c.json({ error: "not_found" }, 404);
   if (task.groupId) {
     if (!(await canAccessGroup(db, c.get("user"), task.groupId))) {
       return c.json({ error: "forbidden" }, 403);
@@ -740,7 +744,7 @@ taskRoutes.post("/:id/checklist", async (c) => {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const { db, task } = await checklistTask(c, c.req.param("id"));
-  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!task || !inOrg(c.get("user"), task.orgId)) return c.json({ error: "not_found" }, 404);
   if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
@@ -775,7 +779,7 @@ taskRoutes.patch("/:id/checklist/:itemId", async (c) => {
     return c.json({ error: "invalid_body", issues: parsed.error.issues }, 400);
   }
   const { db, task } = await checklistTask(c, c.req.param("id"));
-  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!task || !inOrg(c.get("user"), task.orgId)) return c.json({ error: "not_found" }, 404);
   if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
@@ -805,7 +809,7 @@ taskRoutes.patch("/:id/checklist/:itemId", async (c) => {
 
 taskRoutes.delete("/:id/checklist/:itemId", async (c) => {
   const { db, task } = await checklistTask(c, c.req.param("id"));
-  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!task || !inOrg(c.get("user"), task.orgId)) return c.json({ error: "not_found" }, 404);
   if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
@@ -826,7 +830,7 @@ taskRoutes.delete("/:id/checklist/:itemId", async (c) => {
 /** 依存の対象タスク (削除済みを除く)。 */
 async function dependencyTask(db: AppDb, id: string) {
   const [task] = await db
-    .select({ id: tasks.id, groupId: tasks.groupId })
+    .select({ id: tasks.id, groupId: tasks.groupId, orgId: tasks.orgId })
     .from(tasks)
     .where(and(eq(tasks.id, id), isNull(tasks.deletedAt)))
     .limit(1);
@@ -845,13 +849,15 @@ taskRoutes.post("/:id/dependencies", async (c) => {
   }
   const db = getDb(c.env.DB);
   const task = await dependencyTask(db, c.req.param("id"));
-  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!task || !inOrg(c.get("user"), task.orgId)) return c.json({ error: "not_found" }, 404);
   if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }
 
   const dependsOn = await dependencyTask(db, parsed.data.dependsOnTaskId);
-  if (!dependsOn) return c.json({ error: "not_found" }, 404);
+  if (!dependsOn || !inOrg(c.get("user"), dependsOn.orgId)) {
+    return c.json({ error: "not_found" }, 404);
+  }
   if (dependsOn.id === task.id) {
     return c.json({ error: DEPENDENCY_ERRORS.self.code, message: DEPENDENCY_ERRORS.self.message }, 400);
   }
@@ -907,7 +913,7 @@ taskRoutes.post("/:id/dependencies", async (c) => {
 taskRoutes.delete("/:id/dependencies/:dependsOnTaskId", async (c) => {
   const db = getDb(c.env.DB);
   const task = await dependencyTask(db, c.req.param("id"));
-  if (!task) return c.json({ error: "not_found" }, 404);
+  if (!task || !inOrg(c.get("user"), task.orgId)) return c.json({ error: "not_found" }, 404);
   if (!(await can(db, c.get("user"), task.groupId, "task.edit"))) {
     return c.json({ error: "forbidden" }, 403);
   }

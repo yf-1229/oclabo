@@ -2,7 +2,7 @@ import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
 import { news, notifications, organizationMembers, user } from "../db/schema";
-import { scrubUserId, visibleUserIdSet } from "../groups";
+import { orgScope, scrubUserId, visibleUserIdSet } from "../groups";
 import { requireUser } from "../middleware";
 import { can } from "../permissions";
 import { pushToUser, pushTitle } from "../push";
@@ -19,7 +19,7 @@ newsRoutes.get("/", async (c) => {
   const rows = await db
     .select()
     .from(news)
-    .where(isNull(news.deletedAt))
+    .where(and(isNull(news.deletedAt), orgScope(news.orgId, c.get("user").orgId)))
     .orderBy(desc(news.createdAt))
     .limit(100);
   const visible = await visibleUserIdSet(db, c.get("user"));
@@ -43,6 +43,7 @@ newsRoutes.post("/", async (c) => {
     .values({
       id: crypto.randomUUID(),
       ...parsed.data,
+      orgId: c.get("user").orgId ?? "org-default",
       createdBy: c.get("user").id,
       createdAt: now,
       updatedAt: now,
@@ -109,7 +110,13 @@ newsRoutes.patch("/:id", async (c) => {
   const [updated] = await db
     .update(news)
     .set({ ...parsed.data, updatedAt: new Date() })
-    .where(and(eq(news.id, c.req.param("id")), isNull(news.deletedAt)))
+    .where(
+      and(
+        eq(news.id, c.req.param("id")),
+        orgScope(news.orgId, c.get("user").orgId),
+        isNull(news.deletedAt),
+      ),
+    )
     .returning();
   if (!updated) return c.json({ error: "not_found" }, 404);
   const visible = await visibleUserIdSet(db, c.get("user"));
@@ -124,7 +131,13 @@ newsRoutes.delete("/:id", async (c) => {
   const [deleted] = await db
     .update(news)
     .set({ deletedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(news.id, c.req.param("id")), isNull(news.deletedAt)))
+    .where(
+      and(
+        eq(news.id, c.req.param("id")),
+        orgScope(news.orgId, c.get("user").orgId),
+        isNull(news.deletedAt),
+      ),
+    )
     .returning({ id: news.id });
   if (!deleted) return c.json({ error: "not_found" }, 404);
   return c.body(null, 204);
