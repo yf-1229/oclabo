@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { PageHeader } from "./PageHeader";
+import { CalendarFeedPlugin } from "./integrations/CalendarFeedPlugin";
 import { CalendarPlugin } from "./integrations/CalendarPlugin";
 import { PluginCard, type PluginStatus } from "./integrations/PluginCard";
 import { TallyPlugin } from "./integrations/TallyPlugin";
@@ -246,6 +247,7 @@ export function IntegrationsPage({ version = 0 }: { version?: number }) {
         })}
 
         <CalendarPlugin version={version} />
+        <CalendarFeedPlugin version={version} />
         {features.tally && <TallyPlugin version={version} />}
       </Box>
 

@@ -6,6 +6,7 @@ import { getDb } from "./db/client";
 import {
   account,
   calendarConnections,
+  calendarFeedTokens,
   groupMemberLevels,
   groupMembers,
   notifications,
@@ -23,7 +24,7 @@ import { securityHeaders, verifyOrigin } from "./security";
 import { apiTokenRoutes } from "./routes/api-tokens";
 import { extRoutes } from "./routes/ext";
 import { adminRoutes } from "./routes/admin";
-import { calendarRoutes } from "./routes/calendar";
+import { calendarFeedRoutes, calendarRoutes } from "./routes/calendar";
 import { agendaRoutes } from "./routes/agenda";
 import { automationRoutes } from "./routes/automations";
 import { digestRoutes } from "./routes/digest";
@@ -167,6 +168,7 @@ app.delete("/api/me", requireUser, async (c) => {
     db.delete(notifications).where(eq(notifications.userId, me.id)),
     db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, me.id)),
     db.delete(calendarConnections).where(eq(calendarConnections.userId, me.id)),
+    db.delete(calendarFeedTokens).where(eq(calendarFeedTokens.userId, me.id)),
     db.delete(userApiTokens).where(eq(userApiTokens.userId, me.id)),
     db.delete(groupMembers).where(eq(groupMembers.userId, me.id)),
     db.delete(groupMemberLevels).where(eq(groupMemberLevels.userId, me.id)),
@@ -246,6 +248,7 @@ app.route("/api/history", historyRoutes);
 app.route("/api/notifications", notificationRoutes);
 app.route("/api/push", pushRoutes);
 app.route("/api/tally", tallyRoutes);
+app.route("/api/calendar", calendarFeedRoutes);
 app.route("/api/calendar", calendarRoutes);
 app.route("/api/export", exportRoutes);
 app.route("/api/members", memberRoutes);
