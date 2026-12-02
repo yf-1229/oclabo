@@ -33,11 +33,24 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
   const { t } = useLocale();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  // ?invite=<code> の紹介リンクと手入力の両方を受ける。
+  const [invite, setInvite] = useState(() =>
+    (new URLSearchParams(window.location.search).get("invite") ?? "").trim().toUpperCase(),
+  );
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
+
+  // アカウント作成は better-auth 側なので、招待コードは cookie で渡す。
+  // 空なら消す (前のサインアップの値を持ち越さない)。
+  function rememberInvite(value: string) {
+    const normalized = value.trim().toUpperCase();
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    const maxAge = normalized ? "Max-Age=600" : "Max-Age=0";
+    document.cookie = `oclabo_invite=${encodeURIComponent(normalized)}; Path=/; ${maxAge}; SameSite=Lax${secure}`;
+  }
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -48,6 +61,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
   async function sendCode(event?: FormEvent) {
     event?.preventDefault();
     if (!email.trim()) return;
+    rememberInvite(invite);
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -68,6 +82,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
 
   async function verify(event: FormEvent) {
     event.preventDefault();
+    rememberInvite(invite);
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -86,10 +101,12 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
       }
       return;
     }
+    rememberInvite("");
     onAuthenticated();
   }
 
   async function signInGoogle() {
+    rememberInvite(invite);
     setBusy(true);
     setError(null);
     const result = await authClient.signIn.social({
@@ -196,6 +213,20 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
                   autoFocus
                   required
                   fullWidth
+                />
+                <TextField
+                  label={t("auth.inviteLabel")}
+                  value={invite}
+                  onChange={(event) => setInvite(event.target.value.toUpperCase())}
+                  autoComplete="off"
+                  fullWidth
+                  helperText={t("auth.inviteHelp")}
+                  slotProps={{
+                    htmlInput: {
+                      maxLength: 40,
+                      style: { letterSpacing: "0.15em", fontFamily: "monospace" },
+                    },
+                  }}
                 />
                 <Button type="submit" variant="contained" size="large" disabled={busy} sx={{ height: 44 }}>
                   {t("auth.sendCode")}

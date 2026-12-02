@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import {
   PERMISSION_KEYS,
   type PermissionKey,
@@ -16,6 +16,34 @@ export type Membership = {
   status: "pending" | "active" | "suspended";
   permissions: PermissionKey[];
 };
+
+/** 招待コードの照合キー。入力の前後空白を落として大文字に揃える (/orgs/join と同じ)。 */
+export function normalizeInviteCode(value: string | null | undefined): string {
+  return (value ?? "").trim().toUpperCase();
+}
+
+/** 招待コードから組織を引く。見つからなければ null。 */
+export async function findOrgByInviteCode(db: AppDb, code: string | null | undefined) {
+  const normalized = normalizeInviteCode(code);
+  if (!normalized) return null;
+  const [org] = await db
+    .select()
+    .from(organizations)
+    .where(eq(organizations.inviteCode, normalized))
+    .limit(1);
+  return org ?? null;
+}
+
+/** 組織の既定 (非 Admin) 役職。参加承認時と同じ役職を招待参加でも使う。 */
+export async function generalRoleId(db: AppDb, orgId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: organizationRoles.id })
+    .from(organizationRoles)
+    .where(and(eq(organizationRoles.orgId, orgId), eq(organizationRoles.isAdmin, false)))
+    .orderBy(asc(organizationRoles.position))
+    .limit(1);
+  return row?.id ?? null;
+}
 
 /** 保存された JSON 配列から既知の権限キーだけを取り出す。 */
 export function parseRolePermissions(value: string | null | undefined): PermissionKey[] {

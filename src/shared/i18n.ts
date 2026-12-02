@@ -61,6 +61,11 @@ export const MESSAGES = {
   "auth.resend": { ja: "認証コードを再送信", en: "Resend code" },
   "auth.changeEmail": { ja: "メールアドレスを変更", en: "Change email address" },
   "auth.emailLabel": { ja: "メールアドレス", en: "Email address" },
+  "auth.inviteLabel": { ja: "招待コード (任意)", en: "Invite code (optional)" },
+  "auth.inviteHelp": {
+    ja: "有効な招待コードがあると、承認を待たずに組織へ参加できます。",
+    en: "A valid invite code joins you to the organization without waiting for approval.",
+  },
   "auth.sendCode": { ja: "認証コードを送信", en: "Send verification code" },
   "auth.captionSent": {
     ja: "パスワードは不要です。メールの認証コードだけでログインできます。",

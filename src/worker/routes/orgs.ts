@@ -12,7 +12,7 @@ import {
   user,
 } from "../db/schema";
 import { requireAccount, requireOrgAdmin, requireUser } from "../middleware";
-import { parseRolePermissions } from "../orgs";
+import { findOrgByInviteCode, generalRoleId, parseRolePermissions } from "../orgs";
 import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -76,16 +76,6 @@ function orgSummary(row: typeof organizations.$inferSelect) {
 /** owner 以外は自分の参加組織だけを操作できる。 */
 function orgMismatch(me: App["Variables"]["user"], orgId: string): boolean {
   return me.role !== "owner" && me.orgId !== orgId;
-}
-
-async function generalRoleId(db: AppDb, orgId: string): Promise<string | null> {
-  const [row] = await db
-    .select({ id: organizationRoles.id })
-    .from(organizationRoles)
-    .where(and(eq(organizationRoles.orgId, orgId), eq(organizationRoles.isAdmin, false)))
-    .orderBy(asc(organizationRoles.position))
-    .limit(1);
-  return row?.id ?? null;
 }
 
 orgRoutes.get("/me", requireAccount, async (c) => {
@@ -247,11 +237,7 @@ orgRoutes.post("/join", requireAccount, async (c) => {
   const db = getDb(c.env.DB);
   const me = c.get("user");
 
-  const [org] = await db
-    .select()
-    .from(organizations)
-    .where(eq(organizations.inviteCode, parsed.data.inviteCode.trim().toUpperCase()))
-    .limit(1);
+  const org = await findOrgByInviteCode(db, parsed.data.inviteCode);
   if (!org) return c.json({ error: "invalid_code" }, 404);
 
   // 既に参加済みの組織なら追加できない (別組織への参加は追加で持てる)。
