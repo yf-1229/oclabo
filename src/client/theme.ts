@@ -1,26 +1,40 @@
-import { createTheme } from "@mui/material/styles";
+import { alpha, createTheme } from "@mui/material/styles";
+
+/*
+ * 系列トークン: branchead リポジトリ series/tokens.css（コピー）
+ * 正本: https://github.com/yf-1229/branchead/blob/main/series/tokens.css
+ * 説明: https://github.com/yf-1229/branchead/blob/main/series/DESIGN.md
+ * 値の変更は正本 → このリポジトリの順。ここで先に変えない。
+ */
 
 /**
- * デザイン参照: branchead_base_DESIGN.md「Ui — clinical blueprint on frosted paper」
+ * デザイン参照: branchead series/DESIGN.md「clinical blueprint on frosted paper」
  * shadcn/ui 風のモノクロ設計。白い紙・ヘアライン (#e5e5e5) 境界・ほとんど気づかない
  * 影で奥行きを作る。色はインク (#0a0a0a) と赤 (#e7000b, 破壊的操作のみ) に限る。
  * 形状はユーザー指定により直線的・角ばった (radius 6px) タイプにしている。
  */
 
-// Ui カラートークン
-const canvas = "#f5f5f5";
-const paper = "#ffffff";
-const surfaceAlt = "#fafafa";
-const ink = "#0a0a0a";
-const inkSoft = "#171717";
-const midGray = "#737373";
-const hairline = "#e5e5e5";
-const ember = "#e7000b";
+// Ui カラートークン (series/tokens.css :root)
+const canvas = "#f5f5f5"; // --bh-canvas
+const paper = "#ffffff"; // --bh-paper
+const ink = "#0a0a0a"; // --bh-ink
+const inkSoft = "#171717"; // --bh-ink-soft
+const mid = "#737373"; // --bh-mid
+const hairline = "#e5e5e5"; // --bh-hairline
+const ember = "#e7000b"; // --bh-ember
+
+// Dark — 同じ系の反転 (series/tokens.css :root[data-theme="dark"])
+const darkCanvas = "#0a0a0a";
+const darkPaper = "#171717";
+const darkInk = "#fafafa";
+const darkInkSoft = "#ededed";
+const darkMid = "#a3a3a3";
+const darkHairline = "rgba(255, 255, 255, 0.2)";
 
 const lightPalette = {
   mode: "light" as const,
-  primary: { main: inkSoft, contrastText: "#fafafa" },
-  secondary: { main: inkSoft, contrastText: "#fafafa" },
+  primary: { main: inkSoft, contrastText: darkInk },
+  secondary: { main: inkSoft, contrastText: darkInk },
   error: { main: ember },
   warning: { main: inkSoft },
   success: { main: inkSoft },
@@ -28,36 +42,39 @@ const lightPalette = {
   background: { default: canvas, paper },
   text: {
     primary: ink,
-    secondary: midGray,
-    disabled: "#a3a3a3",
+    secondary: mid,
+    // 系列に disabled トークンは無いので mid から導出する。
+    disabled: alpha(mid, 0.6),
   },
   divider: hairline,
   action: {
-    hover: "rgba(10, 10, 10, 0.04)",
-    selected: "rgba(10, 10, 10, 0.08)",
-    disabledBackground: "rgba(245, 245, 245, 0.9)",
+    hover: alpha(ink, 0.04),
+    selected: alpha(ink, 0.08),
+    disabledBackground: alpha(canvas, 0.9),
   },
 };
 
 const darkPalette = {
   mode: "dark" as const,
-  primary: { main: "#fafafa", contrastText: ink },
-  secondary: { main: "#fafafa", contrastText: ink },
+  primary: { main: darkInk, contrastText: ink },
+  secondary: { main: darkInk, contrastText: ink },
+  // ダークのエラーだけは可読性のため系列外の調整赤を使う
+  // (DESIGN.md「Destructive Action」が許すアプリ固有の status color)。
   error: { main: "#ff4d55" },
-  warning: { main: "#d4d4d4" },
-  success: { main: "#d4d4d4" },
-  info: { main: "#d4d4d4" },
-  background: { default: "#0a0a0a", paper: "#171717" },
+  warning: { main: darkInkSoft },
+  success: { main: darkInkSoft },
+  info: { main: darkInkSoft },
+  background: { default: darkCanvas, paper: darkPaper },
   text: {
-    primary: "#fafafa",
-    secondary: "#a3a3a3",
-    disabled: "rgba(250, 250, 250, 0.34)",
+    primary: darkInk,
+    secondary: darkMid,
+    disabled: alpha(darkInk, 0.34),
   },
-  divider: "#262626",
+  divider: darkHairline,
   action: {
-    hover: "rgba(250, 250, 250, 0.06)",
-    selected: "rgba(250, 250, 250, 0.1)",
-    disabledBackground: "rgba(250, 250, 250, 0.08)",
+    hover: alpha(darkInk, 0.06),
+    selected: alpha(darkInk, 0.1),
+    disabledBackground: alpha(darkInk, 0.08),
   },
 };
 
@@ -94,7 +111,7 @@ export const theme = createTheme({
       styleOverrides: {
         html: { WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale" },
         body: {
-          backgroundColor: "var(--mui-palette-background-default, #f5f5f5)",
+          backgroundColor: `var(--mui-palette-background-default, ${canvas})`,
           WebkitTouchCallout: "default",
         },
         // どの画面でもテキスト選択・コピーが必ずできるようにする。MUI はボタン・タブ・
@@ -111,7 +128,7 @@ export const theme = createTheme({
           WebkitUserSelect: "none !important",
           cursor: "grabbing",
         },
-        "::selection": { backgroundColor: "rgba(10, 10, 10, 0.12)" },
+        "::selection": { backgroundColor: alpha(ink, 0.12) },
         // タッチ端末では操作対象を 44px 以上に拡げる (WCAG 2.5.5)。
         "@media (pointer: coarse)": {
           ".MuiIconButton-root": { padding: 12 },
@@ -175,7 +192,7 @@ export const theme = createTheme({
           color: "var(--mui-palette-primary-contrastText)",
           "&:hover": {
             backgroundColor: "var(--mui-palette-primary-main)",
-            backgroundImage: "linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08))",
+            backgroundImage: `linear-gradient(${alpha(paper, 0.08)}, ${alpha(paper, 0.08)})`,
           },
           "&.Mui-disabled": {
             backgroundColor: "var(--mui-palette-action-disabledBackground)",

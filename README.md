@@ -2,6 +2,7 @@
 
 個々の情報を整理し、集合知として学習・発送につなげる組織用データ管理アプリ。Cloudflare Workers + React + D1。
 仕様は [`plan.md`](./plan.md) を参照。
+系列 (branchead) の認証方針: [series/AUTH.md](https://github.com/yf-1229/branchead/blob/main/series/AUTH.md)
 
 ## ローカル開発
 
