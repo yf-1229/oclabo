@@ -8,7 +8,8 @@ import {
   Typography,
 } from "@mui/material";
 import { PRODUCT_NAME } from "../shared/brand";
-import { DOCS_SECTIONS } from "../shared/docs";
+import { docsSections } from "../shared/docs";
+import { useLocale } from "./i18n";
 import { PublicNav } from "./PublicNav";
 import { navigate } from "./router";
 
@@ -17,6 +18,8 @@ import { navigate } from "./router";
  * ヘッダー付きで表示する。内容は shared/docs.ts が正。
  */
 export function DocsPage({ authenticated }: { authenticated: boolean }) {
+  const { locale, t } = useLocale();
+  const sections = docsSections(locale);
   return (
     <Box sx={{ minHeight: "100dvh" }}>
       {!authenticated && <PublicNav current="docs" />}
@@ -27,14 +30,13 @@ export function DocsPage({ authenticated }: { authenticated: boolean }) {
           onClick={() => navigate(authenticated ? "/home" : "/")}
           sx={{ color: "text.secondary", mb: 2 }}
         >
-          {authenticated ? "ホームに戻る" : "概要に戻る"}
+          {authenticated ? t("common.backHome") : t("common.backOverview")}
         </Button>
         <Typography variant="h4" sx={{ mb: 1 }}>
-          使い方
+          {t("docs.title")}
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 720 }}>
-          {PRODUCT_NAME} の最新機能をまとめました。カレンダー、繰り返しタスク、テンプレート、自動化、
-          保存ビュー、メールダイジェスト、横断検索まで、画面ごとの使い方を説明します。
+          {t("docs.intro", { product: PRODUCT_NAME })}
         </Typography>
 
         <Divider sx={{ my: 3 }} />
@@ -42,7 +44,7 @@ export function DocsPage({ authenticated }: { authenticated: boolean }) {
         <Box sx={{ display: { xs: "block", md: "flex" }, gap: 5, alignItems: "flex-start" }}>
           <Box
             component="nav"
-            aria-label="目次"
+            aria-label={t("docs.toc")}
             sx={{
               display: { xs: "none", md: "block" },
               width: 220,
@@ -52,10 +54,10 @@ export function DocsPage({ authenticated }: { authenticated: boolean }) {
             }}
           >
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
-              目次
+              {t("docs.toc")}
             </Typography>
             <Stack spacing={0.25} sx={{ mt: 1 }}>
-              {DOCS_SECTIONS.map((section, index) => (
+              {sections.map((section, index) => (
                 <Typography
                   key={section.id}
                   component="a"
@@ -76,7 +78,7 @@ export function DocsPage({ authenticated }: { authenticated: boolean }) {
 
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
             <Stack spacing={{ xs: 4, md: 5 }}>
-              {DOCS_SECTIONS.map((section, index) => (
+              {sections.map((section, index) => (
                 <Box
                   component="section"
                   key={section.id}

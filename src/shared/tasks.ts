@@ -180,6 +180,8 @@ export type SessionUser = {
   /** 配信時刻 (JST 0-23) と曜日 (0=日曜, weekly のみ)。 */
   digestHour?: number;
   digestWeekday?: number;
+  /** 手動で選んだ UI / メールの言語。未設定はブラウザ設定 (メールは ja)。 */
+  locale?: "ja" | "en" | null;
   /** 参加中の組織。membershipStatus が null のときは組織未参加。 */
   orgId?: string | null;
   roleId?: string | null;

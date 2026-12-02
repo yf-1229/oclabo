@@ -306,6 +306,7 @@ export const meSettingsInput = z
     digestFrequency: z.enum(DIGEST_FREQUENCIES).optional(),
     digestHour: z.number().int().min(0).max(23).optional(),
     digestWeekday: z.number().int().min(0).max(6).optional(),
+    locale: z.enum(["ja", "en"]).optional(),
   })
   .strict()
   .refine(
@@ -314,7 +315,8 @@ export const meSettingsInput = z
       value.name !== undefined ||
       value.digestFrequency !== undefined ||
       value.digestHour !== undefined ||
-      value.digestWeekday !== undefined,
+      value.digestWeekday !== undefined ||
+      value.locale !== undefined,
     { message: "no fields to update" },
   );
 

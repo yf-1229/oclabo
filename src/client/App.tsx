@@ -21,6 +21,7 @@ import {
 import { useColorScheme } from "@mui/material/styles";
 import { useCallback, useEffect, useState } from "react";
 import { PRODUCT_NAME } from "../shared/brand";
+import { parseLocale } from "../shared/i18n";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError, clearCache } from "./api";
 import { authClient } from "./auth-client";
@@ -30,6 +31,7 @@ import { DocsPage } from "./DocsPage";
 import { GroupView } from "./GroupView";
 import { HomeHub } from "./HomeHub";
 import { HomePage } from "./HomePage";
+import { LocaleSwitch, useLocale } from "./i18n";
 import { Loading, LoadingBar } from "./Loading";
 import { LegalPage } from "./LegalPage";
 import { NotificationsDrawer } from "./NotificationsDrawer";
@@ -56,15 +58,19 @@ export function App() {
   const [version, setVersion] = useState(0);
   const [unread, setUnread] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const { setLocale, t } = useLocale();
 
   const load = useCallback(async () => {
     try {
       const { user } = await api<{ user: SessionUser }>("/me");
+      // 手動選択が保存されていればブラウザ設定より優先する。
+      const saved = parseLocale(user.locale);
+      if (saved) setLocale(saved);
       setState({ kind: "user", user });
     } catch (error) {
       setState(error instanceof ApiError && error.status === 401 ? { kind: "anon" } : { kind: "error" });
     }
-  }, []);
+  }, [setLocale]);
 
   useEffect(() => {
     void load();
@@ -139,9 +145,9 @@ export function App() {
   if (state.kind === "error") {
     return (
       <Box sx={{ p: 4 }}>
-        <Typography gutterBottom>接続に失敗しました。</Typography>
+        <Typography gutterBottom>{t("common.connectionFailed")}</Typography>
         <Button variant="outlined" onClick={() => void load()}>
-          再試行
+          {t("common.retry")}
         </Button>
       </Box>
     );
@@ -236,6 +242,12 @@ function AppShell({
   const [accountMenu, setAccountMenu] = useState<HTMLElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const { mode, setMode } = useColorScheme();
+  const { t } = useLocale();
+
+  // 言語の手動選択は DB のマイ設定に保存し、次回ログインでも維持する。
+  const persistLocale = useCallback((next: "ja" | "en") => {
+    void api("/me", { method: "PATCH", body: JSON.stringify({ locale: next }) }).catch(() => undefined);
+  }, []);
 
   // ⌘K / Ctrl+K で横断検索を開く。入力中でも奪わないよう preventDefault する。
   useEffect(() => {
@@ -249,11 +261,11 @@ function AppShell({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const modeLabels: Record<string, string> = {
-    system: "端末の設定に合わせる",
-    light: "ライト",
-    dark: "ダーク",
-  };
+  const modeKeys = {
+    system: "nav.themeSystem",
+    light: "nav.themeLight",
+    dark: "nav.themeDark",
+  } as const;
 
   let content;
   switch (route.name) {
@@ -278,9 +290,9 @@ function AppShell({
       content = (
         <Box>
           <Typography variant="h5" gutterBottom>
-            ページが見つかりません
+            {t("common.notFound")}
           </Typography>
-          <Button onClick={() => navigate("/home")}>ホームへ</Button>
+          <Button onClick={() => navigate("/home")}>{t("common.goHome")}</Button>
         </Box>
       );
       break;
@@ -333,18 +345,19 @@ function AppShell({
             </Box>
             <OrgSwitcher user={user} onSwitchOrg={onSwitchOrg} onRefreshUser={onRefreshUser} />
             <Box sx={{ flexGrow: 1 }} />
-            <Tooltip title="検索 (⌘K)">
+            <LocaleSwitch onPersist={persistLocale} />
+            <Tooltip title={t("nav.search")}>
               <IconButton
-                aria-label="検索"
+                aria-label={t("nav.searchAria")}
                 onClick={() => setSearchOpen(true)}
                 sx={{ color: "text.secondary" }}
               >
                 <SearchIcon fontSize="small" />
               </IconButton>
             </Tooltip>
-            <Tooltip title="使い方">
+            <Tooltip title={t("nav.docsAria")}>
               <IconButton
-                aria-label="使い方"
+                aria-label={t("nav.docsAria")}
                 onClick={() => navigate("/docs")}
                 sx={{ color: "text.secondary" }}
               >
@@ -352,7 +365,7 @@ function AppShell({
               </IconButton>
             </Tooltip>
             <IconButton
-              aria-label="通知"
+              aria-label={t("nav.notifications")}
               onClick={onOpenNotifications}
               sx={{
                 color: "text.secondary",
@@ -420,7 +433,7 @@ function AppShell({
                     setAccountMenu(null);
                   }}
                 >
-                  <ListItemText>表示: {modeLabels[value]}</ListItemText>
+                  <ListItemText>{t("nav.displayMode", { mode: t(modeKeys[value]) })}</ListItemText>
                 </MenuItem>
               ))}
               <Divider sx={{ my: 0.5 }} />
@@ -433,7 +446,7 @@ function AppShell({
                 <ListItemIcon>
                   <MenuBookOutlinedIcon fontSize="small" />
                 </ListItemIcon>
-                使い方
+                {t("nav.docs")}
               </MenuItem>
               <MenuItem
                 onClick={() => {
@@ -444,7 +457,7 @@ function AppShell({
                 <ListItemIcon>
                   <LogoutOutlinedIcon fontSize="small" />
                 </ListItemIcon>
-                ログアウト
+                {t("nav.logout")}
               </MenuItem>
             </Menu>
           </Stack>

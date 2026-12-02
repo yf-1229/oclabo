@@ -1,9 +1,11 @@
 import { Box, Button, Container, Stack, Typography } from "@mui/material";
 import { PRODUCT_NAME } from "../shared/brand";
+import { LocaleSwitch, useLocale } from "./i18n";
 import { navigate } from "./router";
 
 /** ログアウト状態で表示する上部ナビ。浮いたピルバー。 */
 export function PublicNav({ current }: { current: "overview" | "preview" | "docs" | "pricing" }) {
+  const { t } = useLocale();
   return (
     <Box
       component="header"
@@ -53,7 +55,7 @@ export function PublicNav({ current }: { current: "overview" | "preview" | "docs
               borderColor: current === "overview" ? "text.primary" : "divider",
             }}
           >
-            概要
+            {t("nav.overview")}
           </Button>
           <Button
             size="small"
@@ -64,7 +66,7 @@ export function PublicNav({ current }: { current: "overview" | "preview" | "docs
               borderColor: current === "preview" ? "text.primary" : "divider",
             }}
           >
-            プレビュー
+            {t("nav.preview")}
           </Button>
           <Button
             size="small"
@@ -75,7 +77,7 @@ export function PublicNav({ current }: { current: "overview" | "preview" | "docs
               borderColor: current === "docs" ? "text.primary" : "divider",
             }}
           >
-            使い方
+            {t("nav.docs")}
           </Button>
           <Button
             size="small"
@@ -85,10 +87,11 @@ export function PublicNav({ current }: { current: "overview" | "preview" | "docs
               borderColor: current === "pricing" ? "text.primary" : "divider",
             }}
           >
-            無料β
+            {t("nav.pricing")}
           </Button>
+          <LocaleSwitch />
           <Button size="small" variant="contained" onClick={() => navigate("/login")}>
-            ログイン
+            {t("nav.login")}
           </Button>
         </Stack>
       </Container>
