@@ -1,4 +1,5 @@
 import { PRODUCT_NAME } from "./brand";
+import { translate, type Locale } from "./i18n";
 
 export const DIGEST_FREQUENCIES = ["off", "daily", "weekly"] as const;
 export type DigestFrequency = (typeof DIGEST_FREQUENCIES)[number];
@@ -86,37 +87,45 @@ function escapeHtml(value: string): string {
   );
 }
 
-function dueLabel(value: string | null): string {
-  if (!value) return "期限なし";
-  const [date = "", time] = value.split("T");
-  const [, month, day] = date.split("-");
-  return time && time !== "23:59" ? `${Number(month)}/${Number(day)} ${time}` : `${Number(month)}/${Number(day)}`;
+function formatDigestDate(locale: Locale, isoDate: string, time?: string): string {
+  const date = new Date(`${isoDate.slice(0, 10)}T${time ?? "00:00"}:00Z`);
+  const tag = locale === "ja" ? "ja-JP" : "en-US";
+  return new Intl.DateTimeFormat(
+    tag,
+    time
+      ? { hour: "2-digit", minute: "2-digit", hour12: locale !== "ja", timeZone: "UTC" }
+      : { month: locale === "ja" ? "numeric" : "short", day: "numeric", timeZone: "UTC" },
+  ).format(date);
 }
 
-function eventLabel(value: string): string {
-  const date = value.slice(0, 10);
-  const time = value.slice(11, 16);
-  const [, month, day] = date.split("-");
-  return `${Number(month)}/${Number(day)} ${time}`;
+function dueLabel(locale: Locale, value: string | null): string {
+  if (!value) return translate(locale, "digest.noDue");
+  const [date = "", time] = value.split("T");
+  return time && time !== "23:59"
+    ? `${formatDigestDate(locale, date)} ${formatDigestDate(locale, date, time)}`
+    : formatDigestDate(locale, date);
 }
 
 export function renderDigest(
   content: DigestContent,
   now = new Date(),
+  locale: Locale = "ja",
 ): { subject: string; text: string; html: string } {
-  const dateLabel = `${now.getUTCMonth() + 1}/${now.getUTCDate()}`;
-  const subject = `[${PRODUCT_NAME}] 今週のサマリー (${dateLabel})`;
+  const dateLabel = formatDigestDate(locale, now.toISOString().slice(0, 10));
+  const subject = translate(locale, "digest.subject", { product: PRODUCT_NAME, date: dateLabel });
   const lines: string[] = [];
   const html: string[] = [];
 
   if (content.tasks.length > 0) {
-    lines.push("期限が近いタスク");
-    html.push("<h2>期限が近いタスク</h2><ul>");
+    const heading = translate(locale, "digest.tasks");
+    lines.push(heading);
+    html.push(`<h2>${heading}</h2><ul>`);
     for (const task of content.tasks) {
+      const label = dueLabel(locale, task.dueDate);
       const suffix = task.groupName ? ` (${task.groupName})` : "";
-      lines.push(`- ${dueLabel(task.dueDate)} ${task.title}${suffix}`);
+      lines.push(`- ${label} ${task.title}${suffix}`);
       html.push(
-        `<li><strong>${escapeHtml(dueLabel(task.dueDate))}</strong> ${escapeHtml(task.title)}${escapeHtml(suffix)}</li>`,
+        `<li><strong>${escapeHtml(label)}</strong> ${escapeHtml(task.title)}${escapeHtml(suffix)}</li>`,
       );
     }
     html.push("</ul>");
@@ -124,13 +133,20 @@ export function renderDigest(
   }
 
   if (content.events.length > 0) {
-    lines.push("今週のイベント");
-    html.push("<h2>今週のイベント</h2><ul>");
+    const heading = translate(locale, "digest.events");
+    lines.push(heading);
+    html.push(`<h2>${heading}</h2><ul>`);
     for (const event of content.events) {
-      const suffix = `${event.answered ? "" : " (出欠未回答)"}${event.groupName ? ` (${event.groupName})` : ""}`;
-      lines.push(`- ${eventLabel(event.startsAt)} ${event.title}${suffix}`);
+      const label = `${formatDigestDate(locale, event.startsAt)} ${formatDigestDate(
+        locale,
+        event.startsAt,
+        event.startsAt.slice(11, 16),
+      )}`;
+      const unanswered = event.answered ? "" : ` (${translate(locale, "digest.unanswered")})`;
+      const suffix = `${unanswered}${event.groupName ? ` (${event.groupName})` : ""}`;
+      lines.push(`- ${label} ${event.title}${suffix}`);
       html.push(
-        `<li><strong>${escapeHtml(eventLabel(event.startsAt))}</strong> ${escapeHtml(event.title)}${escapeHtml(suffix)}</li>`,
+        `<li><strong>${escapeHtml(label)}</strong> ${escapeHtml(event.title)}${escapeHtml(suffix)}</li>`,
       );
     }
     html.push("</ul>");
@@ -138,8 +154,9 @@ export function renderDigest(
   }
 
   if (content.decisions.length > 0) {
-    lines.push("新しい決定事項");
-    html.push("<h2>新しい決定事項</h2><ul>");
+    const heading = translate(locale, "digest.decisions");
+    lines.push(heading);
+    html.push(`<h2>${heading}</h2><ul>`);
     for (const decision of content.decisions) {
       const suffix = decision.groupName ? ` (${decision.groupName})` : "";
       lines.push(`- ${decision.decidedAt} ${decision.title}${suffix}`);
@@ -152,14 +169,16 @@ export function renderDigest(
   }
 
   if (lines.length === 0) {
-    lines.push("今週の更新はありません。");
-    html.push("<p>今週の更新はありません。</p>");
+    const empty = translate(locale, "digest.empty");
+    lines.push(empty);
+    html.push(`<p>${empty}</p>`);
   }
 
-  lines.push("", `${PRODUCT_NAME} を開く: /home`);
+  const open = translate(locale, "digest.open", { product: PRODUCT_NAME });
+  lines.push("", `${open}: /home`);
   html.push(
-    `<p><a href="/home">${PRODUCT_NAME} を開く</a></p>`,
-    `<p style="color:#737373;font-size:12px">このメールは ${PRODUCT_NAME} のマイ設定から配信を停止できます。</p>`,
+    `<p><a href="/home">${open}</a></p>`,
+    `<p style="color:#737373;font-size:12px">${translate(locale, "digest.stop", { product: PRODUCT_NAME })}</p>`,
   );
 
   return {

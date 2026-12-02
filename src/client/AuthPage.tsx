@@ -2,6 +2,7 @@ import { Alert, Box, Button, Divider, Paper, Stack, TextField, Typography } from
 import { useEffect, useState, type FormEvent } from "react";
 import { PRODUCT_NAME } from "../shared/brand";
 import { authClient } from "./auth-client";
+import { LocaleSwitch, useLocale } from "./i18n";
 import { navigate } from "./router";
 
 function GoogleMark() {
@@ -29,6 +30,7 @@ function GoogleMark() {
 
 /** メール OTP ログイン。初回のメールアドレスはその場でアカウントを作る (オーナー承認待ち)。 */
 export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
+  const { t } = useLocale();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -55,13 +57,13 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
     });
     setBusy(false);
     if (result.error) {
-      setError("認証コードを送信できませんでした。時間をおいて再試行してください。");
+      setError(t("auth.sendFailed"));
       return;
     }
     setCode("");
     setSent(true);
     setResendIn(60);
-    setNotice(`${email.trim()} に認証コードを送信しました。5分以内に入力してください。`);
+    setNotice(t("auth.sentNotice", { email: email.trim() }));
   }
 
   async function verify(event: FormEvent) {
@@ -76,11 +78,11 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
     setBusy(false);
     if (result.error) {
       if (result.error.code === "OTP_EXPIRED") {
-        setError("認証コードの有効期限が切れています。再送信してください。");
+        setError(t("auth.expired"));
       } else if (result.error.code === "TOO_MANY_ATTEMPTS") {
-        setError("試行回数が多すぎます。認証コードを再送信してください。");
+        setError(t("auth.tooMany"));
       } else {
-        setError("認証コードが違います。");
+        setError(t("auth.wrongCode"));
       }
       return;
     }
@@ -95,12 +97,15 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
       callbackURL: window.location.origin,
     });
     setBusy(false);
-    if (result.error) setError(result.error.message ?? "ログインに失敗しました");
+    if (result.error) setError(result.error.message ?? t("auth.loginFailed"));
   }
 
   return (
     <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", p: 3 }}>
       <Box sx={{ width: "100%", maxWidth: 400 }}>
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
+          <LocaleSwitch />
+        </Box>
         <Box sx={{ textAlign: "center", mb: 4 }}>
           <Typography variant="h3" sx={{ fontSize: 30, color: "primary.main" }}>
             {PRODUCT_NAME}
@@ -119,7 +124,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
           }}
         >
           <Typography variant="h5" sx={{ mb: 2 }}>
-            {sent ? "認証コードを入力" : "ログイン / 新規登録"}
+            {sent ? t("auth.titleCode") : t("auth.titleLogin")}
           </Typography>
 
           {error && (
@@ -137,7 +142,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
             <Box component="form" onSubmit={verify}>
               <Stack spacing={2}>
                 <TextField
-                  label="認証コード (6桁)"
+                  label={t("auth.codeLabel")}
                   value={code}
                   onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
                   inputMode="numeric"
@@ -146,7 +151,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
                   required
                   fullWidth
                   slotProps={{ htmlInput: { pattern: "[0-9]*", inputMode: "numeric" } }}
-                  helperText={`${email} 宛に送信しました`}
+                  helperText={t("auth.codeSentTo", { email })}
                 />
                 <Button
                   type="submit"
@@ -155,14 +160,16 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
                   disabled={busy || code.length !== 6}
                   sx={{ height: 44 }}
                 >
-                  ログイン
+                  {t("auth.login")}
                 </Button>
                 <Button
                   onClick={() => void sendCode()}
                   disabled={busy || resendIn > 0}
                   sx={{ color: "text.secondary" }}
                 >
-                  {resendIn > 0 ? `認証コードを再送信 (${resendIn}秒)` : "認証コードを再送信"}
+                  {resendIn > 0
+                    ? t("auth.resendIn", { seconds: resendIn })
+                    : t("auth.resend")}
                 </Button>
                 <Button
                   onClick={() => {
@@ -173,7 +180,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
                   }}
                   sx={{ color: "text.secondary" }}
                 >
-                  メールアドレスを変更
+                  {t("auth.changeEmail")}
                 </Button>
               </Stack>
             </Box>
@@ -181,7 +188,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
             <Box component="form" onSubmit={sendCode}>
               <Stack spacing={2}>
                 <TextField
-                  label="メールアドレス"
+                  label={t("auth.emailLabel")}
                   type="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
@@ -191,7 +198,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
                   fullWidth
                 />
                 <Button type="submit" variant="contained" size="large" disabled={busy} sx={{ height: 44 }}>
-                  認証コードを送信
+                  {t("auth.sendCode")}
                 </Button>
               </Stack>
             </Box>
@@ -202,9 +209,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
             color="text.secondary"
             sx={{ display: "block", mt: 2, lineHeight: 1.6, textAlign: "center" }}
           >
-            {sent
-              ? "パスワードは不要です。メールの認証コードだけでログインできます。"
-              : "入力したメールアドレスに認証コードを送ります。初回はその場でアカウントを作成し、オーナーの承認後に利用できます。"}
+            {sent ? t("auth.captionSent") : t("auth.captionStart")}
           </Typography>
 
           <Divider sx={{ my: 2.5 }} />
@@ -226,14 +231,14 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
               }}
               fullWidth
             >
-              Google でログイン
+              {t("auth.google")}
             </Button>
           </Stack>
         </Paper>
 
         <Box sx={{ textAlign: "center", mt: 2 }}>
           <Button size="small" onClick={() => navigate("/")} sx={{ color: "text.secondary" }}>
-            概要ページへ
+            {t("auth.toOverview")}
           </Button>
         </Box>
       </Box>

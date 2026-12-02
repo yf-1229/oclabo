@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PRODUCT_NAME } from "../shared/brand";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError } from "./api";
+import { useLocale } from "./i18n";
 
 type OrgMe = {
   org: { id: string; name: string; description: string | null; inviteCode: string | null } | null;
@@ -19,6 +20,7 @@ export function OnboardingPage({
   onRefresh: () => void;
   onLogout: () => void;
 }) {
+  const { t } = useLocale();
   const pending = user.membershipStatus === "pending";
   const [org, setOrg] = useState<OrgMe["org"]>(null);
   const [name, setName] = useState("");
@@ -55,11 +57,11 @@ export function OnboardingPage({
       onRefresh();
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "invalid_code") {
-        setError("招待コードが見つかりません。管理者に確認してください。");
+        setError(t("onboarding.errInvalidCode"));
       } else if (cause instanceof ApiError && cause.code === "already_member") {
-        setError("すでに組織に参加しています。");
+        setError(t("onboarding.errAlready"));
       } else {
-        setError(action === "create" ? "組織を作成できませんでした。" : "参加できませんでした。");
+        setError(t(action === "create" ? "onboarding.errCreate" : "onboarding.errJoin"));
       }
     } finally {
       setBusy(false);
@@ -74,25 +76,27 @@ export function OnboardingPage({
             {PRODUCT_NAME}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            {user.name} さん、ようこそ
+            {t("onboarding.welcome", { name: user.name })}
           </Typography>
         </Box>
 
         {pending ? (
           <Paper variant="outlined" sx={{ p: 3 }}>
             <Typography variant="h5" gutterBottom>
-              参加申請を承認待ちです
+              {t("onboarding.pendingTitle")}
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.8 }}>
-              {org ? `${org.name} の Admin が承認すると利用できます。` : "Admin が承認すると利用できます。"}
-              承認後に「状態を再確認」を押してください。
+              {org
+                ? t("onboarding.pendingBodyOrg", { org: org.name })
+                : t("onboarding.pendingBody")}
+              {t("onboarding.recheckHint")}
             </Typography>
             <Stack direction="row" spacing={1} sx={{ mt: 3 }}>
               <Button variant="contained" onClick={onRefresh}>
-                状態を再確認
+                {t("onboarding.recheck")}
               </Button>
               <Button onClick={onLogout} sx={{ color: "text.secondary" }}>
-                ログアウト
+                {t("onboarding.logout")}
               </Button>
             </Stack>
           </Paper>
@@ -102,10 +106,10 @@ export function OnboardingPage({
 
             <Paper variant="outlined" sx={{ p: 3 }}>
               <Typography variant="h5" gutterBottom>
-                組織を作る
+                {t("onboarding.createTitle")}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                あなたが Admin になります。あとからメンバーを招待できます。
+                {t("onboarding.createBody")}
               </Typography>
               <Stack
                 component="form"
@@ -116,10 +120,10 @@ export function OnboardingPage({
                 <TextField
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder="組織名"
+                  placeholder={t("onboarding.orgName")}
                   size="small"
                   fullWidth
-                  slotProps={{ htmlInput: { maxLength: 60, "aria-label": "組織名" } }}
+                  slotProps={{ htmlInput: { maxLength: 60, "aria-label": t("onboarding.orgName") } }}
                 />
                 <Button
                   type="submit"
@@ -127,17 +131,17 @@ export function OnboardingPage({
                   disabled={busy || name.trim().length === 0}
                   sx={{ height: 40, flexShrink: 0 }}
                 >
-                  作成
+                  {t("onboarding.create")}
                 </Button>
               </Stack>
             </Paper>
 
             <Paper variant="outlined" sx={{ p: 3 }}>
               <Typography variant="h5" gutterBottom>
-                招待コードで参加
+                {t("onboarding.joinTitle")}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                既存の組織の招待コードを入力してください。Admin の承認後に利用できます。
+                {t("onboarding.joinBody")}
               </Typography>
               <Stack
                 component="form"
@@ -148,13 +152,13 @@ export function OnboardingPage({
                 <TextField
                   value={code}
                   onChange={(event) => setCode(event.target.value.toUpperCase())}
-                  placeholder="招待コード"
+                  placeholder={t("onboarding.inviteCode")}
                   size="small"
                   fullWidth
                   slotProps={{
                     htmlInput: {
                       maxLength: 20,
-                      "aria-label": "招待コード",
+                      "aria-label": t("onboarding.inviteCode"),
                       style: { letterSpacing: "0.15em", fontFamily: "monospace" },
                     },
                   }}
@@ -165,13 +169,13 @@ export function OnboardingPage({
                   disabled={busy || code.trim().length === 0}
                   sx={{ height: 40, flexShrink: 0 }}
                 >
-                  参加
+                  {t("onboarding.join")}
                 </Button>
               </Stack>
             </Paper>
 
             <Button onClick={onLogout} sx={{ color: "text.secondary" }}>
-              ログアウト
+              {t("onboarding.logout")}
             </Button>
           </Stack>
         )}

@@ -231,7 +231,8 @@ export async function sendDigestForUser(
   }
 
   const content = await collectDigest(db, row, now);
-  const { subject, text, html } = renderDigest(content, now);
+  const locale = row.locale === "en" ? "en" : "ja";
+  const { subject, text, html } = renderDigest(content, now, locale);
   const ok = await deliver(env, row.email, subject, text, html);
   if (!ok) return { sent: false, reason: "delivery_failed", subject, content };
   if (!options.force) {

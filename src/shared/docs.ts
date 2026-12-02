@@ -1,6 +1,8 @@
+import { translate, type Locale, type MessageKey } from "./i18n";
+
 /**
  * アプリ内の機能ガイド。/docs で表示し、ログイン前後の両方からリンクする。
- * ここを更新すれば公開ページとアプリ内ヘルプの両方に反映される。
+ * 文言は shared/i18n.ts の辞書が正。ここは並び順・アンカー・リンク先だけを持つ。
  */
 export type DocsSection = {
   id: string;
@@ -11,218 +13,47 @@ export type DocsSection = {
   link?: { label: string; href: string };
 };
 
-export const DOCS_SECTIONS: DocsSection[] = [
-  {
-    id: "board",
-    title: "ボードとタスク",
-    summary:
-      "タスクは「予定 / 進行中 / 完了」の3列で管理します。カードはどこを掴んでもドラッグで移動でき、変更はリアルタイムで全員に届きます。",
-    points: [
-      "カードは掴んだ場所を問わず動かせます。カードを外へ引き出すと持ち上がり、列の色が変わります。離すとその列へ移り、Esc で取り消せます。",
-      "カードの中の文字はそのまま選んでコピーできます (カードの中でドラッグすると範囲選択)。選んだだけで詳細が開くことはありません。",
-      "担当は個人に加えて「全員」「オーナー」「ファシリテーター」「メンバー」のワイルドカードで指定できます。あとから参加した人にも自動で適用されます。",
-      "期限は JST の日時で保存します。期限切れは赤、当日は強調表示になります。",
-      "優先度 (高 / 中 / 低) とラベルで整理できます。",
-      "ボード上部の絞り込みで、検索語・担当・優先度・ラベル・期限切れを組み合わせられます。",
-    ],
-    link: { label: "グループのボード", href: "/home" },
-  },
-  {
-    id: "calendar",
-    title: "カレンダー / タイムライン",
-    summary:
-      "グループのイベントと期限タスクを月グリッドとタイムラインで確認できます。月を移動しても予定はそのまま取得されます。",
-    points: [
-      "月表示では、日付をクリックするとその日の予定が下に表示されます。",
-      "タイムライン表示では、期間内の予定を日付順に並べます。",
-      "イベントは出欠の回答状況 (参加人数・未回答) も表示します。",
-      "タスクをクリックするとボードの詳細が開きます。",
-    ],
-    link: { label: "カレンダーを開く", href: "/home" },
-  },
-  {
-    id: "recurrence",
-    title: "繰り返しタスク",
-    summary:
-      "毎日・毎週・毎月の繰り返しを設定できます。完了にすると、期限を基準に次のタスクが自動で作られます。",
-    points: [
-      "タスクの追加・編集画面で「繰り返し」を選び、必要なら終了日を指定します。",
-      "次回の期限は元の期限から計算します。月末 (31日など) は翌月の末日に丸めます。",
-      "次回タスクには担当・ラベル・チェックリスト (未完了) が引き継がれます。",
-      "同じシリーズ・同じ期限のタスクは二重に作られません。",
-    ],
-    link: { label: "ボードで試す", href: "/home" },
-  },
-  {
-    id: "comments",
-    title: "コメントとメンション",
-    summary:
-      "タスク・決定事項・議事録・ファイルにコメントできます。@表示名 でメンションすると相手に通知が届きます。",
-    points: [
-      "コメントにはリアクションを付けられます。",
-      "自分のコメントは編集・削除できます。他人のコメント削除は管理者権限が必要です。",
-      "メンションはサーバー側でグループメンバーに解決されます。",
-    ],
-  },
-  {
-    id: "checklist",
-    title: "チェックリスト",
-    summary: "タスクの詳細で手順を分解できます。ボードのカードには進捗 (完了数 / 全体) が表示されます。",
-    points: [
-      "項目は追加・完了・削除できます。",
-      "繰り返しタスクの次回分には、チェックリストが未完了状態でコピーされます。",
-    ],
-  },
-  {
-    id: "dependencies",
-    title: "依存関係",
-    summary:
-      "タスク詳細の「依存」で、待っているタスク (ブロック元) を追加できます。ボードのカードには未完了の依存件数が「待ち N」で出ます。",
-    points: [
-      "依存は表示と警告のみで、未完了の依存があってもステータスは移動できます。",
-      "自分自身への依存と、依存関係が循環する追加は拒否されます。",
-      "依存先のタスク名をクリックすると、そのタスクの詳細が開きます。",
-    ],
-  },
-  {
-    id: "search",
-    title: "横断検索 (⌘K / Ctrl+K)",
-    summary:
-      "閲覧できるグループを対象に、タスク・決定事項・議事録・ファイル・イベントを横断検索できます。",
-    points: [
-      "⌘K (Windows は Ctrl+K) で検索パレットを開きます。",
-      "検索結果から各画面へ直接移動できます。",
-      "権限のないグループの内容は結果に出ません。",
-    ],
-  },
-  {
-    id: "templates",
-    title: "テンプレート",
-    summary:
-      "タスク・決定事項・議事録の入力内容をグループのテンプレートとして保存し、次の入力で再利用できます。",
-    points: [
-      "追加フォーム上部の「テンプレート」から選ぶと内容が流し込まれます。",
-      "「現在の内容を保存」で今の入力をテンプレート化できます。",
-      "タスクのテンプレートは期限の時刻だけを保持し、日付は適用した日にします。",
-      "設定タブで一覧・削除ができます。",
-    ],
-    link: { label: "グループ設定", href: "/home" },
-  },
-  {
-    id: "automation",
-    title: "自動化ルール",
-    summary:
-      "タスクの作成や状態変更をきっかけに、優先度・ラベル・担当を自動で設定します。グループの管理者が設定します。",
-    points: [
-      "きっかけ: タスク作成時 / 指定した状態に変わったとき。",
-      "条件: ラベル・担当・優先度。複数指定はすべて満たすときだけ動きます (未指定は常に一致)。",
-      "アクション: 優先度の変更、ラベルの追加、担当の追加。",
-      "ルールは上から順に評価し、同じ項目を複数のルールが設定したら下のルールが優先されます。",
-      "状態そのものは自動化から変更しません (無限ループ防止)。",
-      "設定タブの「自動化」で有効・無効の切り替えと並べ替えができます。",
-    ],
-    link: { label: "グループ設定", href: "/home" },
-  },
-  {
-    id: "views",
-    title: "保存ビュー",
-    summary:
-      "ボードの絞り込み条件に名前を付けて保存できます。個人用とグループ共有を選べます。",
-    points: [
-      "絞り込みを設定すると「ビュー保存」が使えます。",
-      "「グループに共有」をオンにすると、同じグループのメンバー全員のボードに表示されます。",
-      "保存したビューはチップで一覧表示され、クリックで条件を復元します。共有ビューはアイコン付きです。",
-      "チップの × で削除できます。共有ビューを削除できるのは作成者とグループ管理者だけです。",
-    ],
-  },
-  {
-    id: "digest",
-    title: "メールダイジェスト",
-    summary:
-      "期限が近いタスク、7日以内のイベント (出欠未回答)、新しい決定事項をまとめてメールで受け取れます。",
-    points: [
-      "マイ設定の「メールダイジェスト」で毎日 / 毎週 / オフと配信時刻・曜日を選びます。",
-      "「テスト送信」で今すぐ自分宛に確認メールを送れます。",
-      "RESEND_API_KEY が未設定の環境では、開発サーバーのログに内容が出ます。",
-    ],
-    link: { label: "マイ設定", href: "/home" },
-  },
-  {
-    id: "decisions-logs",
-    title: "決定事項と議事録",
-    summary:
-      "決定事項はピン留めして時系列で共有します。議事録は Notion のリンクと概要を登録して、あとから探せるようにします。",
-    points: [
-      "決定事項にはラベルを付けられます。",
-      "議事録はイベントと紐付けられます。",
-      "どちらもコメントとリアクションに対応します。",
-    ],
-  },
-  {
-    id: "events",
-    title: "出欠とカレンダー連携",
-    summary:
-      "イベントを作成して出欠 (yes / no / maybe) を集計します。Google カレンダーとの同期にも対応しています。",
-    points: [
-      "回答状況はイベント一覧とカレンダーに表示されます。",
-      "Google カレンダーを連携すると予定を同期できます。",
-    ],
-  },
-  {
-    id: "files",
-    title: "ファイルと go-with-me",
-    summary:
-      "ファイルをアップロードしてラベルで整理します。go-with-me はグループのファイル本文を横断検索します。",
-    points: [
-      "アップロード上限はファイル 25MB、LINE 履歴 5MB、議事録 1MB です。",
-      "ラベルは AI の候補から選べます (AI をオフにすると手動のみ)。",
-      "go-with-me は関連する抜粋を markdown でコピーできます。",
-    ],
-  },
-  {
-    id: "permissions",
-    title: "権限とグループ",
-    summary:
-      "権限は組織の役職 (Admin / カスタム) とグループ単位の設定で決まります。オーナーは別枠です。",
-    points: [
-      "初回ログイン後に組織を作成するか、招待コードで参加します。コード参加は Admin の承認後に使えます。",
-      "組織を複数持てます。ヘッダーの組織名から切り替えると、タスク・メンバー・権限がその組織のものになります (参加は追加で、今の組織は消えません)。",
-      "Admin はメンバーの承認・停止、役職の作成、招待コードの再発行ができます。",
-      "グループごとに操作の段階 (閲覧のみ / 編集可 / 管理可) を調整できます (設定タブ)。",
-      "API は組織に参加済み (メール確認済み + active) のアカウントだけが使えます。",
-    ],
-    link: { label: "組織設定", href: "/home?tab=settings" },
-  },
-  {
-    id: "history",
-    title: "履歴とロールバック",
-    summary:
-      "すべての変更は監査ログに残ります。オーナーは履歴から誤った操作を1件ずつ戻せます。",
-    points: [
-      "作成・更新・削除・ロールバックが記録されます。",
-      "コメント・チェックリスト・テンプレート・自動化・保存ビューも記録対象です。",
-    ],
-  },
-  {
-    id: "notifications",
-    title: "通知と Web Push",
-    summary:
-      "担当・期限・メンション・繰り返しの次回作成などをアプリ内通知で受け取ります。ブラウザ通知も利用できます。",
-    points: [
-      "ヘッダーのベルから通知一覧を開きます。",
-      "VAPID 鍵が設定された環境では Web Push が有効になります。",
-      "期限に関する通知は通知一覧を開いたときに生成されます。",
-    ],
-  },
-  {
-    id: "integrations",
-    title: "外部連携",
-    summary:
-      "Google ログイン / カレンダー、Tally アンケート、外部 LLM 操作 API (MCP) に対応しています。",
-    points: [
-      "Google 連携は GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET の両方が設定されたときだけ有効です。",
-      "Tally 連携と外部 LLM 操作 API は環境変数で有効化します。",
-      "外部 LLM 操作 API は /api/me/api-tokens で発行したトークンを使います。",
-    ],
-  },
+type DocsSectionSpec = {
+  id: string;
+  points: number;
+  link?: { href: string };
+};
+
+const SECTION_SPECS: DocsSectionSpec[] = [
+  { id: "board", points: 6, link: { href: "/home" } },
+  { id: "calendar", points: 4, link: { href: "/home" } },
+  { id: "recurrence", points: 4, link: { href: "/home" } },
+  { id: "comments", points: 3 },
+  { id: "checklist", points: 2 },
+  { id: "dependencies", points: 3 },
+  { id: "search", points: 3 },
+  { id: "templates", points: 4, link: { href: "/home" } },
+  { id: "automation", points: 6, link: { href: "/home" } },
+  { id: "views", points: 4 },
+  { id: "digest", points: 3, link: { href: "/home" } },
+  { id: "decisions-logs", points: 3 },
+  { id: "events", points: 2 },
+  { id: "files", points: 3 },
+  { id: "permissions", points: 5, link: { href: "/home?tab=settings" } },
+  { id: "history", points: 2 },
+  { id: "notifications", points: 3 },
+  { id: "integrations", points: 3 },
 ];
+
+function docsKey(id: string, suffix: string): MessageKey {
+  return `docs.${id}.${suffix}` as MessageKey;
+}
+
+export function docsSections(locale: Locale): DocsSection[] {
+  return SECTION_SPECS.map((spec) => ({
+    id: spec.id,
+    title: translate(locale, docsKey(spec.id, "title")),
+    summary: translate(locale, docsKey(spec.id, "summary")),
+    points: Array.from({ length: spec.points }, (_, index) =>
+      translate(locale, docsKey(spec.id, `p${index + 1}`)),
+    ),
+    ...(spec.link
+      ? { link: { label: translate(locale, docsKey(spec.id, "link")), href: spec.link.href } }
+      : {}),
+  }));
+}

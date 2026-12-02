@@ -1,0 +1,784 @@
+/**
+ * 軽量 i18n。プロダクト名は brand.ts の PRODUCT_NAME を {product} で差し込む。
+ * UI とサーバー送信メールの静的文言だけを対象にし、ユーザー入力は翻訳しない。
+ */
+export type Locale = "ja" | "en";
+
+export const LOCALES = ["ja", "en"] as const;
+
+type Localized = { ja: string; en: string };
+
+export const MESSAGES = {
+  "common.retry": { ja: "再試行", en: "Retry" },
+  "common.connectionFailed": { ja: "接続に失敗しました。", en: "Failed to connect." },
+  "common.notFound": { ja: "ページが見つかりません", en: "Page not found" },
+  "common.goHome": { ja: "ホームへ", en: "Go to home" },
+  "common.backOverview": { ja: "概要に戻る", en: "Back to overview" },
+  "common.backHome": { ja: "ホームに戻る", en: "Back to home" },
+  "common.language": { ja: "言語", en: "Language" },
+  "common.switchToEnglish": { ja: "英語に切り替え", en: "Switch to English" },
+  "common.switchToJapanese": { ja: "日本語に切り替え", en: "Switch to Japanese" },
+
+  "nav.overview": { ja: "概要", en: "Overview" },
+  "nav.preview": { ja: "プレビュー", en: "Preview" },
+  "nav.docs": { ja: "使い方", en: "Guide" },
+  "nav.pricing": { ja: "無料β", en: "Free beta" },
+  "nav.login": { ja: "ログイン", en: "Log in" },
+  "nav.search": { ja: "検索 (⌘K)", en: "Search (⌘K)" },
+  "nav.searchAria": { ja: "検索", en: "Search" },
+  "nav.docsAria": { ja: "使い方", en: "Guide" },
+  "nav.notifications": { ja: "通知", en: "Notifications" },
+  "nav.logout": { ja: "ログアウト", en: "Log out" },
+  "nav.displayMode": { ja: "表示: {mode}", en: "Theme: {mode}" },
+  "nav.themeSystem": { ja: "端末の設定に合わせる", en: "Match system" },
+  "nav.themeLight": { ja: "ライト", en: "Light" },
+  "nav.themeDark": { ja: "ダーク", en: "Dark" },
+
+  "auth.titleLogin": { ja: "ログイン / 新規登録", en: "Log in / Sign up" },
+  "auth.titleCode": { ja: "認証コードを入力", en: "Enter verification code" },
+  "auth.sendFailed": {
+    ja: "認証コードを送信できませんでした。時間をおいて再試行してください。",
+    en: "Couldn't send the verification code. Please try again later.",
+  },
+  "auth.sentNotice": {
+    ja: "{email} に認証コードを送信しました。5分以内に入力してください。",
+    en: "We sent a verification code to {email}. Enter it within 5 minutes.",
+  },
+  "auth.expired": {
+    ja: "認証コードの有効期限が切れています。再送信してください。",
+    en: "The verification code has expired. Please send a new one.",
+  },
+  "auth.tooMany": {
+    ja: "試行回数が多すぎます。認証コードを再送信してください。",
+    en: "Too many attempts. Please send a new verification code.",
+  },
+  "auth.wrongCode": { ja: "認証コードが違います。", en: "The verification code is incorrect." },
+  "auth.loginFailed": { ja: "ログインに失敗しました", en: "Sign-in failed" },
+  "auth.codeLabel": { ja: "認証コード (6桁)", en: "Verification code (6 digits)" },
+  "auth.codeSentTo": { ja: "{email} 宛に送信しました", en: "Sent to {email}" },
+  "auth.login": { ja: "ログイン", en: "Log in" },
+  "auth.resendIn": { ja: "認証コードを再送信 ({seconds}秒)", en: "Resend code ({seconds}s)" },
+  "auth.resend": { ja: "認証コードを再送信", en: "Resend code" },
+  "auth.changeEmail": { ja: "メールアドレスを変更", en: "Change email address" },
+  "auth.emailLabel": { ja: "メールアドレス", en: "Email address" },
+  "auth.sendCode": { ja: "認証コードを送信", en: "Send verification code" },
+  "auth.captionSent": {
+    ja: "パスワードは不要です。メールの認証コードだけでログインできます。",
+    en: "No password needed — log in with the code from your email.",
+  },
+  "auth.captionStart": {
+    ja: "入力したメールアドレスに認証コードを送ります。初回はその場でアカウントを作成し、オーナーの承認後に利用できます。",
+    en: "We'll email a verification code to the address you enter. First-time sign-in creates an account on the spot; access starts after the owner approves it.",
+  },
+  "auth.google": { ja: "Google でログイン", en: "Continue with Google" },
+  "auth.toOverview": { ja: "概要ページへ", en: "Back to overview" },
+
+  "onboarding.welcome": { ja: "{name} さん、ようこそ", en: "Welcome, {name}" },
+  "onboarding.pendingTitle": { ja: "参加申請を承認待ちです", en: "Waiting for approval" },
+  "onboarding.pendingBodyOrg": {
+    ja: "{org} の Admin が承認すると利用できます。",
+    en: "You can start once an Admin of {org} approves you.",
+  },
+  "onboarding.pendingBody": {
+    ja: "Admin が承認すると利用できます。",
+    en: "You can start once an Admin approves you.",
+  },
+  "onboarding.recheckHint": {
+    ja: "承認後に「状態を再確認」を押してください。",
+    en: " After approval, press \"Check status\" again.",
+  },
+  "onboarding.recheck": { ja: "状態を再確認", en: "Check status" },
+  "onboarding.logout": { ja: "ログアウト", en: "Log out" },
+  "onboarding.createTitle": { ja: "組織を作る", en: "Create an organization" },
+  "onboarding.createBody": {
+    ja: "あなたが Admin になります。あとからメンバーを招待できます。",
+    en: "You become the Admin. You can invite members later.",
+  },
+  "onboarding.orgName": { ja: "組織名", en: "Organization name" },
+  "onboarding.create": { ja: "作成", en: "Create" },
+  "onboarding.joinTitle": { ja: "招待コードで参加", en: "Join with an invite code" },
+  "onboarding.joinBody": {
+    ja: "既存の組織の招待コードを入力してください。Admin の承認後に利用できます。",
+    en: "Enter the invite code for an existing organization. Access starts after an Admin approves you.",
+  },
+  "onboarding.inviteCode": { ja: "招待コード", en: "Invite code" },
+  "onboarding.join": { ja: "参加", en: "Join" },
+  "onboarding.errInvalidCode": {
+    ja: "招待コードが見つかりません。管理者に確認してください。",
+    en: "Invite code not found. Ask your administrator.",
+  },
+  "onboarding.errAlready": { ja: "すでに組織に参加しています。", en: "You have already joined an organization." },
+  "onboarding.errCreate": { ja: "組織を作成できませんでした。", en: "Could not create the organization." },
+  "onboarding.errJoin": { ja: "参加できませんでした。", en: "Could not join." },
+
+  "home.tagline": { ja: "チーム用データ包括管理システム", en: "Integrated data management for teams" },
+  "home.heroBody": {
+    ja: "チームの決定事項・タスク・出欠・共有ファイル・議事録を1か所で管理します。 すべての変更は履歴に残り、リアルタイムで全員に同期されます。",
+    en: "Manage decisions, tasks, attendance, shared files, and meeting notes in one place. Every change is recorded in history and synced to everyone in real time.",
+  },
+  "home.openApp": { ja: "アプリを開く", en: "Open app" },
+  "home.loginSignup": { ja: "ログイン / 新規登録", en: "Log in / Sign up" },
+  "home.joinBeta": { ja: "無料βに参加", en: "Join the free beta" },
+  "home.viewPreview": { ja: "プレビューを見る", en: "View preview" },
+  "home.viewDocs": { ja: "使い方を見る", en: "Read the guide" },
+  "home.marquee": {
+    ja: "{product} — チームの決定事項・タスク・出欠・ファイル・議事録をひとつに — ",
+    en: "{product} — decisions, tasks, attendance, files, and notes in one place — ",
+  },
+  "home.latestTitle": { ja: "最新機能の使い方", en: "How to use the latest features" },
+  "home.latestBody": {
+    ja: "カレンダー、繰り返し、テンプレート、自動化、保存ビュー、ダイジェスト、横断検索を画面ごとに解説しています。",
+    en: "Screen-by-screen guides for the calendar, recurrence, templates, automation, saved views, digest, and cross-group search.",
+  },
+  "home.startAuthed": { ja: "まずはログインして使い始めましょう。", en: "Log in to get started." },
+  "home.startAnon": { ja: "まずはアカウントを作成して使い始めましょう。", en: "Create an account to get started." },
+  "home.footerTerms": { ja: "利用規約", en: "Terms of service" },
+  "home.footerPrivacy": { ja: "プライバシーポリシー", en: "Privacy policy" },
+  "home.footerLicenses": { ja: "オープンソースライセンス", en: "Open-source licenses" },
+  "home.footerDocs": { ja: "使い方", en: "Guide" },
+
+  "home.sections.board.title": { ja: "ボード", en: "Board" },
+  "home.sections.board.body": {
+    ja: "タスクとファイルを 予定 / 進行中 / 完了 の 3 列で整理します。カードはドラッグ&ドロップで移動でき、変更は全員の画面に1秒以内に反映されます。",
+    en: "Organize tasks and files into To do / In progress / Done. Drag and drop cards to move them, and changes reach everyone within a second.",
+  },
+  "home.sections.calendar.title": { ja: "カレンダー / タイムライン", en: "Calendar / Timeline" },
+  "home.sections.calendar.body": {
+    ja: "グループのイベントと期限タスクを月グリッドとタイムラインで確認できます。出欠の回答状況もその場で分かります。",
+    en: "See group events and due tasks in a month grid and timeline. Attendance responses are visible right there.",
+  },
+  "home.sections.recurrence.title": { ja: "繰り返しタスク", en: "Recurring tasks" },
+  "home.sections.recurrence.body": {
+    ja: "毎日・毎週・毎月の繰り返しを設定すると、完了時に次のタスクが自動で作られます。担当・ラベル・チェックリストも引き継ぎます。",
+    en: "Set daily, weekly, or monthly recurrence and the next task is created automatically when you complete one. Assignees, labels, and checklists carry over.",
+  },
+  "home.sections.collab.title": {
+    ja: "コメント・チェックリスト・横断検索",
+    en: "Comments, checklists, and search",
+  },
+  "home.sections.collab.body": {
+    ja: "タスクや決定事項にコメントとリアクション、手順のチェックリストを付けられます。⌘K でグループをまたいで検索できます。",
+    en: "Add comments, reactions, and step checklists to tasks and decisions. Search across groups with ⌘K.",
+  },
+  "home.sections.templates.title": {
+    ja: "テンプレート・自動化・保存ビュー",
+    en: "Templates, automation, and saved views",
+  },
+  "home.sections.templates.body": {
+    ja: "よく使う入力内容をテンプレート化し、タスク作成や状態変更に合わせて優先度・ラベル・担当を自動設定。絞り込み条件は保存ビューとして残せます。",
+    en: "Turn frequently used input into templates, automatically set priority, labels, and assignees on task creation or status changes, and save filter conditions as saved views.",
+  },
+  "home.sections.digest.title": { ja: "メールダイジェスト", en: "Email digest" },
+  "home.sections.digest.body": {
+    ja: "期限が近いタスク、7日以内のイベント、新しい決定事項を毎朝まとめてメールで受け取れます。テスト送信もできます。",
+    en: "Get due-soon tasks, events within 7 days, and new decisions in a single morning email. You can also send a test.",
+  },
+  "home.sections.decisions.title": { ja: "決定事項", en: "Decisions" },
+  "home.sections.decisions.body": {
+    ja: "決めたことを時系列で残し、ピン留めして全員で共有します。",
+    en: "Record what was decided in chronological order, pin it, and share it with everyone.",
+  },
+  "home.sections.attendance.title": { ja: "出欠", en: "Attendance" },
+  "home.sections.attendance.body": {
+    ja: "イベントを作ると、メンバーが yes / no / maybe で回答します。集計は自動です。",
+    en: "Create an event and members answer yes / no / maybe. Tallying is automatic.",
+  },
+  "home.sections.logs.title": { ja: "議事録", en: "Meeting notes" },
+  "home.sections.logs.body": {
+    ja: "Notion で作った議事録のリンクを登録して、概要と一緒に共有します。ワンクリックで Notion に飛べます。",
+    en: "Register links to meeting notes made in Notion and share them with a summary. Jump to Notion in one click.",
+  },
+  "home.sections.files.title": { ja: "ファイル", en: "Files" },
+  "home.sections.files.body": {
+    ja: "共有ファイルをアップロードし、ラベルを付けて整理します。ラベル付けは AI の候補から人間が確定できます。",
+    en: "Upload shared files and organize them with labels. Humans confirm AI label suggestions.",
+  },
+  "home.sections.gwm.title": { ja: "go-with-me 検索", en: "go-with-me search" },
+  "home.sections.gwm.body": {
+    ja: "グループのファイル本文を横断で検索し、関連する抜粋を markdown でコピーできます。",
+    en: "Search across file contents in a group and copy relevant excerpts as markdown.",
+  },
+  "home.sections.history.title": { ja: "履歴とロールバック", en: "History and rollback" },
+  "home.sections.history.body": {
+    ja: "すべての操作は履歴に残ります。オーナーは誤った操作を、1操作ずつ戻せます。",
+    en: "Every action is recorded in history. Owners can undo mistakes one operation at a time.",
+  },
+  "home.sections.notifications.title": { ja: "通知", en: "Notifications" },
+  "home.sections.notifications.body": {
+    ja: "タスクの期限や担当の変更は、アプリ内通知で受け取れます。ブラウザ通知 (Web Push) にも対応しています。",
+    en: "Get task due dates and assignee changes as in-app notifications. Browser notifications (Web Push) are also supported.",
+  },
+
+  "demo.clickAdvance": {
+    ja: "デモ: カードをクリックすると状態が進みます",
+    en: "Demo: click a card to advance its status",
+  },
+  "demo.clickNext": { ja: "クリックで次の状態へ", en: "Click to advance" },
+  "demo.pinned": { ja: "ピン留め中", en: "Pinned" },
+  "demo.pin": { ja: "ピン留め", en: "Pin" },
+  "demo.attendanceYes": { ja: "出席 {count}人", en: "Going {count}" },
+  "demo.attendanceNo": { ja: "欠席 {count}人", en: "Not going {count}" },
+  "demo.attendanceMaybe": { ja: "未定 {count}人", en: "Maybe {count}" },
+  "demo.yourAnswer": { ja: "あなたの回答:", en: "Your answer:" },
+  "demo.yes": { ja: "出席", en: "Going" },
+  "demo.no": { ja: "欠席", en: "Not going" },
+  "demo.maybe": { ja: "未定", en: "Maybe" },
+  "demo.openNotion": { ja: "Notion で開く", en: "Open in Notion" },
+  "demo.all": { ja: "すべて", en: "All" },
+  "demo.noFiles": { ja: "このラベルのファイルはありません", en: "No files with this label" },
+  "demo.copied": { ja: "コピーしました", en: "Copied" },
+  "demo.copyMarkdown": { ja: "マークダウンをコピー", en: "Copy markdown" },
+  "demo.createTask": { ja: "タスクを作成する (例)", en: "Create a task (example)" },
+  "demo.undo": { ja: "1つ戻す", en: "Undo one" },
+  "demo.rollbackNote": {
+    ja: "ロールバックも新しい操作として履歴に残ります (実物と同じ挙動)",
+    en: "Rollbacks are also recorded as new history entries (same as the real app)",
+  },
+  "demo.notifications": { ja: "通知", en: "Notifications" },
+  "demo.triggerChange": { ja: "変更を起こす (例)", en: "Trigger a change (example)" },
+  "demo.markAllRead": { ja: "すべて既読", en: "Mark all read" },
+  "demo.noNotifications": { ja: "通知はありません", en: "No notifications" },
+
+  "task.status.todo": { ja: "📋 予定", en: "📋 To do" },
+  "task.status.doing": { ja: "🚧 進行中", en: "🚧 In progress" },
+  "task.status.done": { ja: "✅ 完了", en: "✅ Done" },
+  "task.priority.high": { ja: "高", en: "High" },
+  "task.priority.medium": { ja: "中", en: "Medium" },
+  "task.priority.low": { ja: "低", en: "Low" },
+
+  "pricing.title": { ja: "無料β", en: "Free beta" },
+  "pricing.intro": {
+    ja: "{product} は現在、無料βとして公開しています。2027年12月までの間、 すべての機能を無料でご利用いただけます。",
+    en: "{product} is currently available as a free beta. All features are free to use until December 2027.",
+  },
+  "pricing.facts.period.label": { ja: "期間", en: "Period" },
+  "pricing.facts.period.value": { ja: "2027年12月まで", en: "Until December 2027" },
+  "pricing.facts.period.body": { ja: "期間中は、すべて無料で利用できます。", en: "Everything is free during this period." },
+  "pricing.facts.slots.label": { ja: "募集枠", en: "Availability" },
+  "pricing.facts.slots.value": { ja: "先着5組織", en: "First 5 organizations" },
+  "pricing.facts.slots.body": {
+    ja: "先着5組織に達し次第、受付を終了します。",
+    en: "Sign-ups close as soon as the first 5 organizations join.",
+  },
+  "pricing.facts.features.label": { ja: "機能", en: "Features" },
+  "pricing.facts.features.value": { ja: "全機能", en: "All features" },
+  "pricing.facts.features.body": {
+    ja: "ボード、決定事項、出欠、議事録、カレンダー、繰り返しタスク、横断検索、メールダイジェスト、Web Push などを利用できます。",
+    en: "Use boards, decisions, attendance, meeting notes, the calendar, recurring tasks, cross-group search, email digest, Web Push, and more.",
+  },
+  "pricing.officialTitle": { ja: "正式版について", en: "About the general release" },
+  "pricing.officialBody": {
+    ja: "正式版は2027年12月以降に提供予定です。β期間中は、上記の期間と枠の範囲で無料のまま運営します。",
+    en: "The general release is planned for December 2027 or later. During the beta, we operate for free within the period and capacity above.",
+  },
+  "pricing.joinTitle": { ja: "無料βに参加する", en: "Join the free beta" },
+  "pricing.joinBody": {
+    ja: "参加のご相談は、メールまたは X の DM でお願いします。",
+    en: "Contact us by email or X DM to join.",
+  },
+  "pricing.contactEmail": { ja: "メールで相談", en: "Email us" },
+  "pricing.contactX": { ja: "X の DM", en: "X DM" },
+
+  "docs.title": { ja: "使い方", en: "Guide" },
+  "docs.intro": {
+    ja: "{product} の最新機能をまとめました。カレンダー、繰り返しタスク、テンプレート、自動化、 保存ビュー、メールダイジェスト、横断検索まで、画面ごとの使い方を説明します。",
+    en: "A guide to {product}'s latest features, with screen-by-screen instructions for the calendar, recurring tasks, templates, automation, saved views, email digest, and cross-group search.",
+  },
+  "docs.toc": { ja: "目次", en: "Contents" },
+
+  "docs.board.title": { ja: "ボードとタスク", en: "Board and tasks" },
+  "docs.board.summary": {
+    ja: "タスクは「予定 / 進行中 / 完了」の3列で管理します。カードはどこを掴んでもドラッグで移動でき、変更はリアルタイムで全員に届きます。",
+    en: "Tasks are managed in three columns: To do / In progress / Done. Drag a card from anywhere to move it, and changes reach everyone in real time.",
+  },
+  "docs.board.p1": {
+    ja: "カードは掴んだ場所を問わず動かせます。カードを外へ引き出すと持ち上がり、列の色が変わります。離すとその列へ移り、Esc で取り消せます。",
+    en: "Cards move no matter where you grab them. Pull a card out and it lifts and the column changes color. Release to move it there, or press Esc to cancel.",
+  },
+  "docs.board.p2": {
+    ja: "カードの中の文字はそのまま選んでコピーできます (カードの中でドラッグすると範囲選択)。選んだだけで詳細が開くことはありません。",
+    en: "You can select and copy text in a card as-is (dragging inside the card selects text). Selecting alone never opens the details.",
+  },
+  "docs.board.p3": {
+    ja: "担当は個人に加えて「全員」「オーナー」「ファシリテーター」「メンバー」のワイルドカードで指定できます。あとから参加した人にも自動で適用されます。",
+    en: "Assignees can be individuals or wildcards: Everyone, Owner, Facilitator, or Member. People who join later are included automatically.",
+  },
+  "docs.board.p4": {
+    ja: "期限は JST の日時で保存します。期限切れは赤、当日は強調表示になります。",
+    en: "Due dates are stored as JST date-times. Overdue items are red, and items due today are highlighted.",
+  },
+  "docs.board.p5": {
+    ja: "優先度 (高 / 中 / 低) とラベルで整理できます。",
+    en: "Organize with priority (High / Medium / Low) and labels.",
+  },
+  "docs.board.p6": {
+    ja: "ボード上部の絞り込みで、検索語・担当・優先度・ラベル・期限切れを組み合わせられます。",
+    en: "Use the filters at the top of the board to combine search terms, assignees, priorities, labels, and overdue status.",
+  },
+  "docs.board.link": { ja: "グループのボード", en: "Group board" },
+
+  "docs.calendar.title": { ja: "カレンダー / タイムライン", en: "Calendar / Timeline" },
+  "docs.calendar.summary": {
+    ja: "グループのイベントと期限タスクを月グリッドとタイムラインで確認できます。月を移動しても予定はそのまま取得されます。",
+    en: "See group events and due tasks in a month grid and timeline. Events stay available as you move between months.",
+  },
+  "docs.calendar.p1": {
+    ja: "月表示では、日付をクリックするとその日の予定が下に表示されます。",
+    en: "In month view, click a date to show that day's events below.",
+  },
+  "docs.calendar.p2": {
+    ja: "タイムライン表示では、期間内の予定を日付順に並べます。",
+    en: "Timeline view lists events in the period by date.",
+  },
+  "docs.calendar.p3": {
+    ja: "イベントは出欠の回答状況 (参加人数・未回答) も表示します。",
+    en: "Events also show attendance responses (number going and not yet answered).",
+  },
+  "docs.calendar.p4": {
+    ja: "タスクをクリックするとボードの詳細が開きます。",
+    en: "Click a task to open its details on the board.",
+  },
+  "docs.calendar.link": { ja: "カレンダーを開く", en: "Open calendar" },
+
+  "docs.recurrence.title": { ja: "繰り返しタスク", en: "Recurring tasks" },
+  "docs.recurrence.summary": {
+    ja: "毎日・毎週・毎月の繰り返しを設定できます。完了にすると、期限を基準に次のタスクが自動で作られます。",
+    en: "Set daily, weekly, or monthly recurrence. When you complete a task, the next one is created automatically based on its due date.",
+  },
+  "docs.recurrence.p1": {
+    ja: "タスクの追加・編集画面で「繰り返し」を選び、必要なら終了日を指定します。",
+    en: "Choose Repeat in the task add/edit screen and optionally set an end date.",
+  },
+  "docs.recurrence.p2": {
+    ja: "次回の期限は元の期限から計算します。月末 (31日など) は翌月の末日に丸めます。",
+    en: "The next due date is calculated from the original due date. Month-end dates (such as the 31st) round to the last day of the next month.",
+  },
+  "docs.recurrence.p3": {
+    ja: "次回タスクには担当・ラベル・チェックリスト (未完了) が引き継がれます。",
+    en: "The next task carries over assignees, labels, and incomplete checklist items.",
+  },
+  "docs.recurrence.p4": {
+    ja: "同じシリーズ・同じ期限のタスクは二重に作られません。",
+    en: "Tasks in the same series with the same due date are not created twice.",
+  },
+  "docs.recurrence.link": { ja: "ボードで試す", en: "Try it on the board" },
+
+  "docs.comments.title": { ja: "コメントとメンション", en: "Comments and mentions" },
+  "docs.comments.summary": {
+    ja: "タスク・決定事項・議事録・ファイルにコメントできます。@表示名 でメンションすると相手に通知が届きます。",
+    en: "Comment on tasks, decisions, meeting notes, and files. Mention someone with @display name to notify them.",
+  },
+  "docs.comments.p1": { ja: "コメントにはリアクションを付けられます。", en: "You can add reactions to comments." },
+  "docs.comments.p2": {
+    ja: "自分のコメントは編集・削除できます。他人のコメント削除は管理者権限が必要です。",
+    en: "You can edit and delete your own comments. Deleting someone else's comment requires admin permission.",
+  },
+  "docs.comments.p3": {
+    ja: "メンションはサーバー側でグループメンバーに解決されます。",
+    en: "Mentions are resolved to group members on the server.",
+  },
+
+  "docs.checklist.title": { ja: "チェックリスト", en: "Checklists" },
+  "docs.checklist.summary": {
+    ja: "タスクの詳細で手順を分解できます。ボードのカードには進捗 (完了数 / 全体) が表示されます。",
+    en: "Break steps down in the task details. Board cards show progress (completed / total).",
+  },
+  "docs.checklist.p1": { ja: "項目は追加・完了・削除できます。", en: "Add, complete, and delete items." },
+  "docs.checklist.p2": {
+    ja: "繰り返しタスクの次回分には、チェックリストが未完了状態でコピーされます。",
+    en: "For recurring tasks, the checklist is copied to the next task in an incomplete state.",
+  },
+
+  "docs.dependencies.title": { ja: "依存関係", en: "Dependencies" },
+  "docs.dependencies.summary": {
+    ja: "タスク詳細の「依存」で、待っているタスク (ブロック元) を追加できます。ボードのカードには未完了の依存件数が「待ち N」で出ます。",
+    en: "In the task details, add the tasks you are waiting on (blockers) under Dependencies. Board cards show the number of incomplete blockers as \"Waiting N\".",
+  },
+  "docs.dependencies.p1": {
+    ja: "依存は表示と警告のみで、未完了の依存があってもステータスは移動できます。",
+    en: "Dependencies are informational and produce warnings; you can still move the status even with incomplete blockers.",
+  },
+  "docs.dependencies.p2": {
+    ja: "自分自身への依存と、依存関係が循環する追加は拒否されます。",
+    en: "Depending on yourself and adding dependencies that create a cycle are rejected.",
+  },
+  "docs.dependencies.p3": {
+    ja: "依存先のタスク名をクリックすると、そのタスクの詳細が開きます。",
+    en: "Click a blocking task's name to open its details.",
+  },
+
+  "docs.search.title": { ja: "横断検索 (⌘K / Ctrl+K)", en: "Cross-group search (⌘K / Ctrl+K)" },
+  "docs.search.summary": {
+    ja: "閲覧できるグループを対象に、タスク・決定事項・議事録・ファイル・イベントを横断検索できます。",
+    en: "Search tasks, decisions, meeting notes, files, and events across the groups you can view.",
+  },
+  "docs.search.p1": {
+    ja: "⌘K (Windows は Ctrl+K) で検索パレットを開きます。",
+    en: "Open the search palette with ⌘K (Ctrl+K on Windows).",
+  },
+  "docs.search.p2": { ja: "検索結果から各画面へ直接移動できます。", en: "Jump directly to each screen from the results." },
+  "docs.search.p3": {
+    ja: "権限のないグループの内容は結果に出ません。",
+    en: "Content from groups you cannot access does not appear in results.",
+  },
+
+  "docs.templates.title": { ja: "テンプレート", en: "Templates" },
+  "docs.templates.summary": {
+    ja: "タスク・決定事項・議事録の入力内容をグループのテンプレートとして保存し、次の入力で再利用できます。",
+    en: "Save input for tasks, decisions, and meeting notes as group templates and reuse them the next time.",
+  },
+  "docs.templates.p1": {
+    ja: "追加フォーム上部の「テンプレート」から選ぶと内容が流し込まれます。",
+    en: "Choose from Templates above the add form to fill in the content.",
+  },
+  "docs.templates.p2": {
+    ja: "「現在の内容を保存」で今の入力をテンプレート化できます。",
+    en: "Save current content turns the current input into a template.",
+  },
+  "docs.templates.p3": {
+    ja: "タスクのテンプレートは期限の時刻だけを保持し、日付は適用した日にします。",
+    en: "Task templates keep only the due time; the date is set to the day you apply the template.",
+  },
+  "docs.templates.p4": { ja: "設定タブで一覧・削除ができます。", en: "List and delete them in the Settings tab." },
+  "docs.templates.link": { ja: "グループ設定", en: "Group settings" },
+
+  "docs.automation.title": { ja: "自動化ルール", en: "Automation rules" },
+  "docs.automation.summary": {
+    ja: "タスクの作成や状態変更をきっかけに、優先度・ラベル・担当を自動で設定します。グループの管理者が設定します。",
+    en: "Automatically set priority, labels, and assignees when a task is created or changes status. Configured by group admins.",
+  },
+  "docs.automation.p1": {
+    ja: "きっかけ: タスク作成時 / 指定した状態に変わったとき。",
+    en: "Trigger: when a task is created / when it changes to a specified status.",
+  },
+  "docs.automation.p2": {
+    ja: "条件: ラベル・担当・優先度。複数指定はすべて満たすときだけ動きます (未指定は常に一致)。",
+    en: "Conditions: label, assignee, priority. Multiple conditions must all match (unspecified conditions always match).",
+  },
+  "docs.automation.p3": {
+    ja: "アクション: 優先度の変更、ラベルの追加、担当の追加。",
+    en: "Actions: change priority, add a label, add an assignee.",
+  },
+  "docs.automation.p4": {
+    ja: "ルールは上から順に評価し、同じ項目を複数のルールが設定したら下のルールが優先されます。",
+    en: "Rules are evaluated from top to bottom; if several rules set the same field, the lower rule wins.",
+  },
+  "docs.automation.p5": {
+    ja: "状態そのものは自動化から変更しません (無限ループ防止)。",
+    en: "Automation does not change the status itself (to prevent loops).",
+  },
+  "docs.automation.p6": {
+    ja: "設定タブの「自動化」で有効・無効の切り替えと並べ替えができます。",
+    en: "Enable, disable, and reorder rules under Automation in the Settings tab.",
+  },
+  "docs.automation.link": { ja: "グループ設定", en: "Group settings" },
+
+  "docs.views.title": { ja: "保存ビュー", en: "Saved views" },
+  "docs.views.summary": {
+    ja: "ボードの絞り込み条件に名前を付けて保存できます。個人用とグループ共有を選べます。",
+    en: "Name and save board filter conditions. Choose personal or shared with the group.",
+  },
+  "docs.views.p1": {
+    ja: "絞り込みを設定すると「ビュー保存」が使えます。",
+    en: "Set filters to enable Save view.",
+  },
+  "docs.views.p2": {
+    ja: "「グループに共有」をオンにすると、同じグループのメンバー全員のボードに表示されます。",
+    en: "Turn on Share with group to show the view on every member's board in the same group.",
+  },
+  "docs.views.p3": {
+    ja: "保存したビューはチップで一覧表示され、クリックで条件を復元します。共有ビューはアイコン付きです。",
+    en: "Saved views appear as chips; click one to restore its filters. Shared views have an icon.",
+  },
+  "docs.views.p4": {
+    ja: "チップの × で削除できます。共有ビューを削除できるのは作成者とグループ管理者だけです。",
+    en: "Delete a view with the × on its chip. Only the creator and group admins can delete shared views.",
+  },
+
+  "docs.digest.title": { ja: "メールダイジェスト", en: "Email digest" },
+  "docs.digest.summary": {
+    ja: "期限が近いタスク、7日以内のイベント (出欠未回答)、新しい決定事項をまとめてメールで受け取れます。",
+    en: "Receive due-soon tasks, events within 7 days (not yet answered), and new decisions together by email.",
+  },
+  "docs.digest.p1": {
+    ja: "マイ設定の「メールダイジェスト」で毎日 / 毎週 / オフと配信時刻・曜日を選びます。",
+    en: "In Personal settings → Email digest, choose daily / weekly / off plus the delivery time and weekday.",
+  },
+  "docs.digest.p2": {
+    ja: "「テスト送信」で今すぐ自分宛に確認メールを送れます。",
+    en: "Send test sends a confirmation email to yourself right away.",
+  },
+  "docs.digest.p3": {
+    ja: "RESEND_API_KEY が未設定の環境では、開発サーバーのログに内容が出ます。",
+    en: "When RESEND_API_KEY is not set, the content appears in the dev server log.",
+  },
+  "docs.digest.link": { ja: "マイ設定", en: "Personal settings" },
+
+  "docs.decisions-logs.title": { ja: "決定事項と議事録", en: "Decisions and meeting notes" },
+  "docs.decisions-logs.summary": {
+    ja: "決定事項はピン留めして時系列で共有します。議事録は Notion のリンクと概要を登録して、あとから探せるようにします。",
+    en: "Pin decisions and share them in chronological order. Register Notion links and summaries for meeting notes so you can find them later.",
+  },
+  "docs.decisions-logs.p1": { ja: "決定事項にはラベルを付けられます。", en: "Decisions can have labels." },
+  "docs.decisions-logs.p2": { ja: "議事録はイベントと紐付けられます。", en: "Meeting notes can be linked to events." },
+  "docs.decisions-logs.p3": {
+    ja: "どちらもコメントとリアクションに対応します。",
+    en: "Both support comments and reactions.",
+  },
+
+  "docs.events.title": { ja: "出欠とカレンダー連携", en: "Attendance and calendar sync" },
+  "docs.events.summary": {
+    ja: "イベントを作成して出欠 (yes / no / maybe) を集計します。Google カレンダーとの同期にも対応しています。",
+    en: "Create events and tally attendance (yes / no / maybe). Google Calendar sync is also supported.",
+  },
+  "docs.events.p1": {
+    ja: "回答状況はイベント一覧とカレンダーに表示されます。",
+    en: "Responses appear in the event list and calendar.",
+  },
+  "docs.events.p2": {
+    ja: "Google カレンダーを連携すると予定を同期できます。",
+    en: "Connect Google Calendar to sync events.",
+  },
+
+  "docs.files.title": { ja: "ファイルと go-with-me", en: "Files and go-with-me" },
+  "docs.files.summary": {
+    ja: "ファイルをアップロードしてラベルで整理します。go-with-me はグループのファイル本文を横断検索します。",
+    en: "Upload files and organize them with labels. go-with-me searches across file contents in a group.",
+  },
+  "docs.files.p1": {
+    ja: "アップロード上限はファイル 25MB、LINE 履歴 5MB、議事録 1MB です。",
+    en: "Upload limits are 25 MB for files, 5 MB for LINE history, and 1 MB for meeting notes.",
+  },
+  "docs.files.p2": {
+    ja: "ラベルは AI の候補から選べます (AI をオフにすると手動のみ)。",
+    en: "Choose labels from AI suggestions (manual only when AI is off).",
+  },
+  "docs.files.p3": {
+    ja: "go-with-me は関連する抜粋を markdown でコピーできます。",
+    en: "go-with-me lets you copy relevant excerpts as markdown.",
+  },
+
+  "docs.permissions.title": { ja: "権限とグループ", en: "Permissions and groups" },
+  "docs.permissions.summary": {
+    ja: "権限は組織の役職 (Admin / カスタム) とグループ単位の設定で決まります。オーナーは別枠です。",
+    en: "Permissions are determined by organization roles (Admin / custom) and per-group settings. Owners are separate.",
+  },
+  "docs.permissions.p1": {
+    ja: "初回ログイン後に組織を作成するか、招待コードで参加します。コード参加は Admin の承認後に使えます。",
+    en: "After your first login, create an organization or join with an invite code. Code joins become usable after Admin approval.",
+  },
+  "docs.permissions.p2": {
+    ja: "組織を複数持てます。ヘッダーの組織名から切り替えると、タスク・メンバー・権限がその組織のものになります (参加は追加で、今の組織は消えません)。",
+    en: "You can belong to multiple organizations. Switch from the organization name in the header to use that organization's tasks, members, and permissions (you are added, not removed from your current organization).",
+  },
+  "docs.permissions.p3": {
+    ja: "Admin はメンバーの承認・停止、役職の作成、招待コードの再発行ができます。",
+    en: "Admins can approve and suspend members, create roles, and reissue invite codes.",
+  },
+  "docs.permissions.p4": {
+    ja: "グループごとに操作の段階 (閲覧のみ / 編集可 / 管理可) を調整できます (設定タブ)。",
+    en: "Adjust each group's access level (View only / Can edit / Can manage) in the Settings tab.",
+  },
+  "docs.permissions.p5": {
+    ja: "API は組織に参加済み (メール確認済み + active) のアカウントだけが使えます。",
+    en: "The API is available only to accounts that have joined an organization (email verified + active).",
+  },
+  "docs.permissions.link": { ja: "組織設定", en: "Organization settings" },
+
+  "docs.history.title": { ja: "履歴とロールバック", en: "History and rollback" },
+  "docs.history.summary": {
+    ja: "すべての変更は監査ログに残ります。オーナーは履歴から誤った操作を1件ずつ戻せます。",
+    en: "Every change is recorded in the audit log. Owners can undo mistaken operations one at a time from history.",
+  },
+  "docs.history.p1": {
+    ja: "作成・更新・削除・ロールバックが記録されます。",
+    en: "Creates, updates, deletes, and rollbacks are recorded.",
+  },
+  "docs.history.p2": {
+    ja: "コメント・チェックリスト・テンプレート・自動化・保存ビューも記録対象です。",
+    en: "Comments, checklists, templates, automation, and saved views are also recorded.",
+  },
+
+  "docs.notifications.title": { ja: "通知と Web Push", en: "Notifications and Web Push" },
+  "docs.notifications.summary": {
+    ja: "担当・期限・メンション・繰り返しの次回作成などをアプリ内通知で受け取ります。ブラウザ通知も利用できます。",
+    en: "Receive in-app notifications for assignments, due dates, mentions, and next recurring tasks. Browser notifications are also available.",
+  },
+  "docs.notifications.p1": {
+    ja: "ヘッダーのベルから通知一覧を開きます。",
+    en: "Open the notification list from the bell in the header.",
+  },
+  "docs.notifications.p2": {
+    ja: "VAPID 鍵が設定された環境では Web Push が有効になります。",
+    en: "Web Push is enabled in environments with VAPID keys configured.",
+  },
+  "docs.notifications.p3": {
+    ja: "期限に関する通知は通知一覧を開いたときに生成されます。",
+    en: "Due-date notifications are generated when you open the notification list.",
+  },
+
+  "docs.integrations.title": { ja: "外部連携", en: "Integrations" },
+  "docs.integrations.summary": {
+    ja: "Google ログイン / カレンダー、Tally アンケート、外部 LLM 操作 API (MCP) に対応しています。",
+    en: "Supports Google sign-in / Calendar, Tally surveys, and the external LLM operations API (MCP).",
+  },
+  "docs.integrations.p1": {
+    ja: "Google 連携は GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET の両方が設定されたときだけ有効です。",
+    en: "Google integration is enabled only when both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set.",
+  },
+  "docs.integrations.p2": {
+    ja: "Tally 連携と外部 LLM 操作 API は環境変数で有効化します。",
+    en: "Tally and the external LLM operations API are enabled with environment variables.",
+  },
+  "docs.integrations.p3": {
+    ja: "外部 LLM 操作 API は /api/me/api-tokens で発行したトークンを使います。",
+    en: "The external LLM operations API uses tokens issued at /api/me/api-tokens.",
+  },
+
+  "legal.established": { ja: "{date} 制定", en: "Established {date}" },
+  "legal.terms.title": { ja: "利用規約", en: "Terms of service" },
+  "legal.terms.s0h": { ja: "第1条 (適用)", en: "Article 1 (Scope)" },
+  "legal.terms.s0b": {
+    ja: "本規約は、{product} (以下「本サービス」といいます) の利用に関する条件を定めるものです。利用者は、本サービスを利用することで、本規約の全ての条項に同意したものとみなされます。",
+    en: "These terms set out the conditions for using {product} (the \"Service\"). By using the Service, you are deemed to agree to all provisions of these terms.",
+  },
+  "legal.terms.s1h": { ja: "第2条 (利用登録)", en: "Article 2 (Registration)" },
+  "legal.terms.s1b": {
+    ja: "本サービスの利用には、アカウント登録およびオーナーによる承認が必要です。登録は Google アカウントまたはメールアドレス (ワンタイムコード認証) で行います。虚偽の情報を提供した場合、登録を取り消すことがあります。",
+    en: "Use of the Service requires account registration and owner approval. You can register with a Google account or an email address (one-time code verification). We may cancel registrations that provide false information.",
+  },
+  "legal.terms.s2h": { ja: "第3条 (アカウントの管理)", en: "Article 3 (Account management)" },
+  "legal.terms.s2b": {
+    ja: "利用者は、自己のアカウントの使用について責任を負います。第三者へのアカウントの貸与・譲渡・共用は禁止します。不正利用を発見した場合は、直ちに管理者へ連絡してください。",
+    en: "You are responsible for use of your own account. Lending, transferring, or sharing an account with a third party is prohibited. If you discover unauthorized use, contact the administrator immediately.",
+  },
+  "legal.terms.s3h": { ja: "第4条 (禁止事項)", en: "Article 4 (Prohibited conduct)" },
+  "legal.terms.s3b": {
+    ja: "本サービスの利用にあたり、以下の行為を禁止します。\n・他の利用者または第三者の権利を侵害する行為\n・法令または公序良俗に反する行為\n・本サービスの運営を妨害する行為\n・本サービスのデータを、所属するグループの用途以外の目的で利用・外部へ公開する行為\n・その他、管理者が不適切と判断する行為",
+    en: "The following conduct is prohibited when using the Service.\n・Infringing the rights of other users or third parties\n・Violating laws or public order and morals\n・Interfering with the operation of the Service\n・Using or disclosing Service data outside the purpose of your group\n・Other conduct the administrator deems inappropriate",
+  },
+  "legal.terms.s4h": { ja: "第5条 (コンテンツの扱い)", en: "Article 5 (Content handling)" },
+  "legal.terms.s4b": {
+    ja: "利用者が本サービスに登録したタスク、決定事項、ファイル、議事録等のデータについて、グループ内での共有を目的として保存・表示します。データの著作権等の権利は、元の権利者に帰属します。",
+    en: "Data you register in the Service, such as tasks, decisions, files, and meeting notes, is stored and displayed for the purpose of sharing within your group. Copyrights and other rights in the data remain with the original rights holders.",
+  },
+  "legal.terms.s5h": { ja: "第6条 (サービスの提供・変更・終了)", en: "Article 6 (Provision, changes, and termination)" },
+  "legal.terms.s5b": {
+    ja: "本サービスは予告なく内容を変更、または提供を中断・終了することがあります。これにより生じた損害について、故意または重大な過失がある場合を除き、責任を負いません。",
+    en: "The Service may change, suspend, or terminate its content or provision without notice. We are not liable for damages arising from this, except in cases of intent or gross negligence.",
+  },
+  "legal.terms.s6h": { ja: "第7条 (免責事項)", en: "Article 7 (Disclaimer)" },
+  "legal.terms.s6b": {
+    ja: "本サービスは現状有姿で提供され、データの完全性・正確性・特定目的への適合性を保証しません。データの重要なものは、利用者自身でバックアップを取ることを推奨します。",
+    en: "The Service is provided as-is, and we do not guarantee the completeness, accuracy, or fitness for a particular purpose of data. We recommend that you back up important data yourself.",
+  },
+  "legal.terms.s7h": { ja: "第8条 (規約の変更)", en: "Article 8 (Changes to these terms)" },
+  "legal.terms.s7b": {
+    ja: "管理者は、必要に応じて本規約を変更できます。変更後は、本サービス内で告知します。",
+    en: "The administrator may change these terms as needed. Changes will be announced within the Service.",
+  },
+
+  "legal.privacy.title": { ja: "プライバシーポリシー", en: "Privacy policy" },
+  "legal.privacy.s0h": { ja: "1. 収集する情報", en: "1. Information we collect" },
+  "legal.privacy.s0b": {
+    ja: "本サービスは、アカウント管理とサービス提供のために、以下の情報を収集します。\n・メールアドレス、アカウント表示名 (メールアドレスのローカル部から自動設定)\n・認証関連情報 (セッション、認証プロバイダのアカウント ID)\n・利用者が登録するデータ (タスク、決定事項、イベント・出欠、ファイル、議事録、通知設定など)\n・サービス運用のための技術的情報 (アクセスログ、エラーログ)",
+    en: "The Service collects the following information for account management and service provision.\n・Email address and account display name (set automatically from the local part of the email address)\n・Authentication information (sessions, authentication provider account IDs)\n・Data you register (tasks, decisions, events and attendance, files, meeting notes, notification settings, and more)\n・Technical information for operation (access logs, error logs)",
+  },
+  "legal.privacy.s1h": { ja: "2. 利用目的", en: "2. Purpose of use" },
+  "legal.privacy.s1b": {
+    ja: "収集した情報は、以下の目的に限定して利用します。\n・ユーザー認証とアカウント管理 (承認、権限管理)\n・グループ内でのデータ共有・リアルタイム同期・通知の提供\n・問い合わせ等への対応\n・サービスの品質向上と不正利用の防止",
+    en: "Collected information is used only for the following purposes.\n・User authentication and account management (approval, permission management)\n・Data sharing within groups, real-time sync, and notifications\n・Responding to inquiries\n・Improving service quality and preventing unauthorized use",
+  },
+  "legal.privacy.s2h": { ja: "3. 保存と提供先", en: "3. Storage and recipients" },
+  "legal.privacy.s2b": {
+    ja: "データは本サービスの基盤 (Cloudflare) 上に保存されます。利用者の同意なく、第三者に個人情報を提供することはありません。法令に基づく正当な要求を受けた場合を除きます。",
+    en: "Data is stored on the Service's infrastructure (Cloudflare). We do not provide personal information to third parties without your consent, except in response to a lawful request under applicable law.",
+  },
+  "legal.privacy.s3h": { ja: "4. 外部サービス", en: "4. External services" },
+  "legal.privacy.s3b": {
+    ja: "本サービスは、以下の目的で外部サービスを利用する場合があります。\n・メール送信 (ワンタイムコード、通知メール): メールアドレス (Resend)\n・Google による認証: 認証に必要な最小限の情報\nこれらの各サービスの定めるプライバシーポリシーが適用されます。",
+    en: "The Service may use external services for the following purposes.\n・Email delivery (one-time codes, notification emails): email address (Resend)\n・Google authentication: the minimum information required for authentication\nThe privacy policies of each of these services apply.",
+  },
+  "legal.privacy.s4h": { ja: "5. Cookie と類似技術", en: "5. Cookies and similar technologies" },
+  "legal.privacy.s4b": {
+    ja: "本サービスは、ログイン状態の保持のため、セッション Cookie を使用します。広告やトラッキングを目的とした Cookie は使用しません。",
+    en: "The Service uses session cookies to keep you logged in. We do not use cookies for advertising or tracking.",
+  },
+  "legal.privacy.s5h": { ja: "6. 保存期間と削除", en: "6. Retention and deletion" },
+  "legal.privacy.s5b": {
+    ja: "アカウント情報と関連データは、サービスの利用期間中保存します。退会またはデータ削除の希望がある場合は、管理者に連絡してください。合理的な期間内に削除します。",
+    en: "Account information and related data are retained while you use the Service. If you wish to close your account or delete data, contact the administrator. We will delete it within a reasonable period.",
+  },
+  "legal.privacy.s6h": { ja: "7. セキュリティ", en: "7. Security" },
+  "legal.privacy.s6b": {
+    ja: "通信は HTTPS で暗号化され、アクセスは権限によって制御されます。とはいえ、インターネット上でのデータ送受信における完全な安全性を保証するものではありません。",
+    en: "Communications are encrypted with HTTPS, and access is controlled by permissions. However, we do not guarantee complete security for data sent and received over the internet.",
+  },
+  "legal.privacy.s7h": { ja: "8. 変更とお問い合わせ", en: "8. Changes and contact" },
+  "legal.privacy.s7b": {
+    ja: "本ポリシーは必要に応じて変更し、本ページで告知します。ご質問や削除のご依頼は、管理者のメールアドレス宛にお願いします。",
+    en: "We may change this policy as needed and will announce changes on this page. For questions or deletion requests, contact the administrator's email address.",
+  },
+
+  "legal.licenses.title": { ja: "オープンソースライセンス", en: "Open-source licenses" },
+  "legal.licenses.s0h": { ja: "css-animations", en: "css-animations" },
+  "legal.licenses.s0b": {
+    ja: "本サービスの UI モーション (スクワッシュ & オーバーシュートによるポップイン、跳ねるドットのローディング表示) は、yui540 による css-animations (https://github.com/yui540/css-animations) を参考に作成しています。\nCopyright (c) 2025 yui540\n上記の著作物は MIT ライセンスで公開されています。MITライセンスの全文は http://opensource.org/licenses/MIT で確認できます。",
+    en: "The Service's UI motion (pop-in with squash and overshoot, bouncing-dot loading indicator) is based on css-animations by yui540 (https://github.com/yui540/css-animations).\nCopyright (c) 2025 yui540\nThe work above is released under the MIT License. The full MIT License text is available at http://opensource.org/licenses/MIT.",
+  },
+
+  "email.otp.loginSubject": { ja: "{product} ログインコード", en: "{product} sign-in code" },
+  "email.otp.changeSubject": {
+    ja: "{product} メールアドレス変更コード",
+    en: "{product} email change code",
+  },
+  "email.otp.loginLead": {
+    ja: "ログイン用の確認コードは以下の通りです。5分以内に入力してください。",
+    en: "Your sign-in verification code is below. Enter it within 5 minutes.",
+  },
+  "email.otp.changeLead": {
+    ja: "メールアドレス変更用の確認コードは以下の通りです。5分以内に入力してください。",
+    en: "Your email change verification code is below. Enter it within 5 minutes.",
+  },
+  "email.otp.disregard": {
+    ja: "心当たりがない場合は、このメールを破棄してください。",
+    en: "If you did not request this, please discard this email.",
+  },
+
+  "digest.subject": { ja: "[{product}] 今週のサマリー ({date})", en: "[{product}] Weekly summary ({date})" },
+  "digest.tasks": { ja: "期限が近いタスク", en: "Tasks due soon" },
+  "digest.events": { ja: "今週のイベント", en: "Events this week" },
+  "digest.decisions": { ja: "新しい決定事項", en: "New decisions" },
+  "digest.unanswered": { ja: "出欠未回答", en: "awaiting response" },
+  "digest.noDue": { ja: "期限なし", en: "No due date" },
+  "digest.empty": { ja: "今週の更新はありません。", en: "No updates this week." },
+  "digest.open": { ja: "{product} を開く", en: "Open {product}" },
+  "digest.stop": {
+    ja: "このメールは {product} のマイ設定から配信を停止できます。",
+    en: "You can stop these emails in {product} personal settings.",
+  },
+} as const satisfies Record<string, Localized>;
+
+export type MessageKey = keyof typeof MESSAGES;
+
+export function translate(
+  locale: Locale,
+  key: MessageKey,
+  vars?: Record<string, string | number>,
+): string {
+  const entry: Localized = MESSAGES[key];
+  const template = entry[locale] || entry.ja;
+  if (!vars) return template;
+  return template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+}
+
+/** Accept-Language / navigator.language から既定ロケールを決める。日本語以外は英語。 */
+export function detectLocale(language?: string | null): Locale {
+  const tag = language?.split(",")[0]?.trim().toLowerCase() ?? "";
+  return tag.startsWith("ja") ? "ja" : "en";
+}
+
+/** DB / localStorage の値を検証して Locale にする。未設定は null。 */
+export function parseLocale(value: unknown): Locale | null {
+  return value === "ja" || value === "en" ? value : null;
+}

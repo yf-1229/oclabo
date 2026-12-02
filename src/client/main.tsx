@@ -5,6 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ConfirmProvider } from "./confirm";
+import { LocaleProvider } from "./i18n";
 import { SiteFooter } from "./SiteFooter";
 import { theme } from "./theme";
 
@@ -15,12 +16,14 @@ const tree = (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <ConfirmProvider>
-        <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
-          <Box sx={{ flexGrow: 1 }}>
-            <App />
+        <LocaleProvider>
+          <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
+            <Box sx={{ flexGrow: 1 }}>
+              <App />
+            </Box>
+            <SiteFooter />
           </Box>
-          <SiteFooter />
-        </Box>
+        </LocaleProvider>
       </ConfirmProvider>
     </ThemeProvider>
   </StrictMode>

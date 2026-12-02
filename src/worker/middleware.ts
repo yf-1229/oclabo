@@ -19,6 +19,7 @@ type RawUser = {
   digestFrequency?: "off" | "daily" | "weekly";
   digestHour?: number;
   digestWeekday?: number;
+  locale?: "ja" | "en" | null;
 };
 
 function toSessionOrg(membership: Membership): SessionOrg {
@@ -99,6 +100,7 @@ export async function buildSessionUser(
     digestFrequency: raw.digestFrequency,
     digestHour: raw.digestHour,
     digestWeekday: raw.digestWeekday,
+    locale: raw.locale ?? null,
     orgId: membership?.orgId ?? null,
     roleId: membership?.roleId ?? null,
     roleName: membership?.roleName ?? null,

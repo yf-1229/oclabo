@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { PRODUCT_NAME } from "../shared/brand";
+import { translate, type Locale } from "../shared/i18n";
 import { getDb } from "./db/client";
 import * as schema from "./db/schema";
 import { initialUserFields } from "./registration";
@@ -22,6 +23,7 @@ async function sendOtpEmail(
   to: string,
   code: string,
   type: "sign-in" | "email-verification" | "forget-password" | "change-email" = "sign-in",
+  locale: Locale = "ja",
 ) {
   if (!env.RESEND_API_KEY) {
     console.log(JSON.stringify({ event: "verification_otp_dev", to, code, type }));
@@ -34,17 +36,12 @@ async function sendOtpEmail(
   }
 
   const isChangeEmail = type === "change-email";
-  const body = isChangeEmail
-    ? [
-        "<p>メールアドレス変更用の確認コードは以下の通りです。5分以内に入力してください。</p>",
-        `<p style="font-size: 28px; font-weight: 700; letter-spacing: 0.2em;">${escapeHtml(code)}</p>`,
-        "<p>心当たりがない場合は、このメールを破棄してください。</p>",
-      ]
-    : [
-        "<p>ログイン用の確認コードは以下の通りです。5分以内に入力してください。</p>",
-        `<p style="font-size: 28px; font-weight: 700; letter-spacing: 0.2em;">${escapeHtml(code)}</p>`,
-        "<p>心当たりがない場合は、このメールを破棄してください。</p>",
-      ];
+  const lead = translate(locale, isChangeEmail ? "email.otp.changeLead" : "email.otp.loginLead");
+  const body = [
+    `<p>${lead}</p>`,
+    `<p style="font-size: 28px; font-weight: 700; letter-spacing: 0.2em;">${escapeHtml(code)}</p>`,
+    `<p>${translate(locale, "email.otp.disregard")}</p>`,
+  ];
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -56,7 +53,9 @@ async function sendOtpEmail(
       body: JSON.stringify({
         from: env.EMAIL_FROM ?? `${PRODUCT_NAME} <onboarding@resend.dev>`,
         to,
-        subject: isChangeEmail ? `${PRODUCT_NAME} メールアドレス変更コード` : `${PRODUCT_NAME} ログインコード`,
+        subject: translate(locale, isChangeEmail ? "email.otp.changeSubject" : "email.otp.loginSubject", {
+          product: PRODUCT_NAME,
+        }),
         html: body.join(""),
       }),
     });
@@ -102,7 +101,13 @@ function build(env: Bindings) {
         // 認証してはじめて user.email を書き換える。
         changeEmail: { enabled: true },
         sendVerificationOTP: async ({ email, otp, type }) => {
-          await sendOtpEmail(env, email, otp, type);
+          // 保存済みの言語設定を使う。未登録のメール (初回) は ja。
+          const [row] = await getDb(env.DB)
+            .select({ locale: schema.user.locale })
+            .from(schema.user)
+            .where(eq(schema.user.email, email))
+            .limit(1);
+          await sendOtpEmail(env, email, otp, type, row?.locale === "en" ? "en" : "ja");
         },
       }),
     ],
@@ -148,6 +153,7 @@ function build(env: Bindings) {
         },
         digestHour: { type: "number", required: false, defaultValue: 9, input: false },
         digestWeekday: { type: "number", required: false, defaultValue: 1, input: false },
+        locale: { type: "string", required: false, input: false },
       },
     },
     databaseHooks: {

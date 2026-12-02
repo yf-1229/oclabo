@@ -33,6 +33,8 @@ export const user = sqliteTable("user", {
   digestHour: integer("digest_hour").notNull().default(9),
   digestWeekday: integer("digest_weekday").notNull().default(1),
   digestLastSentAt: integer("digest_last_sent_at", { mode: "timestamp" }),
+  /** UI とメールの言語。未設定 (null) はブラウザ設定 / メールは ja。 */
+  locale: text("locale", { enum: ["ja", "en"] }),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
