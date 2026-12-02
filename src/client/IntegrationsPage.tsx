@@ -16,6 +16,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
+import { PRODUCT_NAME } from "../shared/brand";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { PageHeader } from "./PageHeader";
@@ -55,7 +56,7 @@ const SERVICES: Service[] = [
       "ChatGPT (ブラウザ版) の設定を開き、「プラグイン」または「アプリとコネクタ」→ 詳細設定 (Advanced settings) で「Developer mode」をオンにする",
       "「作成 (Create)」を選んで、新しいカスタムコネクタを追加する",
       "MCP サーバー URL に下の MCP URL を貼り付け、認証方法は「認証なし (No authentication)」を選ぶ",
-      "保存する。チャットのツール (プラグイン) メニューで oclabo を有効にして、「oclabo のタスク一覧を見せて」などと話しかけると操作できる",
+      `保存する。チャットのツール (プラグイン) メニューで ${PRODUCT_NAME} を有効にして、「${PRODUCT_NAME} のタスク一覧を見せて」などと話しかけると操作できる`,
     ],
     note: (origin) =>
       `代替手段 (GPT を自作する場合): GPT エディタの「アクション」で ${origin}/api/ext/openapi.json を Import し、認証方法「API Key」に「Bearer APIトークン」の形式で設定しても接続できます。`,
@@ -73,7 +74,7 @@ const SERVICES: Service[] = [
     steps: [
       "開いた Claude の設定で「コネクタ」→「カスタムコネクタを追加」を開く",
       "MCP サーバー URL に下の MCP URL を貼り付ける (認証なしで接続できる URL)",
-      "追加する。チャットで「oclabo のタスク一覧を見せて」などと話しかけると操作できる",
+      `追加する。チャットで「${PRODUCT_NAME} のタスク一覧を見せて」などと話しかけると操作できる`,
     ],
     values: (secret, origin) => [
       { label: "MCP URL", value: `${origin}/api/ext/mcp?token=${secret}` },

@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { PRODUCT_NAME } from "../shared/brand";
 import type { SessionUser } from "../shared/tasks";
 import {
   attendanceInputSchema,
@@ -239,7 +240,7 @@ export async function handleMcpMessage(
         body: jsonRpcResult(id, {
           protocolVersion: requested,
           capabilities: { tools: {} },
-          serverInfo: { name: "oclabo", version: "1.0.0" },
+          serverInfo: { name: PRODUCT_NAME, version: "1.0.0" },
         }),
       };
     }

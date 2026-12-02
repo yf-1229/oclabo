@@ -1,5 +1,6 @@
 import { Alert, Box, Button, Divider, Paper, Stack, TextField, Typography } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
+import { PRODUCT_NAME } from "../shared/brand";
 import { authClient } from "./auth-client";
 import { navigate } from "./router";
 
@@ -102,7 +103,7 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
       <Box sx={{ width: "100%", maxWidth: 400 }}>
         <Box sx={{ textAlign: "center", mb: 4 }}>
           <Typography variant="h3" sx={{ fontSize: 30, color: "primary.main" }}>
-            oclabo
+            {PRODUCT_NAME}
           </Typography>
         </Box>
 

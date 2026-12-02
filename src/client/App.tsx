@@ -20,6 +20,7 @@ import {
 } from "@mui/material";
 import { useColorScheme } from "@mui/material/styles";
 import { useCallback, useEffect, useState } from "react";
+import { PRODUCT_NAME } from "../shared/brand";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError, clearCache } from "./api";
 import { authClient } from "./auth-client";
@@ -325,7 +326,7 @@ function AppShell({
                 color: "text.primary",
               }}
             >
-              oclabo
+              {PRODUCT_NAME}
             </Typography>
             <Box sx={{ display: "flex", alignItems: "center" }}>
               <Sunameri />

@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { PRODUCT_NAME } from "../../shared/brand";
 import {
   contentHash,
   desiredCalendarItems,
@@ -35,7 +36,7 @@ calendarFeedRoutes.get("/feed.ics", async (c) => {
   if (!userId) return c.json({ error: "not_found" }, 404);
 
   const items = await desiredCalendarItems(db, c.env, userId);
-  const body = renderIcsFeed(items, { calendarName: "oclabo (タスクとイベント)" });
+  const body = renderIcsFeed(items, { calendarName: `${PRODUCT_NAME} (タスクとイベント)` });
   const etag = `"${contentHash([body])}"`;
   if (etagMatches(c.req.header("if-none-match") ?? "", etag)) {
     return c.body(null, 304, { ETag: etag });

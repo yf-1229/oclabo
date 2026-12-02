@@ -1,4 +1,5 @@
 import { Box, Button, Container, Stack, Typography } from "@mui/material";
+import { PRODUCT_NAME } from "../shared/brand";
 import { navigate } from "./router";
 
 /** ログアウト状態で表示する上部ナビ。浮いたピルバー。 */
@@ -41,7 +42,7 @@ export function PublicNav({ current }: { current: "overview" | "preview" | "docs
               color: "text.primary",
             }}
           >
-            oclabo
+            {PRODUCT_NAME}
           </Typography>
           <Box sx={{ flexGrow: 1 }} />
           <Button

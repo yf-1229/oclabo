@@ -1,3 +1,5 @@
+import { PRODUCT_NAME } from "./brand";
+
 export const DIGEST_FREQUENCIES = ["off", "daily", "weekly"] as const;
 export type DigestFrequency = (typeof DIGEST_FREQUENCIES)[number];
 
@@ -103,7 +105,7 @@ export function renderDigest(
   now = new Date(),
 ): { subject: string; text: string; html: string } {
   const dateLabel = `${now.getUTCMonth() + 1}/${now.getUTCDate()}`;
-  const subject = `[oclabo] 今週のサマリー (${dateLabel})`;
+  const subject = `[${PRODUCT_NAME}] 今週のサマリー (${dateLabel})`;
   const lines: string[] = [];
   const html: string[] = [];
 
@@ -154,10 +156,10 @@ export function renderDigest(
     html.push("<p>今週の更新はありません。</p>");
   }
 
-  lines.push("", "oclabo を開く: /home");
+  lines.push("", `${PRODUCT_NAME} を開く: /home`);
   html.push(
-    '<p><a href="/home">oclabo を開く</a></p>',
-    '<p style="color:#737373;font-size:12px">このメールは oclabo のマイ設定から配信を停止できます。</p>',
+    `<p><a href="/home">${PRODUCT_NAME} を開く</a></p>`,
+    `<p style="color:#737373;font-size:12px">このメールは ${PRODUCT_NAME} のマイ設定から配信を停止できます。</p>`,
   );
 
   return {

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../shared/brand";
 import { ATTENDANCE_LABELS, type AttendanceStatus, type ExportType } from "../shared/domain";
 import { PRIORITY_LABELS, TASK_STATUS_LABELS, type Priority, type TaskStatus } from "../shared/tasks";
 import { formatDue } from "../shared/time";
@@ -80,7 +81,7 @@ function minuteSection(bundle: ExportBundle) {
 }
 
 export function buildMarkdown(types: ExportType[], bundle: ExportBundle): string {
-  const sections: string[] = [`# oclabo エクスポート\n\n生成日: ${new Date().toISOString().slice(0, 10)}\n`];
+  const sections: string[] = [`# ${PRODUCT_NAME} エクスポート\n\n生成日: ${new Date().toISOString().slice(0, 10)}\n`];
   if (types.includes("tasks")) sections.push(taskSection(bundle));
   if (types.includes("decisions")) sections.push(decisionSection(bundle));
   if (types.includes("events")) sections.push(eventSection(bundle));

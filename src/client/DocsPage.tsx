@@ -7,6 +7,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { PRODUCT_NAME } from "../shared/brand";
 import { DOCS_SECTIONS } from "../shared/docs";
 import { PublicNav } from "./PublicNav";
 import { navigate } from "./router";
@@ -32,7 +33,7 @@ export function DocsPage({ authenticated }: { authenticated: boolean }) {
           使い方
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 720 }}>
-          oclabo の最新機能をまとめました。カレンダー、繰り返しタスク、テンプレート、自動化、
+          {PRODUCT_NAME} の最新機能をまとめました。カレンダー、繰り返しタスク、テンプレート、自動化、
           保存ビュー、メールダイジェスト、横断検索まで、画面ごとの使い方を説明します。
         </Typography>
 

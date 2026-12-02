@@ -1,5 +1,6 @@
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { Box, Button, Container, Stack, Typography } from "@mui/material";
+import { PRODUCT_NAME } from "../shared/brand";
 import { navigate } from "./router";
 import { PublicNav } from "./PublicNav";
 
@@ -11,7 +12,7 @@ const DOCS = {
     sections: [
       {
         heading: "第1条 (適用)",
-        body: "本規約は、oclabo (以下「本サービス」といいます) の利用に関する条件を定めるものです。利用者は、本サービスを利用することで、本規約の全ての条項に同意したものとみなされます。",
+        body: `本規約は、${PRODUCT_NAME} (以下「本サービス」といいます) の利用に関する条件を定めるものです。利用者は、本サービスを利用することで、本規約の全ての条項に同意したものとみなされます。`,
       },
       {
         heading: "第2条 (利用登録)",

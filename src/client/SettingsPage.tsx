@@ -10,6 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useState } from "react";
+import { PRODUCT_NAME } from "../shared/brand";
 import { EXPORT_LABELS, EXPORT_TYPES, type ExportType } from "../shared/domain";
 import { PageHeader } from "./PageHeader";
 import { GroupPermissionsPanel, OrgRolesPanel } from "./PermissionsSettings";
@@ -46,7 +47,7 @@ export function SettingsPage({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `oclabo-${new Date().toISOString().slice(0, 10)}.md`;
+      anchor.download = `${PRODUCT_NAME}-${new Date().toISOString().slice(0, 10)}.md`;
       anchor.click();
       URL.revokeObjectURL(url);
     } catch {
