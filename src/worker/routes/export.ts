@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
+import { PRODUCT_NAME } from "../../shared/brand";
 import { getDb } from "../db/client";
 import {
   attendance,
@@ -178,7 +179,7 @@ exportRoutes.post("/", async (c) => {
   };
 
   const markdown = buildMarkdown(types, bundle);
-  const filename = `oclabo-${new Date().toISOString().slice(0, 10)}.md`;
+  const filename = `${PRODUCT_NAME}-${new Date().toISOString().slice(0, 10)}.md`;
   return new Response(markdown, {
     headers: {
       "content-type": "text/markdown; charset=utf-8",

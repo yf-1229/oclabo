@@ -70,7 +70,7 @@ describe("ICS の基本 (RFC 5545)", () => {
           updatedAt: new Date("2026-01-02T00:00:00Z"),
         },
       ],
-      { calendarName: "oclabo" },
+      { calendarName: "Oyster" },
     );
 
     expect(body.endsWith("\r\n")).toBe(true);
@@ -79,6 +79,9 @@ describe("ICS の基本 (RFC 5545)", () => {
       expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
     }
     expect(body).toContain("BEGIN:VCALENDAR\r\n");
+    expect(body).toContain("PRODID:-//Oyster//Oyster Calendar Feed//JA");
+    expect(body).toContain("X-WR-CALNAME:Oyster");
+    // 表示名を変えても UID は変えない (Google カレンダー側のイベント重複を防ぐ)
     expect(body).toContain("UID:oclabo-task-t1@oclabo");
     expect(body).toContain("DTSTAMP:20260102T000000Z");
     expect(body).toContain("DTSTART:20260102T010000Z");
@@ -89,6 +92,9 @@ describe("ICS の基本 (RFC 5545)", () => {
     expect(body).toContain("LOCATION:会議室");
     expect(body).not.toContain("VTIMEZONE");
     expect(body).toContain("END:VCALENDAR\r\n");
+
+    // calendarName 省略時の既定も表示名 Oyster
+    expect(renderIcsFeed([])).toContain("X-WR-CALNAME:Oyster\r\n");
   });
 });
 

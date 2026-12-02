@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../shared/brand";
 import type { CalendarItem } from "./calendar";
 
 /**
@@ -74,10 +75,10 @@ export function renderIcsFeed(
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//oclabo//oclabo Calendar Feed//JA",
+    `PRODID:-//${PRODUCT_NAME}//${PRODUCT_NAME} Calendar Feed//JA`,
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    `X-WR-CALNAME:${escapeIcsText(options.calendarName ?? "oclabo")}`,
+    `X-WR-CALNAME:${escapeIcsText(options.calendarName ?? PRODUCT_NAME)}`,
   ];
   for (const item of items) {
     const start =

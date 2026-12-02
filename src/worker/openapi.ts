@@ -3,6 +3,8 @@
  * ChatGPT の GPTs Actions などに取り込んで使う。サーバー URL は実行環境から渡す。
  */
 
+import { PRODUCT_NAME } from "../shared/brand";
+
 export type OpenApiDocument = Record<string, unknown>;
 
 const taskSchema = {
@@ -146,10 +148,10 @@ export function extOpenApiSchema(baseUrl: string): OpenApiDocument {
   return {
     openapi: "3.1.0",
     info: {
-      title: "oclabo 操作 API",
+      title: `${PRODUCT_NAME} 操作 API`,
       version: "1.0.0",
       description:
-        "チーム作業アプリ oclabo を操作する API。まず GET /me で利用できるグループを確認し、" +
+        `チーム作業アプリ ${PRODUCT_NAME} を操作する API。まず GET /me で利用できるグループを確認し、` +
         "GET /groups/{groupId}/members で担当者候補の ID を確認してから操作すること。" +
         "日時はすべて日本時間 (JST) の YYYY-MM-DDTHH:mm 形式。操作はトークン所有者の権限で実行され、アプリの監査履歴にも記録される。",
     },

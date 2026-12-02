@@ -1,5 +1,6 @@
 import { Alert, Box, Button, Paper, Stack, TextField, Typography } from "@mui/material";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { PRODUCT_NAME } from "../shared/brand";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError } from "./api";
 
@@ -70,7 +71,7 @@ export function OnboardingPage({
       <Box sx={{ width: "100%", maxWidth: 620 }}>
         <Box sx={{ textAlign: "center", mb: 4 }}>
           <Typography variant="h3" sx={{ fontSize: 30, color: "primary.main" }}>
-            oclabo
+            {PRODUCT_NAME}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             {user.name} さん、ようこそ

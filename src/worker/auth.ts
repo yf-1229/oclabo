@@ -2,6 +2,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP } from "better-auth/plugins/email-otp";
+import { PRODUCT_NAME } from "../shared/brand";
 import { getDb } from "./db/client";
 import * as schema from "./db/schema";
 import { initialUserFields } from "./registration";
@@ -53,9 +54,9 @@ async function sendOtpEmail(
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        from: env.EMAIL_FROM ?? "oclabo <onboarding@resend.dev>",
+        from: env.EMAIL_FROM ?? `${PRODUCT_NAME} <onboarding@resend.dev>`,
         to,
-        subject: isChangeEmail ? "oclabo メールアドレス変更コード" : "oclabo ログインコード",
+        subject: isChangeEmail ? `${PRODUCT_NAME} メールアドレス変更コード` : `${PRODUCT_NAME} ログインコード`,
         html: body.join(""),
       }),
     });
@@ -79,7 +80,7 @@ function build(env: Bindings) {
   const ownerEmail = env.OWNER_EMAIL?.trim().toLowerCase();
   const guestEmail = (env.GUEST_EMAIL ?? "guest@example.com").trim().toLowerCase();
   return betterAuth({
-    appName: "oclabo",
+    appName: PRODUCT_NAME,
     baseURL: env.BETTER_AUTH_URL,
     basePath: "/api/auth",
     trustedOrigins: [

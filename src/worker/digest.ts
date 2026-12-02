@@ -1,4 +1,5 @@
 import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
+import { PRODUCT_NAME } from "../shared/brand";
 import {
   digestAlreadySent,
   digestSchedule,
@@ -175,7 +176,7 @@ async function deliver(
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        from: env.EMAIL_FROM ?? "oclabo <onboarding@resend.dev>",
+        from: env.EMAIL_FROM ?? `${PRODUCT_NAME} <onboarding@resend.dev>`,
         to,
         subject,
         html: body,

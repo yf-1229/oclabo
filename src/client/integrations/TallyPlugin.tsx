@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import type { TallySnapshot } from "../../shared/domain";
+import { PRODUCT_NAME } from "../../shared/brand";
 import { api } from "../api";
 import { LinkifyText } from "../LinkifyText";
 import { PluginCard, type PluginStatus } from "./PluginCard";
@@ -102,8 +103,8 @@ export function TallyPlugin({ version = 0 }: { version?: number }) {
       status={status}
       summary={
         tally.configured
-          ? "アンケートフォーム Tally の回答を、oclabo のアンケート分析 (自動ラベル・集計) に取り込めます。"
-          : "アンケートフォーム Tally の回答を、oclabo に取り込めるようにします。自分のアカウントの API キーとフォーム ID で連携します。"
+          ? `アンケートフォーム Tally の回答を、${PRODUCT_NAME} のアンケート分析 (自動ラベル・集計) に取り込めます。`
+          : `アンケートフォーム Tally の回答を、${PRODUCT_NAME} に取り込めるようにします。自分のアカウントの API キーとフォーム ID で連携します。`
       }
       caption={
         tally.configured

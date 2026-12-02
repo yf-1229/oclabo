@@ -1,4 +1,5 @@
 import { Box, Button, Container, Divider, Stack, Typography } from "@mui/material";
+import { PRODUCT_NAME } from "../shared/brand";
 import { PublicNav } from "./PublicNav";
 
 /**
@@ -39,7 +40,7 @@ export function PricingPage() {
           無料β
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 640 }}>
-          oclabo は現在、無料βとして公開しています。2027年12月までの間、
+          {PRODUCT_NAME} は現在、無料βとして公開しています。2027年12月までの間、
           すべての機能を無料でご利用いただけます。
         </Typography>
 

@@ -10,6 +10,7 @@ import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import RestoreIcon from "@mui/icons-material/Restore";
 import SearchIcon from "@mui/icons-material/Search";
 import { Box, Button, Card, Chip, Container, InputBase, Stack, Typography } from "@mui/material";
+import { PRODUCT_NAME } from "../shared/brand";
 import { PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from "../shared/tasks";
 import { LabelChips } from "./Labels";
 import { PublicNav } from "./PublicNav";
@@ -50,7 +51,7 @@ export function HomePage({ authenticated }: { authenticated: boolean }) {
 
 /** marquee banner: 黒帯を流れる告知。 */
 function Marquee() {
-  const message = "oclabo — チームの決定事項・タスク・出欠・ファイル・議事録をひとつに — ";
+  const message = `${PRODUCT_NAME} — チームの決定事項・タスク・出欠・ファイル・議事録をひとつに — `;
   return (
     <Box
       aria-hidden
@@ -193,7 +194,7 @@ function Hero({ authenticated }: { authenticated: boolean }) {
         </Typography>
       </Stack>
       <Typography variant="h3" sx={{ mb: 1 }}>
-        oclabo
+        {PRODUCT_NAME}
       </Typography>
       <Typography variant="body1" color="text.secondary">
         チームの決定事項・タスク・出欠・共有ファイル・議事録を1か所で管理します。
