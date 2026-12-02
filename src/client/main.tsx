@@ -31,6 +31,14 @@ const tree = (
 
 const preview = import.meta.env.DEV && new URLSearchParams(window.location.search).has("preview");
 
+// ファネルの訪問段階。初回ロードで 1 回だけ送り、失敗しても UI は止めない。
+if (!preview) {
+  void fetch("/api/funnel/site-visit", {
+    method: "POST",
+    credentials: "same-origin",
+  }).catch(() => undefined);
+}
+
 if (preview) {
   const { installPreviewFixtures, runPreviewAutomation } = await import("./preview");
   installPreviewFixtures();

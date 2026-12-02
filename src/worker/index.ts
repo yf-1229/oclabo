@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
 import { getAuth, signInGuest } from "./auth";
 import { recordAudit } from "./audit";
 import { getDb } from "./db/client";
@@ -33,6 +34,7 @@ import { decisionRoutes } from "./routes/decisions";
 import { eventRoutes } from "./routes/events";
 import { exportRoutes } from "./routes/export";
 import { fileRoutes } from "./routes/files";
+import { funnelRoutes } from "./routes/funnel";
 import { goWithMeRoutes } from "./routes/go-with-me";
 import { groupRoutes } from "./routes/groups";
 import { historyRoutes } from "./routes/history";
@@ -52,6 +54,13 @@ import { templateRoutes } from "./routes/templates";
 import { viewRoutes } from "./routes/views";
 import type { App, Bindings } from "./types";
 import { runDigests } from "./digest";
+import {
+  cleanupExpiredFunnelIdentifiers,
+  FUNNEL_ANON_COOKIE,
+  funnelSubjectFromCookie,
+  recordFunnelEventSafe,
+  scheduleFunnel,
+} from "./funnel";
 import { meDeleteInput, meSettingsInput } from "./validation";
 import { deletedUserEmail, isDeletedUserEmail } from "../shared/domain";
 
@@ -87,6 +96,24 @@ for (const path of [
       return c.json({ error: "forbidden" }, 403);
     }
     return getAuth(c.env).handler(c.req.raw);
+  });
+}
+
+// OTP / Google の認証開始をファネルに記録する。記録はレスポンス後 (waitUntil) で、
+// 認証自体の成否には影響させない。匿名 id は site-visit が置いた短命 cookie だけ。
+for (const path of ["/api/auth/email-otp/send-verification-otp", "/api/auth/sign-in/social"]) {
+  app.post(path, async (c) => {
+    const response = await getAuth(c.env).handler(c.req.raw);
+    if (response.status < 400) {
+      scheduleFunnel(
+        c,
+        recordFunnelEventSafe(getDb(c.env.DB), {
+          eventKey: "signup_requested",
+          subjectId: funnelSubjectFromCookie(getCookie(c, FUNNEL_ANON_COOKIE)),
+        }),
+      );
+    }
+    return response;
   });
 }
 
@@ -244,6 +271,7 @@ app.route("/api/decisions", decisionRoutes);
 app.route("/api/events", eventRoutes);
 app.route("/api/logs", logRoutes);
 app.route("/api/files", fileRoutes);
+app.route("/api/funnel", funnelRoutes);
 app.route("/api/go-with-me", goWithMeRoutes);
 app.route("/api/history", historyRoutes);
 app.route("/api/notifications", notificationRoutes);
@@ -274,5 +302,13 @@ export default {
   /** 毎時起動のメールダイジェスト。各ユーザーの設定した時刻 (JST) に送る。 */
   async scheduled(_event: ScheduledController, env: Bindings, ctx: ExecutionContext) {
     ctx.waitUntil(runDigests(env).then((result) => console.log(JSON.stringify({ event: "digest_run", ...result }))));
+    // ファネルの識別子は 30 日で落とす。イベント行は週次集計のため残す。
+    ctx.waitUntil(
+      cleanupExpiredFunnelIdentifiers(getDb(env.DB))
+        .then(() => console.log(JSON.stringify({ event: "funnel_cleanup" })))
+        .catch((error) =>
+          console.error(JSON.stringify({ event: "funnel_cleanup_failed", message: String(error) })),
+        ),
+    );
   },
 } satisfies ExportedHandler<Bindings>;

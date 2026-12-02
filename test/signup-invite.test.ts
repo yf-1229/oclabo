@@ -60,6 +60,12 @@ describe("signup with an organization invite code", () => {
         .prepare('SELECT "org_id", "role_id", "status" FROM "organization_members" WHERE "user_id" = ?')
         .get(user.id),
     ).toEqual({ org_id: "org1", role_id: "general1", status: "active" });
+    // 招待コードによる即時 active もファネルの承認段階に数える。
+    expect(
+      raw
+        .prepare('SELECT COUNT(*) AS "n" FROM "funnel_events" WHERE "event_key" = ? AND "subject_id" = ?')
+        .get("user_approved", user.id),
+    ).toEqual({ n: 1 });
   });
 
   test("無効・欠落コードは pending のままで参加しない", async () => {
