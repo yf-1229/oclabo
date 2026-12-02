@@ -105,6 +105,14 @@ export function App() {
     }
   }, [state, route.name]);
 
+  // 招待リンク (?invite=) はログイン画面の招待コード欄で受ける。
+  useEffect(() => {
+    const invite = new URLSearchParams(window.location.search).get("invite");
+    if (state.kind === "anon" && route.name === "home" && invite) {
+      navigate(`/login?invite=${encodeURIComponent(invite)}`);
+    }
+  }, [state.kind, route.name]);
+
   // ログイン済みは /home を軸にする (概要・ログイン・グループ一覧・メンバー一覧は /home に集約)。
   useEffect(() => {
     if (

@@ -4,10 +4,31 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { PRODUCT_NAME } from "../shared/brand";
 import { translate, type Locale } from "../shared/i18n";
+import { recordAudit } from "./audit";
 import { getDb } from "./db/client";
 import * as schema from "./db/schema";
-import { initialUserFields } from "./registration";
+import { normalizeInviteCode } from "./orgs";
+import { broadcast } from "./realtime";
+import { initialUserFields, joinInvitedOrg, resolveSignupFields } from "./registration";
 import type { Bindings } from "./types";
+
+const INVITE_COOKIE = "oclabo_invite";
+
+/** サインアップ画面が付ける招待コードの cookie。壊れた値は無いものとして扱う。 */
+function inviteCodeFrom(headers: Headers | undefined): string | null {
+  const raw = headers?.get("cookie");
+  if (!raw) return null;
+  for (const part of raw.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 0 || part.slice(0, separator).trim() !== INVITE_COOKIE) continue;
+    try {
+      return normalizeInviteCode(decodeURIComponent(part.slice(separator + 1))) || null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
 
 function escapeHtml(value: string) {
   return value.replace(
@@ -159,14 +180,65 @@ function build(env: Bindings) {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => ({
-            data: {
-              ...user,
-              // 名前はメールのローカル部 (OTP ログインでは name が空で来る場合がある)
-              name: user.name || user.email.split("@")[0] || user.email,
-              ...initialUserFields(user.email, ownerEmail, guestEmail),
-            },
-          }),
+          before: async (user, context) => {
+            const db = getDb(env.DB);
+            return {
+              data: {
+                ...user,
+                // 名前はメールのローカル部 (OTP ログインでは name が空で来る場合がある)
+                name: user.name || user.email.split("@")[0] || user.email,
+                ...(await resolveSignupFields(
+                  db,
+                  user.email,
+                  inviteCodeFrom(context?.headers),
+                  ownerEmail,
+                  guestEmail,
+                )),
+              },
+            };
+          },
+          after: async (created, context) => {
+            // オーナー・共有ゲストの特例は従来どおり (招待コードで自動参加させない)。
+            if (initialUserFields(created.email, ownerEmail, guestEmail).status === "active") return;
+            const code = inviteCodeFrom(context?.headers);
+            if (!code) return;
+
+            const db = getDb(env.DB);
+            try {
+              const joined = await joinInvitedOrg(db, created.id, code);
+              if (!joined) {
+                // 検証から作成までの間にコードが失効した。承認待ちへ戻す。
+                await db
+                  .update(schema.user)
+                  .set({ status: "pending", updatedAt: new Date() })
+                  .where(eq(schema.user.id, created.id));
+                return;
+              }
+              await recordAudit(
+                db,
+                created.id,
+                "create",
+                "organizationMember",
+                `${joined.org.id}:${created.id}`,
+                null,
+                joined.membership,
+              );
+              await broadcast(env, { entity: "permission", id: joined.org.id, action: "update" });
+            } catch (error) {
+              // 参加行を作れなかったアカウントを active のまま放置しない。
+              console.error(
+                JSON.stringify({
+                  event: "invite_join_failed",
+                  userId: created.id,
+                  message: String(error),
+                }),
+              );
+              await db
+                .update(schema.user)
+                .set({ status: "pending", updatedAt: new Date() })
+                .where(eq(schema.user.id, created.id));
+            }
+          },
         },
       },
       account: {
