@@ -12,6 +12,7 @@ import {
   user,
 } from "../db/schema";
 import { requireAccount, requireOrgAdmin, requireUser } from "../middleware";
+import { recordUserApprovedSafe, scheduleFunnel } from "../funnel";
 import { findOrgByInviteCode, generalRoleId, parseRolePermissions } from "../orgs";
 import { can } from "../permissions";
 import { broadcast } from "../realtime";
@@ -218,6 +219,7 @@ orgRoutes.post("/", requireAccount, async (c) => {
     recordAudit(db, me.id, "create", "organizationMember", `${orgId}:${me.id}`, null, membership),
   ]);
   await broadcast(c.env, { entity: "permission", id: orgId, action: "create" });
+  scheduleFunnel(c, recordUserApprovedSafe(db, me.id, orgId));
 
   return c.json(
     {
@@ -386,6 +388,7 @@ orgRoutes.post("/:id/members/:userId/approve", requireUser, requireOrgAdmin, asy
     updated,
   );
   await broadcast(c.env, { entity: "permission", id: orgId, action: "update" });
+  scheduleFunnel(c, recordUserApprovedSafe(db, userId, orgId));
   return c.json({ ok: true });
 });
 

@@ -1,4 +1,5 @@
 import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
+import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
 import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import SearchIcon from "@mui/icons-material/Search";
@@ -25,6 +26,7 @@ import { parseLocale } from "../shared/i18n";
 import type { SessionUser } from "../shared/tasks";
 import { api, ApiError, clearCache } from "./api";
 import { authClient } from "./auth-client";
+import { AdminPage } from "./AdminPage";
 import { AuthPage } from "./AuthPage";
 import { CommandPalette } from "./CommandPalette";
 import { DocsPage } from "./DocsPage";
@@ -280,6 +282,14 @@ function AppShell({
     case "docs":
       content = <DocsPage authenticated />;
       break;
+    case "admin":
+      content =
+        user.role === "owner" ? (
+          <AdminPage />
+        ) : (
+          <Typography color="text.secondary">このページはオーナー専用です。</Typography>
+        );
+      break;
     case "group":
       content = (
         <GroupView
@@ -445,6 +455,19 @@ function AppShell({
                 </MenuItem>
               ))}
               <Divider sx={{ my: 0.5 }} />
+              {user.role === "owner" && (
+                <MenuItem
+                  onClick={() => {
+                    setAccountMenu(null);
+                    navigate("/admin");
+                  }}
+                >
+                  <ListItemIcon>
+                    <AdminPanelSettingsOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  ファネル管理
+                </MenuItem>
+              )}
               <MenuItem
                 onClick={() => {
                   setAccountMenu(null);

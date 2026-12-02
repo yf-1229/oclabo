@@ -7,6 +7,7 @@ import { translate, type Locale } from "../shared/i18n";
 import { recordAudit } from "./audit";
 import { getDb } from "./db/client";
 import * as schema from "./db/schema";
+import { recordUserApprovedSafe } from "./funnel";
 import { normalizeInviteCode } from "./orgs";
 import { broadcast } from "./realtime";
 import { initialUserFields, joinInvitedOrg, resolveSignupFields } from "./registration";
@@ -223,6 +224,7 @@ function build(env: Bindings) {
                 null,
                 joined.membership,
               );
+              await recordUserApprovedSafe(db, created.id, joined.org.id);
               await broadcast(env, { entity: "permission", id: joined.org.id, action: "update" });
             } catch (error) {
               // 参加行を作れなかったアカウントを active のまま放置しない。

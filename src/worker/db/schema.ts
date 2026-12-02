@@ -9,6 +9,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { COMMENT_TARGET_TYPES } from "../../shared/comments";
+import { FUNNEL_STAGES } from "../../shared/funnel";
 import { PRIORITIES, TASK_STATUSES } from "../../shared/tasks";
 
 export const user = sqliteTable("user", {
@@ -35,6 +36,8 @@ export const user = sqliteTable("user", {
   digestLastSentAt: integer("digest_last_sent_at", { mode: "timestamp" }),
   /** UI とメールの言語。未設定 (null) はブラウザ設定 / メールは ja。 */
   locale: text("locale", { enum: ["ja", "en"] }),
+  /** 初回のタスク / イベント作成日時。first_use を 1 ユーザー 1 回にするための印。 */
+  firstUseAt: integer("first_use_at", { mode: "timestamp" }),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
@@ -701,5 +704,28 @@ export const savedViews = sqliteTable(
       .on(table.groupId, table.name)
       .where(sql`${table.shared} = 1`),
     index("saved_views_group_idx").on(table.groupId),
+  ],
+);
+
+/**
+ * サインアップファネル (issue #29)。外部 SaaS に送らず、この 4 段階だけを D1 に残す。
+ * subject_id は匿名 cookie の id またはユーザー id で、expires_at 経過後に NULL にする。
+ */
+export const funnelEvents = sqliteTable(
+  "funnel_events",
+  {
+    id: text("id").primaryKey(),
+    eventKey: text("event_key", { enum: FUNNEL_STAGES }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    subjectId: text("subject_id"),
+    orgId: text("org_id"),
+    referrer: text("referrer"),
+    expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    index("funnel_events_key_created_idx").on(table.eventKey, table.createdAt),
+    uniqueIndex("funnel_events_subject_unique")
+      .on(table.eventKey, table.subjectId)
+      .where(sql`${table.subjectId} is not null`),
   ],
 );

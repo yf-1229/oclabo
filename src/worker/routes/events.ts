@@ -16,6 +16,7 @@ import {
   visibleUserIdSet,
 } from "../groups";
 import { requireUser } from "../middleware";
+import { recordFirstUseSafe, scheduleFunnel } from "../funnel";
 import { can } from "../permissions";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -124,6 +125,7 @@ export async function createEventResponse(
 
   await recordAudit(db, current.id, "create", "event", created!.id, null, created);
   await broadcast(c.env, { entity: "event", id: created!.id, action: "create" });
+  scheduleFunnel(c, recordFirstUseSafe(db, current.id, current.orgId ?? null));
   scheduleCalendarSync(c, null);
   return Response.json({ event: toEvent(created!, null) }, { status: 201 });
 }

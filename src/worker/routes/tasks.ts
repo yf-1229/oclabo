@@ -27,6 +27,7 @@ import {
   visibleUserIdSet,
 } from "../groups";
 import { requireUser } from "../middleware";
+import { recordFirstUseSafe, scheduleFunnel } from "../funnel";
 import { notify } from "../notify";
 import { can } from "../permissions";
 import { broadcast } from "../realtime";
@@ -522,6 +523,7 @@ export async function createTaskResponse(
     assigneeIds,
   });
   await broadcast(c.env, { entity: "task", id: created.id, action: "create" });
+  scheduleFunnel(c, recordFirstUseSafe(db, current.id, current.orgId ?? null));
   try {
     for (const userId of assigneeIds) {
       if (userId === current.id) continue;

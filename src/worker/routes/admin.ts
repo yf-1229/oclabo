@@ -4,6 +4,7 @@ import { DELETED_USER_EMAIL_SUFFIX } from "../../shared/domain";
 import { recordAudit } from "../audit";
 import { getDb } from "../db/client";
 import { user as users } from "../db/schema";
+import { recordUserApprovedSafe, scheduleFunnel, weeklyFunnel } from "../funnel";
 import { requireOwner, requireUser } from "../middleware";
 import { broadcast } from "../realtime";
 import type { App } from "../types";
@@ -31,6 +32,13 @@ adminRoutes.get("/users", async (c) => {
   return c.json({ users: rows });
 });
 
+/** サインアップファネルの週次集計 (直近 12 週)。owner だけが読める。 */
+adminRoutes.get("/funnel", async (c) => {
+  const requested = Number.parseInt(c.req.query("weeks") ?? "12", 10);
+  const weeks = Number.isFinite(requested) ? Math.min(Math.max(requested, 1), 52) : 12;
+  return c.json({ weeks: await weeklyFunnel(getDb(c.env.DB), Date.now(), weeks) });
+});
+
 adminRoutes.post("/users/:id/approve", async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
@@ -54,6 +62,9 @@ adminRoutes.post("/users/:id/approve", async (c) => {
     status: target.status,
   }, { status: updated!.status });
   await broadcast(c.env, { entity: "user", id, action: "update" });
+  if (target.status !== "active") {
+    scheduleFunnel(c, recordUserApprovedSafe(db, id, null));
+  }
   return c.json({ user: updated });
 });
 
